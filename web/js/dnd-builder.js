@@ -564,7 +564,9 @@ function onChange(e, B, draw) {
   if (ds.asip) { const x = B.asi[ds.asip] || { type: 'asi' }; if (ds.n === '0') x.a = t.value; else x.b = t.value; x.plus = x.b ? { [x.a]: 1, [x.b]: (x.a === x.b ? 2 : 1) } : x.a ? { [x.a]: 2 } : {}; B.asi[ds.asip] = x; return keep(); }
   if (ds.feat) { if (ds.feat === 'human') { B.humanFeat = t.value; delete B.fch.human; } else { const l = ds.feat.split(':')[1]; B.asi[l] = { type: 'feat', feat: t.value }; delete B.fch[`asi:${l}`]; } return keep(); }
   if (ds.fch) {
-    const [key, field] = ds.fch.split(':');
+    // a chave pode ter ":" (talento de nível = "asi:4"); o campo é sempre o que vem depois do último ":"
+    const i = ds.fch.lastIndexOf(':');
+    const key = ds.fch.slice(0, i), field = ds.fch.slice(i + 1);
     const ch = (B.fch[key] ||= {});
     ch[field] = t.value;
     if (field === 'cls' || field === 'college') ch.picks = {};
