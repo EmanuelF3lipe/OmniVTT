@@ -12,9 +12,9 @@ import { openNpcBuilder } from './npcbuilder.js';
 import { OPT, saveOpt, sfx } from './fx.js';
 import { applyOpt } from './iso.js';
 
-const ACTS = [['mv', 'MOV', 'Movimento padrão'], ['q1', 'RÁPIDA', 'Ação rápida'], ['q2', 'RÁPIDA', 'Ação rápida'], ['fa', 'COMPLETA', 'Ação completa (ocupa as duas rápidas)'], ['oc', 'OVERCHARGE', 'Overcharge: uma ação rápida extra, ao custo de calor'], ['re', 'REAÇÃO', 'Reação (ex.: Overwatch, Brace)'], ['pr', 'PROTOCOLO', 'Protocolo (início do turno)']];
 import { importCompcon } from './compendium.js';
 import { isSO, isSOActor, soDefaults, soHudHTML, soHudClick, soMsgExtra, soChatClick, soCombatHTML, soCombatClick, soCombatChange, initShadowOps } from './shadowops.js';
+import { lancerHudHTML, lancerHudClick, initLancer } from './lancer-hud.js';
 import { isCPR, isCPRActor, cprDefaults, cprHudHTML, cprHudClick, cprHudKey, cprMsgExtra, cprChatClick, cprCombatHTML, cprCombatClick, cprCombatChange, initCPR } from './cpr.js';
 import { netMsgExtra } from './cpr-net.js';
 import { isDND, isDNDActor, dndDefaults, dndHudHTML, dndHudClick, dndHudKey, dndMsgExtra, dndChatClick, dndCombatHTML, dndCombatClick, dndCombatChange, dndTurnBarHTML, dndTurnBarClick, initDND } from './dnd.js';
@@ -26,7 +26,7 @@ const isHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostn
 function modulesHTML(state, sys = S.world?.system || 'lancer') {
   const on = (m) => (typeof state?.[m.id] === 'boolean' ? state[m.id] : m.def);
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
-    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk'].includes(sys) ? jb2aBoxHTML() : ''}`;
+    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk', 'lancer'].includes(sys) ? jb2aBoxHTML() : ''}`;
 }
 // ---------------------------------------------- pacotes de animações e sons (D&D)
 // Ficam em data/fx/jb2a e data/sfx/psfx, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
@@ -186,6 +186,7 @@ function initLogin() {
     document.body.classList.toggle('sys-so', (LS('system') || 'lancer') === 'shadowops');
     document.body.classList.toggle('sys-cpr', (LS('system') || 'lancer') === 'cyberpunk');
     document.body.classList.toggle('sys-dnd', (LS('system') || 'lancer') === 'dnd');
+    document.body.classList.toggle('sys-lancer', (LS('system') || 'lancer') === 'lancer');
     drawEnter(); drawTables();
     ml.innerHTML = modulesHTML(info.modules || {}, info.mesa?.system || 'lancer') + '<p class="hint">Os módulos valem para a mesa aberta.</p>';
   }
@@ -402,30 +403,7 @@ function initHud() {
     if (isSO()) return void (el.innerHTML = soHudHTML(t, a));
     if (isCPR()) return void (el.innerHTML = cprHudHTML(t, a));
     if (isDND()) return void (el.innerHTML = dndHudHTML(t, a));
-    const ctl = isGM() || canControl(a);
-    const d = a?.data;
-    const showStats = d && (isGM() || a.owner);
-    const bar = (k, label, path) =>
-      d?.[k] ? `<div class="hb ${k}"><span>${label}</span>${ctl ? `<button data-adj="${path}" data-d="-1">−</button>` : ''}<b>${d[k].cur}/${d[k].max}</b>${ctl ? `<button data-adj="${path}" data-d="1">+</button>` : ''}</div>` : '';
-    el.innerHTML = `<div class="hname" style="border-color:${esc(t.color)}">${esc(a?.name || t.name)}${a ? ` <small>${a.kind === 'pilot' ? 'PILOTO' : a.kind === 'npc' ? 'NPC' : esc(d.frame || 'MECH')}</small>` : ''}</div>
-      ${showStats ? `<div class="hbars">${bar('hp', 'HP', 'data.hp.cur')}${a.kind !== 'pilot' ? bar('heat', 'CALOR', 'data.heat.cur') : ''}
-        ${a.kind !== 'pilot' ? `<span class="hstat">EST ${d.structure?.cur ?? '-'} · STR ${d.stress?.cur ?? '-'}</span>` : ''}
-        <span class="hstat">EVA ${d.evasion ?? '-'} · E-DEF ${d.edef ?? '-'} · ARM ${d.armor ?? 0} · VEL ${d.speed ?? '-'}</span></div>` : ''}
-      <div class="hconds">${CONDS.map(([c, n]) => `<button data-cond="${c}" title="${n}" class="${t.conds?.includes(c) ? 'on' : ''}" ${ctl ? '' : 'disabled'}>${c}</button>`).join('')}</div>
-      ${a && a.kind !== 'pilot' ? `<div class="hacts">${ACTS.map(([c, n, tip]) => `<button data-actn="${c}" title="${tip}" class="${t.acts?.includes(c) ? 'on' : ''}" ${ctl ? '' : 'disabled'}>${n}</button>`).join('')}${ctl ? '<button data-actn="reset" class="ghost" title="Novo turno: libera todas as ações">↺</button>' : ''}</div>` : ''}
-      ${ctl && a ? (() => {
-        const ws = a.kind === 'pilot' ? d.pweapons || [] : d.weapons || [];
-        return ws.length ? `<div class="hweps">${ws.map((w, i) => `<span class="hwep ${w.destroyed ? 'dead' : ''}" title="${esc([w.range, w.damage, w.tags].filter(Boolean).join(' · '))}"><button data-watk="${i}" ${w.destroyed ? 'disabled' : ''}>⚔ ${esc(w.name || 'arma')}</button><button data-wdmg="${i}" title="Rolar dano (Shift = crítico)">${esc((w.damage || 'dano').split(' ')[0])}</button></span>`).join('')}</div>` : '';
-      })() : ''}
-      <div class="hbtns">${a ? '<button data-cmd="sheet">Ficha</button>' : ''}
-        ${ctl && a && a.kind !== 'pilot' ? `<button data-cmd="lockon" ${V.target && V.target !== t.id ? '' : 'disabled'} title="Ação rápida LOCK ON no alvo mirado: quem atacar pode consumir para +1 Precisão">Lock On</button>` : ''}
-        <button data-cmd="target" class="${V.target === t.id ? 'on' : ''}" title="Mirar neste token (tecla T com o mouse sobre ele, ou clique direito). A mira aparece para todos na sua cor. Ataques rolados da ficha comparam com a defesa do alvo.">🎯 ${V.target === t.id ? 'Mirado' : 'Mirar'}</button>
-        ${isGM() && a ? '<button data-cmd="scan" title="Publica no chat as estatísticas deste token (ação Scan)">Scan</button>' : ''}
-        ${ctl ? `<button data-cmd="down" title="Descer">▼</button><span class="hstat">VOO ${t.elev || 0}</span><button data-cmd="up" title="Subir (voo)">▲</button>` : ''}
-        ${isGM() ? `<select data-cmd="size" title="Tamanho">${[0.5, 1, 2, 3, 4].map((s) => `<option value="${s}" ${+t.size === s ? 'selected' : ''}>Size ${s === 0.5 ? '½' : s}</option>`).join('')}</select>
-          <input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#4aa3ff'}" title="Cor do token">
-          <button data-cmd="hide">${t.hidden ? 'Revelar' : 'Ocultar'}</button><button data-cmd="combat">+ Combate</button>` : ''}
-        ${ctl ? '<button data-cmd="del" class="danger">Remover</button>' : ''}</div>`;
+    el.innerHTML = lancerHudHTML(t, a);
   };
   const upd = (patch) => send('token.update', { scene: viewSceneId(), id: V.sel, patch });
   el.onclick = (e) => {
@@ -437,6 +415,7 @@ function initHud() {
     if (isSO() && soHudClick(e, t, a)) return;
     if (isCPR() && cprHudClick(e, t, a)) return;
     if (isDND() && dndHudClick(e, t, a)) return;
+    if (!isSO() && !isCPR() && !isDND() && lancerHudClick(e, t, a, draw)) return;
     if (d.adj) {
       const [, k] = d.adj.split('.');
       send('actor.set', { id: a.id, path: d.adj, value: clamp((+a.data[k].cur || 0) + +d.d, 0, 999) });
@@ -1300,6 +1279,7 @@ export function initUI() {
   initShadowOps();
   initCPR();
   initDND();
+  initLancer();
   initHome(); initJournal(); initLogin(); initTools(); initEditor(); initTpl(); initExtras(); initHud(); initTabs(); initChat(); initCombat(); initActors(); initScenes(); initTable();
   initCamCtl(); initSideToggle(); initTurnBar();
 }

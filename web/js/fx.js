@@ -74,8 +74,9 @@ const locks = [];
 const COLORS = { kinetic: '#ffe08a', laser: '#6fe8ff', missile: '#ffb347', cannon: '#ffd27a', melee: '#ffffff', flame: '#ff8a3c', tech: '#7fd3ff', swarm: '#b6ff7a' };
 const DUR = { kinetic: 750, laser: 800, missile: 1250, cannon: 950, melee: 520, flame: 950, tech: 900, swarm: 950 };
 
-export function attackFx({ from, to, kind = 'kinetic', hit = true, crit = false, npc = false }) {
+export function attackFx({ from, to, kind = 'kinetic', hit = true, crit = false, npc = false, ghost = 0 }) {
   if (!DUR[kind]) kind = 'kinetic';
+  if (ghost) { attacks.push({ from, to, kind, hit, crit, t0: performance.now(), ghost, done: false }); return; }
   const vd = modOn('jb2a') ? VID[kind] : null;
   attacks.push({
     from, to, kind, hit, crit, t0: performance.now(), seed: (Math.random() * 1e9) | 0, done: false,
@@ -96,7 +97,7 @@ function onImpact(f) {
   f.done = true;
   if (f.hit) { shake(f.to, f.crit ? 420 : 260); floatText(f.to, f.crit ? 'CRÍTICO!' : 'ACERTOU', f.crit ? '#ffd250' : '#ffffff', f.crit); }
   else floatText(f.to, 'ERROU', '#9aa3ad');
-  if (f.hit && (f.kind === 'missile' || f.kind === 'cannon')) { boomFx(f.to, f.kind === 'cannon' ? 1.15 : 0.9); if (f.v) boomSfx(0, 0.8); }
+  if (f.hit && !f.ghost && (f.kind === 'missile' || f.kind === 'cannon')) { boomFx(f.to, f.kind === 'cannon' ? 1.15 : 0.9); if (f.v) boomSfx(0, 0.8); }
 }
 export function floatText(tokenId, text, color = '#fff', big = false) {
   floats.push({ id: tokenId, text, color, big, t0: performance.now(), off: floats.filter((f) => f.id === tokenId).length * 14 });
@@ -176,6 +177,7 @@ export function drawWorldFx(ctx, pos, now, U) {
     const f = attacks[i];
     const A = pos.get(f.from), B = pos.get(f.to);
     const t = Math.max(0, now - f.t0), D = DUR[f.kind];
+    if (f.ghost) { if (!f.done && t >= f.ghost) onImpact(f); if (t > f.ghost + 60) attacks.splice(i, 1); continue; }
     if (t > D || !B) { attacks.splice(i, 1); continue; }
     const [bx0, by0] = mid(B);
     const [ax, ay] = A ? mid(A) : [bx0 - 80, by0 - 60];

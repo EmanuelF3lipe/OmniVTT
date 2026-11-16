@@ -10,6 +10,7 @@ import { isSOActor, soSheetHTML, soSheetTitle, soAct, soOnChange } from './shado
 import { isCPRActor, cprSheetHTML, cprSheetTitle, cprAct, cprOnChange, cprSheetChange } from './cpr.js';
 import { isDNDActor } from './dnd.js';
 import { dndSheetHTML, dndSheetTitle, dndAct, dndOnChange, dndSheetChange } from './dnd-sheet.js';
+import { weaponClass } from './lancer-jb2a.js';
 
 const wins = new Map();
 
@@ -58,57 +59,96 @@ const txt = (a, p, ph = '', cls = '') => `<input type="text" data-path="${p}" va
 const num = (a, p, cls = '') => `<input type="number" data-path="${p}" value="${esc(g(a, p, 0))}" class="${cls}">`;
 const area = (a, p, ph = '', rows = 2) => `<textarea data-path="${p}" rows="${rows}" placeholder="${esc(ph)}">${esc(g(a, p))}</textarea>`;
 const chk = (a, p, label) => `<label class="chk"><input type="checkbox" data-path="${p}" ${g(a, p, false) ? 'checked' : ''}><span>${label}</span></label>`;
-const stat = (a, p, label) => `<label class="stat"><span>${label}</span>${num(a, p)}</label>`;
 const sel = (a, p, opts) => `<select data-path="${p}">${opts.map((o) => `<option ${g(a, p) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 const del = (p, i) => `<button class="x" data-act="del" data-path="${p}" data-i="${i}" title="Remover">✕</button>`;
 
-function meter(a, p, label, color) {
-  const c = +g(a, p + '.cur', 0), m = +g(a, p + '.max', 1) || 1;
-  return `<div class="meter" style="--p:${clamp((c / m) * 100, 0, 100)}%;--c:${color}"><span>${label}</span>
-    <div>${num(a, p + '.cur')}<i>/</i>${num(a, p + '.max')}</div><b></b></div>`;
+const fld = (label, inner) => `<label class="fld"><span>${label}</span>${inner}</label>`;
+// -------------------------------------------------- visual do LANCER
+// Cor de cada fabricante (GMS vermelho, IPS-N azul, SSC dourado, HORUS verde, Harrison Armory roxo).
+const MF = [
+  [/\bgms\b|general massive/i, 'GMS', '#e0413c'], [/ips-?n|northstar/i, 'IPS-N', '#3f86e0'], [/\bssc\b|smith-shimano/i, 'SSC', '#e2b23c'],
+  [/horus/i, 'HORUS', '#3ed17c'], [/\bha\b|harrison/i, 'HA', '#a466ea'],
+];
+function mfOf(a) {
+  const s = `${a.data?.manufacturer || ''} ${a.data?.source || ''}`;
+  const m = MF.find(([re]) => re.test(s));
+  return m ? { code: m[1], color: m[2] } : { code: a.kind === 'npc' ? 'NPC' : '', color: a.kind === 'npc' ? '#e0413c' : '' };
 }
-function pips(a, p, label, color) {
+/** Nome da animação de cada classe de arma (mostrado no cartão). */
+const FXN = {
+  saber: 'ESPADA LASER', saberHot: 'LÂMINA TÉRMICA', torch: 'MAÇARICO', hammer: 'MARTELO', hammerE: 'MARTELO DE CHOQUE', axe: 'MACHADO',
+  spear: 'LANÇA', spearE: 'LANÇA DE ENERGIA', knife: 'FACA', knifeE: 'FACA DE CHOQUE', whip: 'CHICOTE', drill: 'SERRA / BROCA', claw: 'GARRA',
+  clawE: 'GARRA DE ENERGIA', shield: 'ESCUDO', sword: 'ESPADA', greatsword: 'ESPADA PESADA', arc: 'ARCO ELÉTRICO', warp: 'GRAVÍTICA',
+  missile: 'MÍSSEIS', missileE: 'MÍSSEIS DE ENERGIA', artillery: 'ARTILHARIA', beam: 'FEIXE PESADO', laser: 'LASER', rail: 'RAILGUN',
+  shotgun: 'ESCOPETA', auto: 'RAJADA', cannon: 'CANHÃO', pistol: 'PISTOLA', rifle: 'RIFLE', flame: 'LANÇA-CHAMAS', nexus: 'ENXAME NEXUS',
+  nexusE: 'NEXUS DE ENERGIA', nexusX: 'NEXUS EXPLOSIVO', tech: 'TECH',
+};
+const wDesc = (wp) => ({ n: wp?.name || '', t: wp?.type || wp?.mount || '', d: wp?.damage || '', r: wp?.range || '' });
+const DMGC = { kinetic: '#dfe6ee', explosive: '#ff9a3c', energy: '#5cc8ff', burn: '#ff5a3a', heat: '#ff7a2a', variable: '#c890ff' };
+const RNGI = { range: '⌖', threat: '⬡', line: '⟋', cone: '◢', blast: '✸', burst: '◎' };
+/** Etiquetas visuais de alcance, dano e tags (só leitura; a edição fica nos campos abaixo). */
+function chips(wp) {
+  const out = [];
+  for (const m of String(wp.range || '').matchAll(/(range|threat|line|cone|blast|burst)\s*(\d+)/gi)) out.push(`<span class="ch rng"><i>${RNGI[m[1].toLowerCase()]}</i>${m[1].toUpperCase()} ${m[2]}</span>`);
+  if (!out.length && wp.range) out.push(`<span class="ch rng"><i>⌖</i>${esc(wp.range)}</span>`);
+  for (const m of String(wp.damage || '').matchAll(/(\d*d\d+(?:\s*[+-]\s*\d+)?|\d+)\s*(kinetic|explosive|energy|burn|heat|variable)?/gi)) {
+    const k = (m[2] || 'kinetic').toLowerCase();
+    out.push(`<span class="ch dmg" style="--dc:${DMGC[k]}">${m[1].replace(/\s/g, '')}<small>${k.toUpperCase()}</small></span>`);
+  }
+  for (const tg of String(wp.tags || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean)) out.push(`<span class="ch tag ${/^(ap|overkill|reliable|accurate|smart|seeking|knockback|arcing)/i.test(tg) ? 'hot' : ''}">${esc(tg)}</span>`);
+  return out.join('');
+}
+/** Barra segmentada (HP, calor) com os campos de valor atual / máximo. */
+function lxbar(a, p, label, cls) {
+  const c = +g(a, p + '.cur', 0), m = Math.max(1, +g(a, p + '.max', 1) || 1);
+  return `<div class="lxbar ${cls}" style="--p:${clamp((c / m) * 100, 0, 100)}%;--n:${clamp(m, 1, 40)}">
+    <div class="lxbar-h"><span>${label}</span><div>${num(a, p + '.cur')}<i>/</i>${num(a, p + '.max')}</div></div>
+    <div class="lxbar-t"><b></b>${cls === 'heat' ? '<u></u>' : ''}</div></div>`;
+}
+/** Contadores em blocos (Estrutura, Estresse, Reparos). */
+function lxpips(a, p, label, cls) {
   const c = +g(a, p + '.cur', 0), m = clamp(+g(a, p + '.max', 4), 0, 12);
   let h = '';
-  for (let i = 1; i <= m; i++) h += `<button data-act="pip" data-path="${p}.cur" data-v="${i}" class="${i <= c ? 'on' : ''}"></button>`;
-  return `<div class="pips" style="--c:${color}"><span>${label}</span><div class="pp">${h}</div><label class="mx">máx ${num(a, p + '.max')}</label></div>`;
+  for (let i = 1; i <= m; i++) h += `<button data-act="pip" data-path="${p}.cur" data-v="${i}" class="${i <= c ? 'on' : ''}" title="${label} ${i}"></button>`;
+  return `<div class="lxpips ${cls}"><span>${label}</span><div class="pp">${h}</div><b>${c}</b><label title="máximo">/${num(a, p + '.max')}</label></div>`;
 }
-function list(a, path, title, row, addLabel = '+ adicionar', comp = '') {
-  const arr = g(a, path, []) || [];
-  const key = path.split('.').pop();
-  return `<section><h3>${title}<button data-act="add" data-path="${path}" data-tpl="${key}">${addLabel}</button>${comp ? `<button class="cmp" data-act="comp" data-kind="${comp}" data-path="${path}">📖 compêndio</button>` : ''}</h3>
-    ${arr.map((it, i) => row(`${path}.${i}`, i, it)).join('') || '<p class="empty">— vazio —</p>'}</section>`;
+const lxstat = (a, p, label, ic = '') => `<label class="lxst"><span>${ic ? `<i>${ic}</i>` : ''}${label}</span>${num(a, p)}</label>`;
+function lxhase(a, hints) {
+  const ic = { hull: '⛨', agi: '➶', sys: '⌬', eng: '⚙' };
+  return `<div class="lxsec"><h4>HASE <small>clique: d20 + atributo</small></h4><div class="lxhase">${HASE.map(
+    ([k, n]) => `<div class="lxhs"><button data-act="hase" data-k="${k}" data-n="${n}" title="Rolar ${n}"><i>${ic[k]}</i>${n}</button>${num(a, 'data.hase.' + k)}${hints ? `<small>${hints[k]}</small>` : ''}</div>`,
+  ).join('')}</div></div>`;
 }
-const counters = (a) =>
-  list(a, 'data.counters', 'CONTADORES PERSONALIZADOS', (p, i) =>
-    `<div class="row">${txt(a, p + '.name', 'Nome (ex.: munição, cargas)', 'grow')}${num(a, p + '.cur', 'n')}<i>/</i>${num(a, p + '.max', 'n')}${del('data.counters', i)}</div>`);
-
-function head(a, sub) {
+const dmgRow = (a, heat) => `<div class="lxdmg">
+    <div class="r"><input type="number" class="n" id="dmg-${a.id}" placeholder="0" min="0"><button data-act="dmg" class="hit">DANO</button>
+      <label class="chk"><input type="checkbox" id="ap-${a.id}"><span>AP</span></label><label class="chk"><input type="checkbox" id="res-${a.id}"><span>RES</span></label></div>
+    ${heat ? `<div class="r"><input type="number" class="n" id="heat-${a.id}" placeholder="0" min="0"><button data-act="heat" class="heatb">CALOR</button></div>` : ''}</div>`;
+function lxhead(a, tag, sub, mf) {
   const users = Object.values(S.world.users);
   const owner = isGM()
     ? `<label class="fld"><span>DONO</span><select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${users
-        .filter((u) => u.role !== 'gm')
-        .map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`)
-        .join('')}</select></label>`
+        .filter((u) => u.role !== 'gm').map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>`
     : '';
-  return `<div class="head">
-    <div class="portrait" data-act="img" title="Clique para trocar a imagem" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : '<span>IMAGEM</span>'}</div>
-    <div class="hmain">
+  return `<div class="lxh">
+    <div class="lxpor" data-act="img" title="Clique para trocar a imagem" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : '<span>SEM IMAGEM</span>'}<i></i></div>
+    <div class="lxid">
+      <div class="lxtag">${tag}${mf.code ? `<b>${mf.code}</b>` : ''}</div>
       <input type="text" class="title" data-path="name" value="${esc(a.name)}" placeholder="NOME">
-      <div class="grid2">${sub}</div>
-      <div class="row">${owner}<label class="fld"><span>COR</span><input type="color" data-path="data.accent" value="${esc(g(a, 'data.accent', '#4aa3ff'))}"></label>
-      ${a.img ? '<button data-act="noimg">remover imagem</button>' : ''}</div>
-    </div></div>`;
+      <div class="lxsub">${sub}</div>
+      <div class="row lxown">${owner}<label class="fld"><span>COR</span><input type="color" data-path="data.accent" value="${esc(g(a, 'data.accent', '#4aa3ff'))}"></label>
+      ${a.img ? '<button data-act="noimg" class="ghost">remover imagem</button>' : ''}</div>
+    </div>
+    <div class="lxmf" aria-hidden="true">${mf.code || 'UNION'}</div></div>`;
 }
-const fld = (label, inner) => `<label class="fld"><span>${label}</span>${inner}</label>`;
-const tabs = (w, defs) =>
-  `<nav class="stabs">${defs.map(([k, n]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
-
-function haseBlock(a, hints) {
-  return `<section><h3>HASE <small>clique para rolar d20 + atributo</small></h3><div class="hase">${HASE.map(
-    ([k, n]) => `<div class="hs"><button data-act="hase" data-k="${k}" data-n="${n}">${n}</button>${num(a, 'data.hase.' + k)}${hints ? `<small>${hints[k]}</small>` : ''}</div>`,
-  ).join('')}</div></section>`;
+const lxtabs = (w, defs) => `<nav class="stabs lxtabs">${defs.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}"><i>${ic}</i>${n}</button>`).join('')}</nav>`;
+function lxlist(a, path, title, row, addLabel = '+ adicionar', comp = '', cls = '') {
+  const arr = g(a, path, []) || [];
+  const key = path.split('.').pop();
+  return `<section class="lxl ${cls}"><h3>${title}<span class="cnt">${arr.length}</span><button data-act="add" data-path="${path}" data-tpl="${key}">${addLabel}</button>${comp ? `<button class="cmp" data-act="comp" data-kind="${comp}" data-path="${path}">📖 compêndio</button>` : ''}</h3>
+    ${arr.map((it, i) => row(`${path}.${i}`, i, it)).join('') || '<p class="empty">— vazio —</p>'}</section>`;
 }
+const lxcounters = (a) => lxlist(a, 'data.counters', 'CONTADORES', (p, i) =>
+  `<div class="lxrow">${txt(a, p + '.name', 'Nome (ex.: munição, cargas)', 'grow')}${num(a, p + '.cur', 'n')}<i>/</i>${num(a, p + '.max', 'n')}${del('data.counters', i)}</div>`);
 
 // -------------------------------------------------------------- piloto
 function pilotHTML(a, w) {
@@ -118,47 +158,49 @@ function pilotHTML(a, w) {
   let body = '';
   if (w.tab === 'perfil') {
     body = `
-    <section><div class="stats">
-      ${meter(a, 'data.hp', 'HP', '#5fd67a')}
-      ${stat(a, 'data.armor', 'ARMOR')}${stat(a, 'data.evasion', 'EVASION')}${stat(a, 'data.edef', 'E-DEF')}${stat(a, 'data.speed', 'SPEED')}
-      <div class="stat ro"><span>GRIT</span><b>+${grit}</b></div>
-    </div>
-    <div class="row dmg"><input type="number" class="n" id="dmg-${a.id}" placeholder="0" min="0"><button data-act="dmg">Aplicar dano</button>
-      <label class="chk"><input type="checkbox" id="ap-${a.id}"><span>AP</span></label>
-      <label class="chk"><input type="checkbox" id="res-${a.id}"><span>Resistência</span></label></div></section>
-    ${haseBlock(a)}
-    ${list(a, 'data.skills', 'GATILHOS (SKILL TRIGGERS)', (p, i) =>
-      `<div class="row">${txt(a, p + '.name', 'Gatilho', 'grow')}<span class="plus">+</span>${num(a, p + '.bonus', 'n')}<button data-act="skill" data-i="${i}">Rolar</button>${del('data.skills', i)}</div>`, '+ adicionar', 'skills')}
-    ${list(a, 'data.talents', 'TALENTOS', (p, i, it) =>
-      `<div class="card"><div class="row">${txt(a, p + '.name', 'Talento', 'grow')}<div class="rank">${[1, 2, 3]
+    ${lxlist(a, 'data.skills', 'GATILHOS DE PERÍCIA', (p, i) =>
+      `<div class="lxrow skill"><button data-act="skill" data-i="${i}" class="roll" title="Rolar d20 + bônus">d20</button>${txt(a, p + '.name', 'Gatilho', 'grow')}<span class="plus">+</span>${num(a, p + '.bonus', 'n')}${del('data.skills', i)}</div>`, '+ adicionar', 'skills')}
+    ${lxlist(a, 'data.talents', 'TALENTOS', (p, i, it) =>
+      `<div class="lxcard"><div class="lxrow">${txt(a, p + '.name', 'Talento', 'grow strong')}<div class="rank">${[1, 2, 3]
         .map((r) => `<button data-act="rank" data-path="${p}.rank" data-v="${r}" class="${r <= (+it.rank || 0) ? 'on' : ''}">${'I'.repeat(r)}</button>`)
         .join('')}</div>${del('data.talents', i)}</div>${area(a, p + '.desc', 'Efeitos dos ranks', 4)}</div>`, '+ adicionar', 'talents')}
-    ${list(a, 'data.licenses', 'LICENÇAS', (p, i) =>
-      `<div class="row">${txt(a, p + '.name', 'Fabricante / Frame', 'grow')}<span class="plus">RANK</span>${num(a, p + '.rank', 'n')}${del('data.licenses', i)}</div>`)}
-    ${list(a, 'data.bonuses', 'BÔNUS DE NÚCLEO (CORE BONUSES)', (p, i) =>
-      `<div class="card"><div class="row">${txt(a, p + '.name', 'Bônus', 'grow')}${del('data.bonuses', i)}</div>${area(a, p + '.desc', 'Efeito')}</div>`, '+ adicionar', 'bonuses')}`;
+    ${lxlist(a, 'data.licenses', 'LICENÇAS', (p, i, it) =>
+      `<div class="lxrow lic"><span class="lrk">${'◆'.repeat(clamp(+it.rank || 0, 0, 3)) || '◇'}</span>${txt(a, p + '.name', 'Fabricante / Frame', 'grow')}<span class="plus">RANK</span>${num(a, p + '.rank', 'n')}${del('data.licenses', i)}</div>`)}
+    ${lxlist(a, 'data.bonuses', 'CORE BONUSES', (p, i) =>
+      `<div class="lxcard core"><div class="lxrow">${txt(a, p + '.name', 'Bônus', 'grow strong')}${del('data.bonuses', i)}</div>${area(a, p + '.desc', 'Efeito')}</div>`, '+ adicionar', 'bonuses')}`;
   } else if (w.tab === 'equip') {
     body = `
-    <section><h3>ARMADURA</h3>${area(a, 'data.parmor', 'Armadura de piloto e efeitos')}</section>
-    ${list(a, 'data.pweapons', 'ARMAS DE PILOTO', (p, i) =>
-      `<div class="card"><div class="row">${txt(a, p + '.name', 'Arma', 'grow')}${del('data.pweapons', i)}</div>
-       <div class="grid3">${fld('ALCANCE', txt(a, p + '.range', 'ex.: 5'))}${fld('DANO', txt(a, p + '.damage', 'ex.: 1d6'))}${fld('TAGS', txt(a, p + '.tags'))}</div>
-       <div class="row"><button data-act="pattack" data-i="${i}">Atacar</button><button data-act="pdamage" data-i="${i}">Dano</button><button data-act="pdamage" data-i="${i}" data-crit="1">Crítico</button></div></div>`)}
-    ${list(a, 'data.gear', 'EQUIPAMENTO', (p, i) =>
-      `<div class="card"><div class="row">${txt(a, p + '.name', 'Item', 'grow')}${del('data.gear', i)}</div>${area(a, p + '.desc', 'Descrição')}</div>`, '+ adicionar', 'gear')}
-    ${counters(a)}
-    <section><h3>MECHS DESTE PILOTO</h3>${mechs.map((m) => `<button data-act="open" data-id="${m.id}">${esc(m.name)}</button>`).join(' ') || '<p class="empty">Vincule um mech a este piloto pela ficha do mech.</p>'}</section>`;
+    <section class="lxl"><h3>ARMADURA DE PILOTO</h3>${area(a, 'data.parmor', 'Armadura de piloto e efeitos')}</section>
+    ${lxlist(a, 'data.pweapons', 'ARMAS DE PILOTO', (p, i, it) =>
+      `<div class="lxw" style="--wc:${DMGC.kinetic}"><div class="lxw-top"><span class="mount">PILOTO</span>${txt(a, p + '.name', 'Arma', 'grow lxw-n')}${del('data.pweapons', i)}</div>
+       <div class="lxw-chips">${chips(it)}</div>
+       <div class="lxw-ed g3">${fld('ALCANCE', txt(a, p + '.range', 'ex.: Range 5'))}${fld('DANO', txt(a, p + '.damage', 'ex.: 1d6 Kinetic'))}${fld('TAGS', txt(a, p + '.tags'))}</div>
+       <div class="lxw-act"><button data-act="pattack" data-i="${i}" class="fire">ATACAR</button><button data-act="pdamage" data-i="${i}">DANO</button><button data-act="pdamage" data-i="${i}" data-crit="1" class="crit">CRÍTICO</button></div></div>`)}
+    ${lxlist(a, 'data.gear', 'EQUIPAMENTO', (p, i) =>
+      `<div class="lxcard"><div class="lxrow">${txt(a, p + '.name', 'Item', 'grow strong')}${del('data.gear', i)}</div>${area(a, p + '.desc', 'Descrição')}</div>`, '+ adicionar', 'gear')}
+    ${lxcounters(a)}
+    <section class="lxl"><h3>MECHS DESTE PILOTO</h3><div class="lxmechs">${mechs.map((m) => `<button data-act="open" data-id="${m.id}"><i style="${m.img ? `background-image:url('${esc(m.img)}')` : ''}"></i><b>${esc(m.name)}</b><small>${esc(m.data?.frame || 'MECH')}</small></button>`).join('') || '<p class="empty">Vincule um mech a este piloto pela ficha do mech.</p>'}</div></section>`;
   } else {
-    body = `<section><h3>HISTÓRIA &amp; ANOTAÇÕES</h3>${area(a, 'data.notes', 'Histórico, aparência, contatos, objetivos…', 18)}</section>`;
+    body = `<section class="lxl"><h3>HISTÓRIA &amp; ANOTAÇÕES</h3>${area(a, 'data.notes', 'Histórico, aparência, contatos, objetivos…', 18)}</section>`;
   }
-  return `${head(a, `${fld('CALLSIGN', txt(a, 'data.callsign'))}${fld('BACKGROUND', txt(a, 'data.background'))}${fld('JOGADOR', txt(a, 'data.player'))}${fld('LICENSE LEVEL', num(a, 'data.ll'))}`)}
-    ${tabs(w, [['perfil', 'PERFIL'], ['equip', 'EQUIPAMENTO'], ['notas', 'NOTAS']])}<div class="tabbody">${body}</div>`;
+  const side = `
+    <div class="lxsec vit">${lxbar(a, 'data.hp', 'HP', 'hp')}${dmgRow(a, false)}</div>
+    <div class="lxsec"><h4>DEFESAS</h4><div class="lxstats">
+      ${lxstat(a, 'data.armor', 'ARMOR', '⛨')}${lxstat(a, 'data.evasion', 'EVASION', '➶')}${lxstat(a, 'data.edef', 'E-DEF', '⌬')}${lxstat(a, 'data.speed', 'SPEED', '»')}
+      <div class="lxst ro"><span><i>✦</i>GRIT</span><b>+${grit}</b></div><div class="lxst ro"><span><i>◆</i>LL</span><b>${+d.ll || 0}</b></div>
+    </div></div>
+    ${lxhase(a)}`;
+  const sub = `${fld('CALLSIGN', txt(a, 'data.callsign', '', 'mono'))}${fld('BACKGROUND', txt(a, 'data.background'))}${fld('JOGADOR', txt(a, 'data.player'))}${fld('LICENSE LEVEL', num(a, 'data.ll'))}`;
+  return `<div class="lx pilot">${lxhead(a, `PILOTO // LL ${+d.ll || 0}${d.callsign ? ` // “${esc(d.callsign)}”` : ''}`, sub, { code: '', color: '' })}
+    <div class="lxbody"><aside class="lxs">${side}</aside>
+    <div class="lxmain">${lxtabs(w, [['perfil', 'PERFIL', '◈'], ['equip', 'EQUIPAMENTO', '▣'], ['notas', 'NOTAS', '✎']])}<div class="tabbody">${body}</div></div></div></div>`;
 }
 
 // ---------------------------------------------------------- mech / npc
 function mechHTML(a, w) {
   const d = a.data;
   const npc = a.kind === 'npc';
+  const mf = mfOf(a);
   const pilots = Object.values(S.world.actors).filter((p) => p.kind === 'pilot');
   const hs = d.hase || hase();
   const hints = {
@@ -171,74 +213,87 @@ function mechHTML(a, w) {
   const dz = heat >= Math.ceil(cap / 2) && heat > 0;
   const oc = clamp(+d.overcharge || 0, 0, 3);
   const spUsed = (d.systems || []).reduce((s, x) => s + (+x.sp || 0), 0);
+  const actB = (act, title, sub, cls = '', extra = '') => `<button data-act="${act}" class="lxa ${cls}" ${extra}><b>${title}</b><small>${sub}</small></button>`;
   let body = '';
   if (w.tab === 'status') {
     body = `
-    <section><div class="vitals">
-      <div class="vcol">${pips(a, 'data.structure', 'STRUCTURE', '#e8edf2')}${meter(a, 'data.hp', 'HP', '#5fd67a')}</div>
-      <div class="vcol">${pips(a, 'data.stress', 'STRESS', '#ff9a3c')}${meter(a, 'data.heat', 'HEAT', '#ff9a3c')}</div>
-    </div>
-    ${dz ? '<div class="alert">DANGER ZONE — calor em metade ou mais da capacidade</div>' : ''}
-    <div class="row dmg">
-      <input type="number" class="n" id="dmg-${a.id}" placeholder="0" min="0"><button data-act="dmg">Aplicar dano</button>
-      <label class="chk"><input type="checkbox" id="ap-${a.id}"><span>AP</span></label>
-      <label class="chk"><input type="checkbox" id="res-${a.id}"><span>Resistência</span></label>
-      <span class="sep"></span>
-      <input type="number" class="n" id="heat-${a.id}" placeholder="0" min="0"><button data-act="heat">Aplicar calor</button>
-    </div>
-    <div class="stats">
-      ${stat(a, 'data.armor', 'ARMOR')}${stat(a, 'data.overshield', 'OVERSHIELD')}${stat(a, 'data.burn', 'BURN')}
-      ${stat(a, 'data.evasion', 'EVASION')}${stat(a, 'data.edef', 'E-DEF')}${stat(a, 'data.speed', 'SPEED')}
-      ${stat(a, 'data.sensors', 'SENSORS')}${stat(a, 'data.save', 'SAVE TGT')}${stat(a, 'data.grit', npc ? 'ATK BONUS' : 'ATK (GRIT)')}${stat(a, 'data.tech', 'TECH ATK')}
-      ${npc ? stat(a, 'data.activations', 'ATIVAÇÕES') : meter(a, 'data.repairs', 'REPAIR CAP', '#7fd3ff')}
+    <section class="lxl"><h3>AÇÕES</h3><div class="lxacts">
+      ${actB('tech', 'ATAQUE TECH', `d20+${+d.tech || 0} contra E-Defense`, 'tech')}
+      ${actB('structure', 'CHECAGEM DE ESTRUTURA', 'HP zerado: role na tabela', 'warn')}
+      ${actB('overheat', 'SUPERAQUECIMENTO', 'calor acima do limite', 'warn')}
+      ${npc ? '' : actB('oc', 'OVERCHARGE', `+1 ação rápida · ${OC[oc]} de calor`, 'heatb', 'title="Ação rápida extra ao custo de calor"')}
+      ${actB('cool', 'ESTABILIZAR: RESFRIAR', 'zera o calor, encerra Exposed', 'cool')}
+      ${npc ? '' : actB('patch', 'ESTABILIZAR: REPARAR', `gasta 1 reparo (${+d.repairs?.cur || 0} restantes) → HP cheio`, 'ok')}
+      ${actB('burncheck', 'TESTE DE BURN', `ENG; falhou: ${+d.burn || 0} de dano`, 'burn')}
+      ${actB('fullrepair', 'REPARO COMPLETO', 'descanso: restaura tudo', 'ghost')}
+      ${npc ? '' : actB('ocreset', 'ZERAR OVERCHARGE', 'novo turno', 'ghost')}
     </div></section>
-    ${haseBlock(a, npc ? null : hints)}
-    <section><h3>AÇÕES</h3><div class="acts">
-      <button data-act="tech">Ataque Tech</button>
-      <button data-act="structure">Checagem de Estrutura</button>
-      <button data-act="overheat">Checagem de Superaquecimento</button>
-      ${npc ? '' : `<button data-act="oc" title="Ação rápida extra ao custo de calor">Overcharge <b>${OC[oc]}</b> calor</button><button data-act="ocreset" class="ghost">zerar overcharge</button>`}
-      <button data-act="cool" title="Estabilizar: zera o calor (e encerra Exposed)">Estabilizar: resfriar</button>
-      ${npc ? '' : '<button data-act="patch" title="Estabilizar: gasta 1 reparo e restaura todo o HP">Estabilizar: reparar</button>'}
-      <button data-act="burncheck" title="Fim do turno: teste de ENGINEERING; falhou, sofre o dano de Burn">Teste de Burn</button>
-      <button data-act="fullrepair" class="ghost">Reparo completo</button>
-    </div>
-    ${npc ? '' : `<div class="row">${chk(a, 'data.corePower', 'CORE POWER disponível')}</div>`}</section>
-    ${list(a, 'data.traits', npc ? 'CARACTERÍSTICAS' : 'TRAÇOS DO FRAME', (p, i) =>
-      `<div class="card"><div class="row">${txt(a, p + '.name', 'Traço', 'grow')}${del('data.traits', i)}</div>${area(a, p + '.desc', 'Efeito')}</div>`)}
-    ${npc ? '' : `<section><h3>CORE SYSTEM</h3>${txt(a, 'data.core.name', 'Nome do sistema de núcleo')}${area(a, 'data.core.desc', 'Passivo / ativo', 3)}
-      <h3 class="mt">CORE BONUS</h3>${area(a, 'data.coreBonus', 'Bônus de núcleo aplicados a este mech')}</section>`}`;
+    ${npc ? '' : `<section class="lxl"><div class="lxcore ${d.corePower ? 'on' : ''}">
+      <div class="lxcore-h"><span>CORE SYSTEM</span>${chk(a, 'data.corePower', d.corePower ? 'CORE POWER PRONTO' : 'CORE POWER GASTO')}</div>
+      ${txt(a, 'data.core.name', 'Nome do sistema de núcleo', 'strong')}${area(a, 'data.core.desc', 'Passivo / ativo', 3)}
+      <h4>CORE BONUS</h4>${area(a, 'data.coreBonus', 'Bônus de núcleo aplicados a este mech')}</div></section>`}
+    ${lxlist(a, 'data.traits', npc ? 'CARACTERÍSTICAS' : 'TRAÇOS DO FRAME', (p, i) =>
+      `<div class="lxcard"><div class="lxrow">${txt(a, p + '.name', 'Traço', 'grow strong')}${del('data.traits', i)}</div>${area(a, p + '.desc', 'Efeito')}</div>`)}`;
   } else if (w.tab === 'armas') {
-    body = (d.mounts ? `<div class="alert info">MOUNTS DO FRAME: ${esc(d.mounts)}</div>` : '') + list(a, 'data.weapons', npc ? 'ARMAS' : 'MOUNTS &amp; ARMAS', (p, i, it) =>
-      `<div class="card ${it.destroyed ? 'dead' : ''}">
-        <div class="row">${txt(a, p + '.name', 'Nome da arma', 'grow strong')}${sel(a, p + '.mount', MOUNTS)}${del('data.weapons', i)}</div>
-        <div class="grid4">${fld('TIPO', txt(a, p + '.type', 'ex.: Main Rifle'))}${fld('ALCANCE', txt(a, p + '.range', 'ex.: 10'))}${fld('DANO', txt(a, p + '.damage', 'ex.: 1d6+2'))}${fld('TAGS', txt(a, p + '.tags', 'ex.: AP, Reliable 2'))}</div>
-        ${npc ? `<div class="row">${fld('BÔNUS DE ATAQUE', num(a, p + '.atk'))}${fld('PRECISÃO BASE', num(a, p + '.acc'))}<span class="grow"></span></div>` : ''}
-        ${area(a, p + '.notes', 'Efeitos')}
-        <div class="row"><button data-act="attack" data-i="${i}">Atacar</button><button data-act="damage" data-i="${i}">Dano</button><button data-act="damage" data-i="${i}" data-crit="1">Crítico</button>
+    body = (d.mounts ? `<div class="lxinfo">MOUNTS DO FRAME: ${esc(d.mounts)}</div>` : '') + lxlist(a, 'data.weapons', npc ? 'ARMAS' : 'MOUNTS &amp; ARMAS', (p, i, it) => {
+      const k = weaponClass(wDesc(it));
+      const dc = DMGC[(String(it.damage || '').match(/kinetic|explosive|energy|burn|heat|variable/i)?.[0] || 'kinetic').toLowerCase()];
+      return `<div class="lxw ${it.destroyed ? 'dead' : ''} ${it.loaded === false ? 'unl' : ''}" style="--wc:${dc}">
+        <div class="lxw-top"><span class="mount">${sel(a, p + '.mount', MOUNTS)}</span>${txt(a, p + '.name', 'Nome da arma', 'grow lxw-n')}<span class="lxfx fx-${k}" title="Animação usada no mapa">${FXN[k] || ''}</span>${del('data.weapons', i)}</div>
+        <div class="lxw-chips">${chips(it)}</div>
+        <div class="lxw-ed">${fld('TIPO', txt(a, p + '.type', 'ex.: Main Rifle'))}${fld('ALCANCE', txt(a, p + '.range', 'ex.: Range 10'))}${fld('DANO', txt(a, p + '.damage', 'ex.: 1d6+2 Kinetic'))}${fld('TAGS', txt(a, p + '.tags', 'ex.: AP, Reliable 2'))}</div>
+        ${npc ? `<div class="lxrow">${fld('BÔNUS DE ATAQUE', num(a, p + '.atk'))}${fld('PRECISÃO BASE', num(a, p + '.acc'))}<span class="grow"></span></div>` : ''}
+        ${area(a, p + '.notes', 'Efeitos', 1)}
+        <div class="lxw-act"><button data-act="attack" data-i="${i}" class="fire" ${it.destroyed ? 'disabled' : ''}>ATACAR</button><button data-act="damage" data-i="${i}">DANO</button><button data-act="damage" data-i="${i}" data-crit="1" class="crit">CRÍTICO</button>
           <span class="grow"></span>${chk(a, p + '.loaded', 'Carregada')}${chk(a, p + '.destroyed', 'Destruída')}</div>
-      </div>`, '+ arma', 'weapons');
+      </div>`;
+    }, '+ arma', 'weapons');
   } else if (w.tab === 'sist') {
-    body = `<section><div class="stats">${stat(a, 'data.sp', 'SP TOTAL')}<div class="stat ro ${spUsed > (+d.sp || 0) ? 'bad' : ''}"><span>SP USADO</span><b>${spUsed}</b></div></div></section>
-    ${list(a, 'data.systems', 'SISTEMAS', (p, i, it) =>
-      `<div class="card ${it.destroyed || it.used ? 'dead' : ''}">
-        <div class="row">${txt(a, p + '.name', 'Nome do sistema', 'grow strong')}<span class="plus">SP</span>${num(a, p + '.sp', 'n')}${del('data.systems', i)}</div>
+    const spMax = +d.sp || 0;
+    body = `<section class="lxl"><div class="lxsp ${spUsed > spMax ? 'bad' : ''}" style="--p:${clamp(spMax ? (spUsed / spMax) * 100 : 0, 0, 100)}%">
+      <span>SYSTEM POINTS</span><b>${spUsed}</b><i>/</i>${num(a, 'data.sp')}<div class="t"><u></u></div></div></section>
+    ${lxlist(a, 'data.systems', 'SISTEMAS', (p, i, it) =>
+      `<div class="lxsy ${it.destroyed || it.used ? 'dead' : ''}">
+        <div class="lxrow"><span class="spb" title="SP">${num(a, p + '.sp', 'n')}<small>SP</small></span>${txt(a, p + '.name', 'Nome do sistema', 'grow strong')}${del('data.systems', i)}</div>
+        <div class="lxw-chips">${chips({ tags: it.tags })}</div>
         ${fld('TAGS', txt(a, p + '.tags', 'ex.: Limited 2, Quick Tech'))}
         ${area(a, p + '.desc', 'Efeitos')}
-        <div class="row">${/Recharge\s*\d/i.test(it.tags || '') ? `${chk(a, p + '.used', 'Usado — aguardando recarga')}<button data-act="recharge" data-i="${i}">Rolar recarga</button>` : ''}<span class="grow"></span>${chk(a, p + '.destroyed', 'Destruído')}</div>
+        <div class="lxrow">${/Recharge\s*\d/i.test(it.tags || '') ? `${chk(a, p + '.used', 'Usado — aguardando recarga')}<button data-act="recharge" data-i="${i}">Rolar recarga</button>` : ''}<span class="grow"></span>${chk(a, p + '.destroyed', 'Destruído')}</div>
       </div>`, '+ sistema', 'systems')}
-    ${counters(a)}`;
+    ${lxcounters(a)}`;
   } else {
-    body = `<section><h3>ANOTAÇÕES</h3>${area(a, 'data.notes', npc ? 'Táticas, comportamento, saque…' : 'Aparência, histórico de combate, modificações…', 18)}</section>`;
+    body = `<section class="lxl"><h3>ANOTAÇÕES</h3>${area(a, 'data.notes', npc ? 'Táticas, comportamento, saque…' : 'Aparência, histórico de combate, modificações…', 18)}</section>`;
   }
+  const side = `
+    <div class="lxsec vit ${dz ? 'dz' : ''}">
+      ${lxpips(a, 'data.structure', 'STRUCTURE', 'st')}
+      ${lxbar(a, 'data.hp', 'HP', 'hp')}
+      ${lxpips(a, 'data.stress', 'REACTOR STRESS', 'sr')}
+      ${lxbar(a, 'data.heat', 'HEAT', 'heat')}
+      ${dz ? '<div class="lxdz">⚠ DANGER ZONE</div>' : ''}
+      <div class="lxmini">${lxstat(a, 'data.overshield', 'OVERSHIELD', '◈')}${lxstat(a, 'data.burn', 'BURN', '🜂')}${npc ? '' : `<div class="lxst ro oc"><span><i>⚡</i>OVERCHARGE</span><b>${OC[oc]}</b></div>`}</div>
+      ${npc ? '' : lxpips(a, 'data.repairs', 'REPAIR CAP', 'rp')}
+      ${dmgRow(a, true)}
+    </div>
+    <div class="lxsec"><h4>ESTATÍSTICAS</h4><div class="lxstats">
+      ${lxstat(a, 'data.armor', 'ARMOR', '⛨')}${lxstat(a, 'data.evasion', 'EVASION', '➶')}${lxstat(a, 'data.edef', 'E-DEF', '⌬')}
+      ${lxstat(a, 'data.speed', 'SPEED', '»')}${lxstat(a, 'data.sensors', 'SENSORS', '◎')}${lxstat(a, 'data.save', 'SAVE', '⛉')}
+      ${lxstat(a, 'data.grit', npc ? 'ATK' : 'GRIT', '✦')}${lxstat(a, 'data.tech', 'TECH', '⌁')}${npc ? lxstat(a, 'data.activations', 'ATIVAÇÕES', '↻') : `<div class="lxst ro ${spUsed > (+d.sp || 0) ? 'bad' : ''}"><span><i>▤</i>SP</span><b>${spUsed}/${+d.sp || 0}</b></div>`}
+    </div></div>
+    ${lxhase(a, npc ? null : hints)}`;
+  const sizeSel = fld('SIZE', `<select data-path="data.size" data-num="1">${[0.5, 1, 2, 3, 4].map((s) => `<option value="${s}" ${+d.size === s ? 'selected' : ''}>${s === 0.5 ? '1/2' : s}</option>`).join('')}</select>`);
   const sub = npc
-    ? `${fld('CLASSE', txt(a, 'data.frame', 'ex.: Assault'))}${fld('TEMPLATE', txt(a, 'data.manufacturer', 'ex.: Veteran'))}${fld('TIER', num(a, 'data.tier'))}${fld('SIZE', `<select data-path="data.size" data-num="1">${[0.5, 1, 2, 3, 4].map((s) => `<option value="${s}" ${+d.size === s ? 'selected' : ''}>${s === 0.5 ? '1/2' : s}</option>`).join('')}</select>`)}${fld('TIPO', `<select data-path="data.rank">${[['', 'Comum'], ['important', '◆ NPC importante'], ['boss', '★ Boss']].map(([k, n]) => `<option value="${k}" ${(d.rank || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${d.rank ? fld('FALAS', '<button data-act="voice">🎙 Editar falas…</button>') : ''}`
+    ? `${fld('CLASSE', txt(a, 'data.frame', 'ex.: Assault'))}${fld('TEMPLATE', txt(a, 'data.manufacturer', 'ex.: Veteran'))}${fld('TIER', num(a, 'data.tier'))}${sizeSel}${fld('TIPO', `<select data-path="data.rank">${[['', 'Comum'], ['important', '◆ NPC importante'], ['boss', '★ Boss']].map(([k, n]) => `<option value="${k}" ${(d.rank || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${d.rank ? fld('FALAS', '<button data-act="voice">🎙 Editar falas…</button>') : ''}`
     : `${fld('FRAME', `<div class="row tight">${txt(a, 'data.frame', 'ex.: Everest')}<button data-act="frame" title="Escolher frame do compêndio: preenche atributos, traços e core system">📖</button></div>`)}${fld('FABRICANTE', txt(a, 'data.manufacturer', 'ex.: GMS'))}
-       ${fld('SIZE', `<select data-path="data.size" data-num="1">${[0.5, 1, 2, 3, 4].map((s) => `<option value="${s}" ${+d.size === s ? 'selected' : ''}>${s === 0.5 ? '1/2' : s}</option>`).join('')}</select>`)}
+       ${sizeSel}
        ${fld('PILOTO', `<div class="row tight"><select data-path="data.pilot" data-nullable="1"><option value="">— nenhum —</option>${pilots
          .map((p) => `<option value="${p.id}" ${d.pilot === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)
          .join('')}</select><button data-act="sync" title="Copia HASE e Grit do piloto">sincronizar</button></div>`)}`;
-  return `${head(a, sub)}${tabs(w, [['status', 'STATUS'], ['armas', 'ARMAS'], ['sist', 'SISTEMAS'], ['notas', 'NOTAS']])}<div class="tabbody">${body}</div>`;
+  const pl = S.world.actors[d.pilot];
+  const tag = npc ? `NPC // ${esc(d.frame || 'HOSTIL')} // T${+d.tier || 1}${d.rank === 'boss' ? ' // ★ BOSS' : d.rank ? ' // ◆' : ''}` : `MECH // ${esc(d.frame || 'SEM FRAME')}${pl ? ` // PILOTO ${esc(pl.name)}` : ''}`;
+  return `<div class="lx ${npc ? 'npc' : 'mech'} ${dz ? 'dz' : ''}" style="${mf.color ? `--mf:${mf.color}` : ''}">${lxhead(a, tag, sub, mf)}
+    <div class="lxbody"><aside class="lxs">${side}</aside>
+    <div class="lxmain">${lxtabs(w, [['status', 'COMBATE', '◈'], ['armas', `ARMAS <em>${(d.weapons || []).length}</em>`, '⌖'], ['sist', `SISTEMAS <em>${(d.systems || []).length}</em>`, '▤'], ['notas', 'NOTAS', '✎']])}<div class="tabbody">${body}</div></div></div></div>`;
 }
 
 // ------------------------------------------------------------ rolagens
@@ -269,7 +324,8 @@ function atkMeta(a, tech, wp) {
   const ta = S.world.actors[to.actor];
   const def = +(tech ? ta?.data?.edef : ta?.data?.evasion);
   if (!Number.isFinite(def)) return undefined;
-  return { atk: { scene: sc.id, from: from?.id || null, to: to.id, def, tech: !!tech, target: ta.name, fx: fxKind(wp, tech) } };
+  const w = tech ? { tech: 1 } : { n: String(wp?.name || '').slice(0, 60), t: String(wp?.type || wp?.mount || '').slice(0, 40), d: String(wp?.damage || '').slice(0, 40), r: String(wp?.range || '').slice(0, 40) };
+  return { atk: { scene: sc.id, from: from?.id || null, to: to.id, def, tech: !!tech, target: ta.name, fx: fxKind(wp, tech), w } };
 }
 function dmgMeta(tags) {
   const sc = viewScene();
@@ -580,15 +636,17 @@ function renderSheet(w) {
   const a = S.world.actors[w.id];
   if (!a) return closeSheet(w.id);
   const body = $('.body', w.el);
-  const scroll = $('.tabbody', body)?.scrollTop || 0;
+  const scroll = $('.tabbody', body)?.scrollTop || 0, sideScroll = $('.lxs', body)?.scrollTop || 0;
   const act0 = document.activeElement;
   const focus = w.el.contains(act0) && act0.dataset?.path ? { path: act0.dataset.path, value: act0.value, s: act0.selectionStart } : null;
 
   $('.ttl', w.el).textContent = isDNDActor(a) ? dndSheetTitle(a) : isCPRActor(a) ? cprSheetTitle(a) : isSOActor(a) ? soSheetTitle(a) : `${a.kind === 'pilot' ? 'PILOTO' : a.kind === 'npc' ? 'NPC' : 'MECH'} // ${a.name}`;
   w.el.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(a.data?.accent || '') ? a.data.accent : '#4aa3ff');
+  w.el.style.setProperty('--mf', mfOf(a).color || (/^#[0-9a-f]{6}$/i.test(a.data?.accent || '') ? a.data.accent : '#4aa3ff'));
   w.el.classList.toggle('so', isSOActor(a));
   w.el.classList.toggle('cpr', isCPRActor(a));
   w.el.classList.toggle('dnd', isDNDActor(a));
+  w.el.classList.toggle('lx', !isDNDActor(a) && !isCPRActor(a) && !isSOActor(a));
   body.innerHTML = isDNDActor(a) ? dndSheetHTML(a, w) : isCPRActor(a) ? cprSheetHTML(a, w) : isSOActor(a) ? soSheetHTML(a, w) : a.kind === 'pilot' ? pilotHTML(a, w) : mechHTML(a, w);
   if (!canControl(a)) {
     w.el.classList.add('readonly');
@@ -596,6 +654,8 @@ function renderSheet(w) {
   }
   const tb = $('.tabbody', body);
   if (tb) tb.scrollTop = scroll;
+  const sd = $('.lxs', body);
+  if (sd) sd.scrollTop = sideScroll;
   if (focus) {
     const el = $(`[data-path="${CSS.escape(focus.path)}"]`, body);
     if (el && !el.disabled) {

@@ -16,8 +16,9 @@ const PX = 200; // o JB2A desenha 200 px por quadrado de 5 pés
 const letters = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const isDND = () => S.world?.system === 'dnd';
 const isCPR = () => S.world?.system === 'cyberpunk';
-/** Os pacotes valem no D&D e no Cyberpunk RED (cada um com o seu módulo). */
-const enabled = () => ((isDND() && modOn('jb2a-dnd')) || (isCPR() && modOn('jb2a-cpr'))) && (LIB.list.length > 0 || LIB.snd.length > 0);
+const isLancer = () => (S.world?.system || 'lancer') === 'lancer';
+/** Os pacotes valem no D&D, no Cyberpunk RED e no LANCER (cada um com o seu módulo). */
+const enabled = () => ((isDND() && modOn('jb2a-dnd')) || (isCPR() && modOn('jb2a-cpr')) || (isLancer() && modOn('jb2a'))) && (LIB.list.length > 0 || LIB.snd.length > 0);
 
 function parse(p) {
   const f = p.slice(p.lastIndexOf('/') + 1);
@@ -129,6 +130,7 @@ export function drawDndFx(ctx, pos, now, G) {
     }
     if (f.then && !f.fired && t >= dur * (f.thenAt || 0.92)) { f.fired = true; f.then(); }
     if (v.readyState < 2) continue;
+    ctx.filter = f.hue ? `hue-rotate(${f.hue}deg) saturate(1.25)` : 'none';
     const P = (id) => { const p = pos.get(id); return p ? mid(p) : null; };
     const A = f.from ? P(f.from) : f.apex ? G.mpt(...f.apex) : null;
     let B = f.to ? P(f.to) : f.pt ? G.mpt(...f.pt) : null;
@@ -169,6 +171,7 @@ export function drawDndFx(ctx, pos, now, G) {
     ctx.drawImage(v, C[0] - w / 2, C[1] - h / 2, w, h);
     ctx.restore();
   }
+  ctx.filter = 'none';
   drawLoops(ctx, pos, G, k);
   return true;
 }
@@ -492,6 +495,6 @@ export function initDndFx(redraw) {
   on('chat', (m) => { if (isDND()) onChat(m).catch(() => {}); });
   on('fx', onFx);
   on('tokens', onTokens);
-  on('reset', () => { prevConds.clear(); onTokens(); if (isDND() || isCPR()) loadJb2a(true); });
+  on('reset', () => { prevConds.clear(); onTokens(); if (isDND() || isCPR() || isLancer()) loadJb2a(true); });
   on('scenes', () => { prevConds.clear(); onTokens(); });
 }

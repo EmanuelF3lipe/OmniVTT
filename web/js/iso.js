@@ -7,6 +7,7 @@ import { M_PER_CELL, soMoveCells, isSOKind } from './so-data.js';
 import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf, statusFx, drawWorldFx, drawOverlayFx } from './fx.js';
 import { drawCprFx } from './cpr-fx.js';
 import { drawDndFx, initDndFx } from './dnd-fx.js';
+import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
 import { derived as cprDerived } from './cpr.js';
 import { derive as dndDerive, isDNDActor } from './dnd.js';
 const isCPRKind = (k) => k === 'edge' || k === 'cnpc';
@@ -1726,7 +1727,11 @@ export function initIso() {
     bubble(tk ? tk.id : null, m.text, modOn('npc-voice'));
     redraw();
   });
-  on('fx', (m) => { if (m.kind === 'lockon' && m.scene === viewScene()?.id) { lockOnFx(m.from, m.to); redraw(); } });
+  on('fx', (m) => {
+    if (m.kind !== 'lockon' || m.scene !== viewScene()?.id) return;
+    if (!lancerLock(m.from, m.to)) lockOnFx(m.from, m.to);
+    redraw();
+  });
   on('chat', (m) => {
     const k = m.meta?.atk;
     const sc = viewScene();
@@ -1734,7 +1739,9 @@ export function initIso() {
     const hit = m.roll.total >= k.def, crit = hit && (k.so ? m.roll.total - k.def >= 4 : m.roll.total >= 20);
     if (!fxOn('weapon-fx')) return;
     const fa = S.world.actors[sc.tokens[k.from]?.actor];
-    attackFx({ from: k.from, to: k.to, kind: k.fx || (k.tech ? 'tech' : 'kinetic'), hit, crit, npc: fa?.kind === 'npc' });
+    // LANCER com os pacotes JB2A/PSFX: cada arma com o seu vídeo e som; aqui fica só o texto de acerto e o tremor
+    const imp = k.w || k.tech ? lancerPack(k.tech ? { tech: 1 } : k.w, { from: k.from, to: k.to, hit, crit }) : 0;
+    attackFx({ from: k.from, to: k.to, kind: k.fx || (k.tech ? 'tech' : 'kinetic'), hit, crit, npc: fa?.kind === 'npc', ghost: imp });
     if (fa?.kind === 'npc' && modOn('npc-voice')) {
       const ctxKey = crit ? 'crit' : hit ? 'hit' : 'miss';
       const own = pickLine(fa, ctxKey, m.id);
@@ -1761,7 +1768,7 @@ export function initIso() {
       if (t.actor !== id) continue;
       if (now.dead && !was.dead && S.world.system === 'dnd') floatText(t.id, a.kind === 'dchar' ? 'CAIU' : 'DERROTADO', '#ff4a36', true);
       else if (now.dead && !was.dead) {
-        boomFx(t.id, 1.5); sfx('boom');
+        if (!lancerBoom(t.id)) { boomFx(t.id, 1.5); sfx('boom'); }
         floatText(t.id, 'DESTRUÍDO', '#ff4a36', true);
         if (a.kind === 'npc' && modOn('npc-voice')) {
           const own = pickLine(a, 'death', id + path);

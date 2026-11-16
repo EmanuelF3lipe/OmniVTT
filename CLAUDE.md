@@ -19,7 +19,9 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   - D&D: `dnd.js` (HUD do token, combate, turno), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
     `dnd-rules.js` (regras derivadas), `dnd-data.js`, `dnd-comp.js` (compêndio), `dnd-icons.js`.
   - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
-    implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`. LANCER: `compendium.js`, `npcbuilder.js`.
+    implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`.
+  - LANCER: `sheets.js` (fichas de piloto/mech/NPC; cor do fabricante em `mfOf`: GMS, IPS-N, SSC, HORUS, HA), `lancer-hud.js`
+    (HUD do token e a classe `sys-lancer` do tema), `lancer-jb2a.js` (animação/som por arma), `compendium.js`, `npcbuilder.js`.
 - `web/dnd/srd.json` — SRD 5.2 (CC-BY) usado pelo D&D. `web/fx/` — animações JB2A (ver `ATTRIBUTION.txt`).
 - `tools/` — `release.sh` (gera os .exe), `make-ico.js`, `build-compendium.js`,
   `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR).
@@ -64,8 +66,12 @@ com `kind: "dnd:<id>"`) e desenha na camada do mapa (`drawDndFx`, chamado pelo `
 O Cyberpunk RED usa o mesmo motor (`packFx`, exportado por `dnd-fx.js`): `cpr-jb2a.js` transforma cada efeito de
 `cpr-fx.js` (shot, auto, shotgun, sniper, blade, grenade, net, crit, flatline…) em vídeos e sons; sem os pacotes, ou com
 o módulo `jb2a-cpr` desligado, ficam as animações neon desenhadas pelo programa. Efeitos que só quem rolou conhece
-(cura, lesão crítica, flatline) vão para todos com `cprFxAll` (op `fx` com `kind: "cpr:<tipo>"`). Os 15 clipes do LANCER continuam
-embutidos em `web/fx/`.
+(cura, lesão crítica, flatline) vão para todos com `cprFxAll` (op `fx` com `kind: "cpr:<tipo>"`).
+No LANCER, `lancer-jb2a.js` classifica cada arma (`weaponClass`: nome, tipo, dano e alcance que a ficha manda em
+`meta.atk.w`) — lâminas de energia viram espada laser (azul; as térmicas/de plasma ganham `hue` vermelho-laranja),
+railgun, rajada, escopeta, feixe, arco elétrico, mísseis, artilharia, lança-chamas, Nexus, tech — e `iso.js` chama
+`lancerPack`; quando os pacotes tocam, `attackFx` recebe `ghost` (só o texto ACERTOU/ERROU e o tremor). Lock On e
+mech destruído também usam os pacotes. Sem eles, ou com o módulo `jb2a` desligado, ficam os 15 clipes embutidos em `web/fx/`.
 
 ## Build e execução
 
