@@ -660,7 +660,7 @@ export async function placeArea(a, atk) {
     const from = tokenOf(a)?.id || null;
     if (atk.dmg?.length) rollDamage(a, atk, { targets, save: atk.save, heal: atk.heal, spell: atk.spell, area: tpl });
     else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
-    else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.`, meta: { dnd: { k: 'savecard', n: atk.n, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
+    else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.`, meta: { dnd: { k: 'areacard', n: atk.n, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
   });
 }
 

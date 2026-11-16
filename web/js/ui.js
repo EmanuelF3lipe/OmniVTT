@@ -501,8 +501,14 @@ const HEATT = (v, ones, rem) =>
   : ['FUSÃO', 'O reator entra em fusão no fim do seu próximo turno.'];
 
 function msgHTML(m) {
-  if (isDND()) return dndWrap(m, msgHTML0(m));
-  return msgHTML0(m);
+  // uma mensagem com dados inesperados não pode apagar o chat inteiro
+  try {
+    if (isDND()) return dndWrap(m, msgHTML0(m));
+    return msgHTML0(m);
+  } catch (e) {
+    console.error('Mensagem do chat ilegível', m, e);
+    return `<div class="msg"><small>(mensagem ilegível)</small></div>`;
+  }
 }
 /** D&D: as mensagens ganham um id e a parte de baixo (cartão) pode ser redesenhada depois. */
 function dndWrap(m, html) {

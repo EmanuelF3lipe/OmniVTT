@@ -8,7 +8,9 @@ export function on(ev, fn) {
   (listeners[ev] ||= []).push(fn);
 }
 export function emit(ev, ...a) {
-  (listeners[ev] || []).forEach((f) => f(...a));
+  for (const f of listeners[ev] || []) {
+    try { f(...a); } catch (e) { console.error(`Erro ao tratar "${ev}":`, e); }
+  }
 }
 
 let ws = null;

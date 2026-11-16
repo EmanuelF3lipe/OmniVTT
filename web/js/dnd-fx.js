@@ -336,7 +336,7 @@ async function onChat(m) {
     return;
   }
   if (!m.roll) {
-    if (k.k === 'savecard') {
+    if (k.k === 'savecard' || k.k === 'areacard') {
       const sp = k.spell ? get('spells', k.spell.id, k.spell.ed) : null;
       if (k.area) return spellArea(sp, k.area, from);
       for (const t of k.targets || []) if (sp) spellOnTarget(sp, from, t.token, tokDist(sc, from, t.token)); else play(pick(COND.frightened), { mode: 'at', to: t.token, scale: 0.5 });

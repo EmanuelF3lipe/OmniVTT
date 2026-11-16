@@ -802,7 +802,7 @@ export function dndMsgExtra(m) {
   if (m.kind !== 'roll') {
     if (k.concCheck) { const a = S.world.actors[k.concCheck.actor]; return a && canApplyTo(a) ? `<div class="tbl"><button data-dconc="${a.id}" data-dc="${k.concCheck.dc}">${I.aura} Rolar Concentração (CON CD ${k.concCheck.dc})</button></div>` : ''; }
     if (k.spellCard) return spellCardHTML(k.spellCard);
-    if (k.k === 'savecard') {
+    if (k.k === 'savecard' && k.save) {
       const L = laterFor(m.id);
       return `<div class="tbl dmgcard"><small>Salvaguarda de ${R.ABN[k.save.ab]} CD ${k.save.dc}</small>${targetRows(m, k, L, false) || '<small>Sem alvo: mire um token (T) e use “+ alvo selecionado”.</small>'}
         ${isGM() || m.user === S.me?.id ? `<div class="row"><button data-daddtg="${m.id}">+ alvo selecionado</button>${isGM() ? `<button data-dsaveall="${m.id}">${I.d20} Salvaguardas dos monstros</button>` : ''}</div>` : ''}</div>`;
@@ -966,7 +966,7 @@ function refreshCard(id) {
   const m = S.world.chat.find((x) => x.id === id);
   if (!m) return;
   const el = $(`#chatlog [data-msg="${id}"] .dndx`);
-  if (el) el.innerHTML = dndMsgExtra(m);
+  if (el) { try { el.innerHTML = dndMsgExtra(m); } catch (e) { console.error('Cartão ilegível', m, e); } }
 }
 
 // ================================================================ HUD de ações do token
