@@ -95,7 +95,7 @@ export function slotsFor(classes, ed) {
 function halfSlots(l, ed, cls) {
   const start = ed === '2024' || cls === 'artificer' ? 1 : 2;
   if (l < start) return [];
-  const eff = ed === '2024' || cls === 'artificer' ? Math.ceil(l / 2) : Math.floor(l / 2);
+  const eff = Math.ceil(l / 2);
   if (eff === 1) return [2];
   return FULL_SLOTS[eff - 1].slice(0, 5).map((n, i) => (i === 0 ? Math.min(4, n) : n));
 }
@@ -162,7 +162,7 @@ const C24 = {
     res: [{ id: 'rage', n: 'Fúria', uses: T20([2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6]), reset: 'long', shortPlus1: true }], feat: null },
   bard: { ...C14.bard, weapons: ['simple'], subLvl: 3, sub: [3, 6, 14], asi: [4, 8, 12, 16], epic: 19, known: null, prepared: 'table', prepTable: T20([4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]), expertise: { 2: 2, 9: 2 }, feat: null },
   cleric: { ...C14.cleric, subLvl: 3, sub: [3, 6, 17], asi: [4, 8, 12, 16], epic: 19, prepared: 'table', prepTable: T20([4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]),
-    res: [{ id: 'channel', n: 'Canalizar Divindade', uses: STEP([[2, 2], [6, 3], [18, 4]]), reset: 'short', shortPlus1: true }], feat: null },
+    res: [{ id: 'channel', n: 'Canalizar Divindade', uses: STEP([[2, 2], [6, 3], [18, 4]]), reset: 'long', shortPlus1: true }], feat: null },
   druid: { ...C14.druid, armor: ['light', 'shield'], weapons: ['simple'], subLvl: 3, sub: [3, 6, 10, 14], asi: [4, 8, 12, 16], epic: 19, prepared: 'table', prepTable: T20([4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]),
     res: [{ id: 'wildshape', n: 'Forma Selvagem', uses: STEP([[2, 2], [6, 3], [17, 4]]), reset: 'long', shortPlus1: true }], feat: null },
   fighter: { ...C14.fighter, skills: [2, ['acrobatics', 'animal handling', 'athletics', 'history', 'insight', 'intimidation', 'persuasion', 'perception', 'survival']], asi: [4, 6, 8, 12, 14, 16], epic: 19, mastery: STEP([[1, 3], [4, 4], [10, 5], [16, 6]]),
@@ -170,9 +170,9 @@ const C24 = {
   monk: { ...C14.monk, weapons: ['simple', 'martial-light'], asi: [4, 8, 12, 16], epic: 19,
     res: [{ id: 'ki', n: 'Pontos de Foco', uses: (l) => (l >= 2 ? l : 0), reset: 'short' }], cols: { martialDie: STEP([[1, 6], [5, 8], [11, 10], [17, 12]]), move: STEP([[2, 10], [6, 15], [10, 20], [14, 25], [18, 30]]) }, feat: null },
   paladin: { ...C14.paladin, asi: [4, 8, 12, 16], epic: 19, prepared: 'table', prepTable: T20([2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15]), mastery: () => 2,
-    res: [{ id: 'layonhands', n: 'Cura pelas Mãos (pontos)', uses: (l) => 5 * l, reset: 'long', pool: 1 }, { id: 'channel', n: 'Canalizar Divindade', uses: STEP([[3, 2], [11, 3]]), reset: 'short', shortPlus1: true }], style: 2, feat: null },
+    res: [{ id: 'layonhands', n: 'Cura pelas Mãos (pontos)', uses: (l) => 5 * l, reset: 'long', pool: 1 }, { id: 'channel', n: 'Canalizar Divindade', uses: STEP([[3, 2], [11, 3]]), reset: 'long', shortPlus1: true }], style: 2, feat: null },
   ranger: { ...C14.ranger, asi: [4, 8, 12, 16], epic: 19, known: null, prepared: 'table', prepTable: T20([2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15]), mastery: () => 2,
-    res: [{ id: 'favored', n: 'Inimigo Favorito (Marca do Caçador grátis)', uses: STEP([[1, 2], [5, 3], [9, 4], [13, 5], [17, 6]]), reset: 'long' }], expertise: { 9: 2 }, style: 2, feat: null },
+    res: [{ id: 'favored', n: 'Inimigo Favorito (Marca do Caçador grátis)', uses: STEP([[1, 2], [5, 3], [9, 4], [13, 5], [17, 6]]), reset: 'long' }], expertise: { 2: 1, 9: 2 }, style: 2, feat: null },
   rogue: { ...C14.rogue, weapons: ['simple', 'martial-finesse-light'], asi: [4, 8, 10, 12, 16], epic: 19, mastery: () => 2, res: [{ id: 'luck', n: 'Golpe de Sorte', uses: (l) => (l >= 20 ? 1 : 0), reset: 'short' }], feat: null },
   sorcerer: { ...C14.sorcerer, weapons: ['simple'], subLvl: 3, sub: [3, 6, 14, 18], asi: [4, 8, 12, 16], epic: 19, known: null, prepared: 'table', prepTable: T20([2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]),
     res: [{ id: 'sorcery', n: 'Pontos de Feitiçaria', uses: (l) => (l >= 2 ? l : 0), reset: 'long' }, { id: 'innate', n: 'Feitiçaria Inata', uses: () => 2, reset: 'long' }], metamagic: { 2: 2, 10: 2, 17: 2 }, feat: null },
@@ -497,6 +497,10 @@ export const SPELL_FIX = {
   'hunter-s-mark': { rider: { d: '1d6', t: { '2014': 'weapon', '2024': 'force' } }, dmg: [] },
   sleep: { roll: { '2014': { d: '5d8', up: '2d8', n: 'PV de criaturas afetadas' } } },
   'color-spray': { roll: { '2014': { d: '6d10', up: '2d10', n: 'PV de criaturas afetadas' } } },
+  // o OCR do livro de 2014 perdeu o "4d6" ("tld6 cold")
+  'ice-storm': { dmg: { '2014': [{ d: '2d8', t: 'bludgeoning' }, { d: '4d6', t: 'cold' }] } },
+  // trovão + radiante ou necrótico (à escolha); fica radiante, o Mestre troca se for o caso
+  'destructive-wave': { dmg: [{ d: '5d6', t: 'thunder' }, { d: '5d6', t: 'radiant' }] },
   shield: { note: '+5 na CA até o início do seu próximo turno (inclusive contra o ataque que provocou a reação).' },
 };
 /** Tipo de ação a partir do tempo de conjuração ("1 action", "Bonus Action", "1 reaction, which…"). */

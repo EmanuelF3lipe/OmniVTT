@@ -114,12 +114,39 @@ const DT = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|
 /** Valor por edição ({ '2014': x, '2024': y }) ou o próprio valor. */
 export const byEd = (v, ed) => (v && typeof v === 'object' && !Array.isArray(v) && ('2014' in v || '2024' in v) ? v[ed] : v);
 
+/** Dano de um acerto só. O texto costuma citar outro dano que não soma com o primeiro:
+ *  a alternativa ("3d8 radiante … ou 3d8 necrótico", vira escolha de tipo) e o dano de outro momento
+ *  (início/fim de turno, segundo alvo: "Witch Bolt", "Searing Smite", "Hunger of Hadar"), que sai.
+ *  Danos da mesma frase ("4d6 fogo e 4d6 radiante") continuam juntos. */
+function oneHit(s, main) {
+  const dmg = s.dmg;
+  const reEsc = (x) => x.replace(/[+]/g, '\\+');
+  const pos = (p) => main.search(new RegExp(`${reEsc(p.d)}\\s+${p.t} damage`, 'i'));
+  const first = dmg[0];
+  const p0 = pos(first);
+  const keep = [first], alt = [];
+  for (const p of dmg.slice(1)) {
+    if (p.d === first.d && p.t === first.t) continue;
+    const i = pos(p);
+    if (p0 >= 0 && i < 0) continue; // não aparece no texto desta magia (sobra do extrator)
+    if (p0 < 0 || i <= p0) { keep.push(p); continue; }
+    // dano que vem depois ("… e 2d4 de ácido no fim do próximo turno dele")
+    if (/^.{0,60}\b(?:end|start) of (?:its|your|each of its|the target's|their|that creature's) (?:next )?turn/i.test(main.slice(i))) continue;
+    const between = main.slice(p0 + first.d.length, i);
+    if (p.d === first.d && /\bor\b/i.test(between) && !/[.!?]\s/.test(between)) { alt.push(p.t); continue; }
+    if (/[.!?]\s/.test(between)) continue;
+    keep.push(p);
+  }
+  if (alt.length && !s.choose) s.choose = [first.t, ...alt];
+  return keep;
+}
+
 function normSpell(s) {
   if (s._n) return s;
   s._n = 1;
   const flat = (x) => String(x || '').replace(/-\n(?=[a-z])/g, '').replace(/\s+/g, ' ');
   const txt = flat(s.text), hig = flat(s.higher);
-  const cut = txt.search(/At Higher Levels\.?|Using a Higher-Level Spell Slot\.?|Cantrip Upgrade\.?/i);
+  const cut = txt.search(/At Hi\S{1,3}her Levels\.?|Using a Higher-Level Spell Slot\.?|Cantrip Upgrade\.?/i);
   const main = cut > 0 ? txt.slice(0, cut) : txt;
   const hi = `${hig} ${cut > 0 ? txt.slice(cut) : ''}`;
   s.act = actKind(s.time);
@@ -134,6 +161,7 @@ function normSpell(s) {
   if (!s.atk) { const m = main.match(/\b(melee|ranged) spell attack/i); if (m) s.atk = m[1].toLowerCase(); }
   if (!s.save) { const m = main.match(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i); if (m) s.save = ABK[m[1].toLowerCase()]; }
   if (s.save && s.half == null && /half as much damage|half (?:the |that )?damage|half as much on a success|only half|half damage on a success/i.test(main)) s.half = true;
+  if (s.dmg?.length > 1) s.dmg = oneHit(s, main);
   if (!s.dmg?.length) {
     const parts = [];
     for (const m of main.matchAll(new RegExp(`(\\d+d\\d+(?:\\s*\\+\\s*\\d+)?)\\s+(${DT}) damage`, 'gi'))) {
@@ -141,16 +169,17 @@ function normSpell(s) {
       if (!parts.some((x) => x.d === p.d && x.t === p.t)) parts.push(p);
       if (parts.length >= 2) break;
     }
-    if (parts.length) s.dmg = parts;
+    if (parts.length) { s.dmg = parts; s.dmg = oneHit(s, main); }
   }
   if (!s.heal) { const m = main.match(/regains? (?:a number of )?hit points equal to (\d+d\d+|\d+)(\s*\+\s*your spellcasting ability modifier)?/i); if (m) s.heal = { d: m[1], mod: !!m[2] }; }
   if (!s.temp) { const m = main.match(/(?:gains?|have) (\d+d\d+\s*\+\s*\d+|\d+d\d+|\d+) temporary hit points/i); if (m) s.temp = m[1].replace(/\s/g, ''); }
   if (s.lvl > 0) {
     if (!s.up) {
-      const m = hi.match(/increases? by (\d+d\d+) for (each|every two) (?:spell )?slot levels?/i) || hi.match(/(\d+d\d+) for (each|every two) (?:spell )?slot levels? above/i);
+      const up = (t) => t.match(/increases? by (\d+d\d+) for (each|every two) (?:spell )?slot levels?/i) || t.match(/(\d+d\d+) for (each|every two) (?:spell )?slot levels? above/i);
+      const m = up(hi) || up(txt);
       if (m) { s.up = m[1]; if (/every two/i.test(m[2])) s.upEvery = 2; }
     }
-    if (!s.tempUp) { const m = hi.match(/(\d+) additional temporary hit points for each/i); if (m) s.tempUp = +m[1]; }
+    if (!s.tempUp) { const m = `${hi} ${txt}`.match(/(\d+) additional temporary hit points for each/i); if (m) s.tempUp = +m[1]; }
   } else if (!s.scale && s.dmg?.length) {
     const m = `${txt} ${hig}`.match(/damage increases by (\d+d\d+) when you reach (?:5th level|level 5)/i);
     if (m) s.scale = m[1];

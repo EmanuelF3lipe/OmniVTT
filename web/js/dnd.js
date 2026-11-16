@@ -122,7 +122,7 @@ export function derive(a) {
     const third = R.THIRD_SUBS.includes(c.sub);
     const abk = third ? 'int' : def?.castAb;
     if (!abk) return null;
-    return { cls: c.cls, ab: abk, dc: 8 + pb + m[abk] + (+d.spellDcBonus || 0), atk: pb + m[abk] + (+d.spellAtkBonus || 0), lvl: +c.lvl };
+    return { cls: c.cls, ab: abk, dc: 8 + pb + m[abk] + (+d.spellDcBonus || 0), atk: pb + m[abk] + (+d.spellAtkBonus || 0) + exPen, lvl: +c.lvl };
   }).filter(Boolean);
   const slots = R.slotsFor(cls.filter((c) => R.classDef(c.cls, ed)?.caster !== 'pact').map((c) => ({ cls: c.cls, lvl: +c.lvl, sub: c.sub })), ed);
   const wl = clsLvl(d, 'warlock');
@@ -142,7 +142,7 @@ export function derive(a) {
   const hd = {};
   for (const c of cls) { const s = R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
-  const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, armor, shield, heavy, reliable, jack, cls,
+  const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls,
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
     martial: clsLvl(d, 'monk') ? R.classDef('monk', ed).cols.martialDie(clsLvl(d, 'monk')) : 0,
@@ -185,33 +185,36 @@ function attacksFor(a, D) {
     const base = R.WEAPONS.find((w) => w.id === it.base) || { cat: it.cat || 'simple-melee', d: it.dmg || '1d4', t: it.dt || 'bludgeoning', props: it.props || [], name: it.name };
     const o14 = ed === '2014' ? R.WEAPONS_2014[base.name] : null;
     const props = it.props || o14?.props || base.props;
-    const ranged = base.cat.endsWith('ranged');
     const finesse = props.includes('finesse');
-    const monkW = monk && (base.cat.startsWith('simple') || (ed === '2024' && props.includes('light')) || base.id === 'shortsword') && !props.includes('two-handed') && !props.includes('heavy');
+    const ranged = base.cat.endsWith('ranged');
+    // armas de monge: corpo a corpo simples (e espada curta / marciais leves em 2024), sem Duas Mãos nem Pesada
+    const monkW = monk && !ranged && (base.cat.startsWith('simple') || (ed === '2024' && props.includes('light')) || base.id === 'shortsword') && !props.includes('two-handed') && !props.includes('heavy');
     let abk = ranged ? 'dex' : 'str';
     if ((finesse || monkW) && D.m.dex > D.m.str) abk = 'dex';
     const cat = base.cat.split('-')[0];
     const prof = wprof.has(cat) || wprof.has(String(base.name).toLowerCase()) || wprof.has(base.id) || (cat === 'martial' && wprof.has('martial-light') && props.includes('light')) || (cat === 'martial' && wprof.has('martial-finesse-light') && (props.includes('finesse') || props.includes('light')));
     const mb = +it.bonus || 0;
-    let bonus = D.m[abk] + (prof ? D.pb : 0) + mb + (+it.atkBonus || 0);
+    let bonus = D.m[abk] + (prof ? D.pb : 0) + mb + (+it.atkBonus || 0) + (D.exPen || 0);
     if (d.style === 'archery' && ranged) bonus += 2;
     let dice = it.dmg || o14?.d || base.d;
     if (monkW && D.martial && /^1?d(\d+)$/.test(dice) && +dice.split('d')[1] < D.martial) dice = '1d' + D.martial;
     let flat = D.m[abk] + mb + (+it.dmgBonus || 0);
-    if (d.style === 'dueling' && !ranged && !props.includes('two-handed')) flat += 2;
     if (raging && abk === 'str' && !ranged) flat += D.rage;
+    // Duelo: só com a arma numa mão (a empunhadura versátil a duas mãos fica sem o +2)
+    const flat2 = flat;
+    if (d.style === 'dueling' && !ranged && !props.includes('two-handed')) flat += 2;
     const parts = [{ d: dice + (flat ? sg(flat) : ''), t: it.dt || base.t }];
     if (it.extraDmg) parts.push({ d: it.extraDmg, t: it.extraType || 'fire' });
     const vers = props.find((p) => p.startsWith('versatile:'));
     const range = base.range ? `${base.range[0]}/${base.range[1]} ft` : props.includes('reach') ? '10 ft' : '5 ft';
     out.push({ id: 'w:' + it.id, n: it.name, kind: ranged ? 'ranged' : 'melee', bonus, dmg: parts, crit: D.crit, range, props, mastery: ed === '2024' && (d.masteries || []).includes(base.id) ? base.mastery : '', prof, abk,
-      vers: vers ? [{ d: vers.split(':')[1] + (flat ? sg(flat) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma' });
+      vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma' });
   }
   // ataque desarmado
   const ud = monk ? `1d${D.martial}` : '1';
   const uab = monk && D.m.dex > D.m.str ? 'dex' : 'str';
   const uf = D.m[uab] + (raging && uab === 'str' ? D.rage : 0);
-  out.push({ id: 'unarmed', n: 'Ataque Desarmado', kind: 'melee', bonus: D.m[uab] + D.pb, dmg: [{ d: ud === '1' ? String(Math.max(1, 1 + uf)) : ud + (uf ? sg(uf) : ''), t: 'bludgeoning' }], crit: D.crit, range: '5 ft', props: [], abk: uab, src: 'base' });
+  out.push({ id: 'unarmed', n: 'Ataque Desarmado', kind: 'melee', bonus: D.m[uab] + D.pb + (D.exPen || 0), dmg: [{ d: ud === '1' ? String(Math.max(1, 1 + uf)) : ud + (uf ? sg(uf) : ''), t: 'bludgeoning' }], crit: D.crit, range: '5 ft', props: [], abk: uab, src: 'base' });
   for (const c of d.atkCustom || []) out.push({ id: 'c:' + c.id, n: c.n, kind: c.kind || 'melee', bonus: +c.bonus || 0, dmg: [{ d: c.d || '1d6', t: c.t || 'slashing' }], crit: D.crit, range: c.range || '', props: [], save: c.save ? { ab: c.save, dc: +c.dc || 10, half: !!c.half } : null, src: 'custom', note: c.note || '' });
   return out;
 }
@@ -318,7 +321,7 @@ const expr20 = (b) => `1d20${b ? sg(b) : ''}`;
 export function rollCheck(a, ab, ev, o = {}) {
   const D = derive(a);
   const f = advFlags(a, 'check', ev, { ab });
-  roll(a, `Teste de ${R.ABN[ab]}`, expr20(D.m[ab] + (a.kind === 'dchar' && D.jack ? Math.floor(D.pb / 2) : 0) + (a.kind === 'dchar' && D.ed === '2024' ? -2 * D.exh : 0)), f.mode, { dnd: { k: 'check', ab, dc: o.dc, why: f.why } });
+  roll(a, `Teste de ${R.ABN[ab]}`, expr20(D.m[ab] + (a.kind === 'dchar' && D.jack && D.ed === '2014' ? Math.floor(D.pb / 2) : 0) + (a.kind === 'dchar' ? D.exPen || 0 : 0)), f.mode, { dnd: { k: 'check', ab, dc: o.dc, why: f.why } });
 }
 export function rollSkill(a, sk, ev, o = {}) {
   const D = derive(a);
@@ -340,7 +343,9 @@ export function rollInit(a, ev, cid) {
   roll(a, 'Iniciativa', expr20(D.init), f.mode, { dnd: { k: 'init', why: f.why }, init: { cid } });
 }
 export function rollDeath(a) {
-  roll(a, 'Teste contra a Morte', '1d20', 'd20', { dnd: { k: 'death' } });
+  const f = advFlags(a, 'save', null, {});
+  const pen = a.kind === 'dchar' ? derive(a).exPen || 0 : 0;
+  roll(a, 'Teste contra a Morte', expr20(pen), f.mode, { dnd: { k: 'death', why: f.why } });
 }
 
 /** Ataque: rola contra a CA do alvo mirado (ou sem alvo). O cartão guarda o dano para o botão "Dano". */
@@ -444,8 +449,8 @@ export function applyDamage(a, parts, o = {}) {
   if (tk && [...conds].join() !== (tk.conds || []).join()) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...conds] } });
   say(a, txt, { dnd: { applied: o.card || null, tok: o.tok || null } });
   // concentração
-  if (rest > 0 && d.conc && !conds.has('dead')) {
-    const dc = Math.min(D.ed === '2024' ? 30 : 99, Math.max(10, Math.floor(rest / 2)));
+  if (total > 0 && d.conc && !conds.has('dead')) {
+    const dc = Math.min(D.ed === '2024' ? 30 : 99, Math.max(10, Math.floor(total / 2)));
     if (cur === 0) { setA(a, 'data.conc', ''); say(a, `${a.name} perde a Concentração em ${d.conc}.`); dropConc(a); }
     else send('chat', { actor: a.name, img: imgOf(a), text: `${a.name} precisa manter a Concentração em ${d.conc}: salvaguarda de Constituição CD ${dc}.`, meta: { dnd: { concCheck: { actor: a.id, dc } } } });
   }
@@ -459,6 +464,8 @@ export function applyHeal(a, v, o = {}) {
     setA(a, 'data.hp', { ...d.hp, temp, max: D.hpMax });
     return say(a, `${a.name} recebe ${v} PV temporários (fica com ${temp}).`, { dnd: { applied: o.card || null, tok: o.tok || null } });
   }
+  // morto não se cura (precisa de Revivificar etc.); o Mestre pode tirar a condição à mão se foi engano
+  if (tokenOf(a)?.conds?.includes('dead')) return say(a, `${a.name} está morto: a cura não tem efeito (é preciso uma magia como Revivificar).`, { dnd: { applied: o.card || null, tok: o.tok || null } });
   const was = +d.hp?.cur || 0;
   const cur = Math.min(D.hpMax, was + Math.max(0, v));
   setA(a, 'data.hp', { ...d.hp, cur, max: D.hpMax });
@@ -546,7 +553,7 @@ const multDice = (d, k) => String(d).replace(/^(\d*)d(\d+)([+-]\d+)?$/, (m, c, f
 export function castInfo(a, D, sp, e) {
   if (a.kind === 'dmon') { const ms = monSpellcasting(a); return { ab: ms.ab, dc: ms.dc || 10, atk: ms.atk }; }
   const d = a.data;
-  const mk = (ab) => ({ ab, dc: 8 + D.pb + D.m[ab] + (+d.spellDcBonus || 0), atk: D.pb + D.m[ab] + (+d.spellAtkBonus || 0) });
+  const mk = (ab) => ({ ab, dc: 8 + D.pb + D.m[ab] + (+d.spellDcBonus || 0), atk: D.pb + D.m[ab] + (+d.spellAtkBonus || 0) + (D.exPen || 0) });
   if (e?.ab) return mk(e.ab);
   const c = (e?.cls && D.casting.find((x) => x.cls === e.cls)) || D.casting.find((x) => (sp.cls || []).some((k) => k.toLowerCase() === x.cls)) || D.casting[0];
   if (c) return { ab: c.ab, dc: c.dc, atk: c.atk };
@@ -582,7 +589,7 @@ export function spellAtk(a, sp, slot = sp.lvl, e = null, o = {}) {
   const count = sp.beams ? 1 + tier : sp.count ? sp.count + (sp.countUp || 0) * above : 1;
   if (sp.auto && count > 1) dmg = dmg.map((p) => ({ ...p, d: multDice(p.d, count) }));
   return { id: 'sp:' + sp.id, n: sp.name, kind: sp.atk || (sp.save ? 'save' : 'spell'), bonus: sp.atk ? c.atk : null, ab: c.ab, dc: c.dc,
-    dmg: heal ? [{ d: heal, t: 'healing' }] : temp ? [{ d: temp, t: 'temp' }] : dmg, heal: !!(heal || temp), temp: !!temp, crit: D.crit,
+    dmg: heal ? [{ d: heal, t: 'healing' }] : temp ? [{ d: temp, t: 'temp' }] : dmg, heal: !!(heal || temp), temp: !!temp, crit: 20,
     save: sp.save ? { ab: sp.save, dc: c.dc, half: !!sp.half } : null, area: sp.area || null, count, auto: !!sp.auto, rider: sp.rider || null,
     spell: { id: sp.id, ed: sp.ed, slot: s0, temp: !!temp }, range: sp.range || '' };
 }
@@ -830,7 +837,7 @@ export function dndMsgExtra(m) {
   }
   if (k.k === 'death') {
     const t = r.total;
-    return `<div class="tbl ${t >= 10 ? 'crit' : 'miss'}"><b>${t === 20 ? '20 NATURAL — recupera 1 PV!' : t === 1 ? '1 NATURAL — duas falhas' : t >= 10 ? 'SUCESSO' : 'FALHA'}</b></div>`;
+    return `<div class="tbl ${nat === 20 || (nat !== 1 && t >= 10) ? 'crit' : 'miss'}"><b>${nat === 20 ? '20 NATURAL — recupera 1 PV!' : nat === 1 ? '1 NATURAL — duas falhas' : t >= 10 ? 'SUCESSO' : 'FALHA'}</b></div>${why}`;
   }
   if (k.k === 'init') return why;
   if (k.k === 'recharge') return `<div class="tbl ${r.total >= k.need ? 'crit' : 'miss'}"><b>${r.total >= k.need ? 'RECARREGOU' : 'NÃO RECARREGOU'}</b>${esc(k.n)} (${k.need}–6)</div>`;
@@ -941,10 +948,10 @@ function onChat(m) {
   if (!m.roll || m.user !== S.me?.id) return;
   const a = S.world.actors[k.actor];
   if (k.k === 'death' && a) {
-    const d = a.data, t = m.roll.total;
+    const d = a.data, t = m.roll.total, nat = m.roll.nat || t;
     let s = +d.death?.s || 0, f = +d.death?.f || 0;
-    if (t === 20) { applyHeal(a, 1); return; }
-    if (t === 1) f += 2; else if (t >= 10) s++; else f++;
+    if (nat === 20) { applyHeal(a, 1); return; }
+    if (nat === 1) f += 2; else if (t >= 10) s++; else f++;
     setA(a, 'data.death', { s: Math.min(3, s), f: Math.min(3, f) });
     if (s >= 3) { say(a, `${a.name} está estável (3 sucessos).`); setA(a, 'data.death', { s: 0, f: 0, stable: true }); }
     if (f >= 3) { say(a, `${a.name} morreu.`); const tk = tokenOf(a); if (tk) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...new Set([...(tk.conds || []), 'dead'])] } }); }

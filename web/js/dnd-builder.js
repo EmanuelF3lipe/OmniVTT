@@ -457,7 +457,7 @@ function spellCounts(B) {
   else if (c.book) nSp = 6 + 2 * (B.lvl - 1);
   else if (c.prepared === 'level') nSp = Math.max(1, m + B.lvl);
   else if (c.prepared === 'half') nSp = B.lvl >= 2 ? Math.max(1, m + Math.floor(B.lvl / 2)) : 0;
-  else if (c.prepared === 'halfUp') nSp = Math.max(1, m + Math.ceil(B.lvl / 2));
+  else if (c.prepared === 'halfUp') nSp = Math.max(1, m + Math.floor(B.lvl / 2));
   if (!maxLv) nSp = 0;
   return { nCan, nSp, maxLv };
 }
