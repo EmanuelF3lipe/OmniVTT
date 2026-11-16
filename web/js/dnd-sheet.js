@@ -1,0 +1,855 @@
+// D&D 5e — fichas: personagem (dchar) e monstro/NPC (dmon), com rolagens clicáveis.
+// Personagem: cabeçalho (retrato, nível, XP, PV), medalhões de atributo, coluna de perícias/sentidos/estado
+// e abas (Combate, Magias, Inventário, Características, Biografia, Ajustes).
+import { S, on, send, isGM, canControl, viewSceneId } from './net.js';
+import { $, esc, toast, randomId } from './util.js';
+import * as R from './dnd-rules.js';
+import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN } from './dnd-data.js';
+import { derive, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur } from './dnd.js';
+import { cask } from './cpr-ui.js';
+import { I, SCHOOL_ICON } from './dnd-icons.js';
+
+export { fmtText, showSpell };
+const { AB, sg } = R;
+const setA = (a, path, value) => send('actor.set', { id: a.id, path, value });
+const say = (a, text) => send('chat', { actor: a.name, img: a.img || '', text });
+const fld = (l, h, cls = '') => `<label class="fld ${cls}"><span>${l}</span>${h}</label>`;
+const LV = (l) => (l ? `${l}º círculo` : 'Truque');
+const rnd = (n) => Math.round(n * 10) / 10;
+const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const ARMOR_PT = { light: 'leves', medium: 'médias', heavy: 'pesadas', shield: 'escudos' };
+const WEAP_PT = { simple: 'simples', martial: 'marciais', 'martial-light': 'marciais leves', 'martial-finesse-light': 'marciais com Acuidade ou Leves', firearms: 'armas de fogo' };
+
+export const dndSheetTitle = (a) => `${a.kind === 'dmon' ? 'MONSTRO' : 'PERSONAGEM'} // ${a.name}`;
+
+// ================================================================ ficha do personagem
+const TABS = [['acoes', 'Combate', 'sword'], ['magias', 'Magias', 'sparkle'], ['inv', 'Inventário', 'bag'], ['tracos', 'Características', 'scroll'], ['bio', 'Biografia', 'quill'], ['cfg', 'Ajustes', 'gear']];
+export function dndSheetHTML(a, w) {
+  if (!DD.ready) ensureData().then(() => import('./sheets.js').then((s) => s.refreshSheet?.(a.id)));
+  if (a.kind === 'dmon') return monHTML(a, w);
+  const d = a.data, D = derive(a);
+  if (!TABS.some(([k]) => k === w.tab)) w.tab = 'acoes';
+  if (+d.hp?.max !== D.hpMax && canControl(a)) setTimeout(() => setA(a, 'data.hp.max', D.hpMax), 0);
+  keepScroll(w);
+  let body = '';
+  try {
+    if (w.tab === 'acoes') body = combatTab(a, D, w);
+    else if (w.tab === 'magias') body = spellsTab(a, D, w);
+    else if (w.tab === 'inv') body = invTab(a, D);
+    else if (w.tab === 'tracos') body = featsTab(a, D, w);
+    else if (w.tab === 'bio') body = bioTab(a);
+    else body = cfgTab(a, D);
+  } catch (err) { console.error(err); body = `<p class="bad">Erro ao desenhar esta aba: ${esc(err.message)}</p>`; }
+  const acc = /^#[0-9a-f]{6}$/i.test(d.accent || '') ? d.accent : '#c9a227';
+  return `<div class="dsheet dch" style="--acc:${acc}">${headHTML(a, D)}${statsHTML(a, D)}
+    <div class="dsh-main"><aside class="dsh-side">${sideHTML(a, D)}</aside>
+      <section class="dsh-content"><nav class="dsh-tabs">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}" title="${n}">${I[ic]}<span>${n}</span></button>`).join('')}</nav>
+      <div class="tabbody">${body}</div></section></div></div>`;
+}
+/** A coluna lateral guarda a rolagem entre redesenhos; trocar de aba volta o conteúdo ao topo. */
+function keepScroll(w) {
+  if (!w._dsc) {
+    w._dsc = 1;
+    w.el.addEventListener('scroll', (e) => { if (e.target.classList?.contains('dsh-side')) w.sideTop = e.target.scrollTop; }, true);
+  }
+  const changed = w._lastTab !== w.tab;
+  w._lastTab = w.tab;
+  queueMicrotask(() => {
+    const s = w.el.querySelector('.dsh-side');
+    if (s) s.scrollTop = w.sideTop || 0;
+    if (changed) { const tb = w.el.querySelector('.tabbody'); if (tb) tb.scrollTop = 0; }
+    if (w.tab === 'magias' && w.el.dataset.spq) spFilter(w.el, w.el.dataset.spq);
+  });
+}
+/** Filtro de magias por nome (sem redesenhar a ficha). */
+function spFilter(win, q) {
+  q = String(q || '').toLowerCase();
+  win.querySelectorAll('.spr').forEach((r) => { r.style.display = !q || r.dataset.name.includes(q) ? '' : 'none'; });
+  win.querySelectorAll('.splv').forEach((g) => { g.style.display = [...g.querySelectorAll('.spr')].some((r) => r.style.display !== 'none') ? '' : 'none'; });
+}
+
+function headHTML(a, D) {
+  const d = a.data;
+  const cls = (d.classes || []).map((c) => `${esc(R.CLASS_PT[c.cls] || c.cls)} ${c.lvl}${c.subName ? ` <small>· ${esc(c.subName)}</small>` : ''}`).join(' / ') || 'sem classe';
+  const xp = +d.xp || 0, next = R.XP_LEVELS[D.lvl] ?? null, prev = R.XP_LEVELS[D.lvl - 1] || 0;
+  const xpPct = next ? Math.max(0, Math.min(100, ((xp - prev) / (next - prev)) * 100)) : 100;
+  const cur = +d.hp?.cur || 0, max = D.hpMax, tmp = +d.hp?.temp || 0;
+  const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+  const state = cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok';
+  const hdl = Object.entries(D.hd).map(([s, n]) => `<b>${n - (+d.hdUsed?.[s] || 0)}</b>/${n}d${s}`).join(' · ');
+  return `<header class="dsh-head">
+    <div class="dsh-por" data-act="img" title="Clique para trocar a imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div><b class="plv" title="Nível de personagem">${D.lvl}</b></div>
+    <div class="dsh-id">
+      <input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false" title="Nome">
+      <div class="dsh-sub"><span>${esc(d.species?.name || 'sem espécie')}${d.sub?.name ? ` <small>(${esc(d.sub.name)})</small>` : ''}</span><i>◆</i><span>${cls}</span><i>◆</i><span>${esc(d.background?.name || 'sem antecedente')}</span><em class="edb">${D.ed}</em></div>
+      <div class="dsh-xp" title="${next ? `Faltam ${(next - xp).toLocaleString('pt-BR')} XP para o nível ${D.lvl + 1}` : 'Nível máximo'}"><div class="xpbar"><i style="width:${xpPct}%"></i></div><small>${xp.toLocaleString('pt-BR')}${next ? ` / ${next.toLocaleString('pt-BR')}` : ''} XP</small></div>
+      <div class="dsh-btns">
+        <button data-act="builder" class="primary" title="${d.built ? 'Subir de nível (ou refazer o personagem)' : 'Assistente de criação passo a passo'}">${I.up}<span>${d.built ? 'Subir de nível' : 'Criar personagem'}</span></button>
+        <button data-act="short" title="Gaste Dados de Vida e recupere os recursos de descanso curto">${I.campfire}<span>Descanso curto</span></button>
+        <button data-act="long" title="Recupera PV, espaços de magia, recursos e Dados de Vida">${I.moon}<span>Descanso longo</span></button>
+        <button data-act="insp" class="insp ${d.insp ? 'on' : ''}" title="Inspiração Heroica: clique para dar ou gastar">${I.star}<span>Inspiração</span></button>
+      </div>
+    </div>
+    <div class="dsh-hp ${state}">
+      <div class="hph"><span>${I.heart}Pontos de Vida</span>${d.conc ? `<button class="concchip" data-act="concend" title="Concentrando — clique para encerrar">${I.aura}<span>${esc(d.conc)}</span></button>` : ''}</div>
+      <div class="hpbar"><i class="fill" style="width:${pct}%"></i>${tmp ? `<i class="tmp" style="width:${Math.min(100, (tmp / max) * 100)}%"></i>` : ''}
+        <div class="hpv"><input type="number" data-path="data.hp.cur" value="${cur}" title="PV atuais"><span>/ ${max}</span>${tmp ? `<em title="PV temporários">+${tmp}</em>` : ''}</div></div>
+      <div class="hpctl"><button data-act="hpdmg" class="dmg" title="Aplicar dano (valor do campo)">${I.minus}</button><input type="number" data-hpq="1" placeholder="valor" title="Digite e Enter: negativo = dano, positivo = cura"><button data-act="hpheal" class="heal" title="Curar (valor do campo)">${I.plus}</button>
+        <label class="tmpl" title="PV temporários">TEMP<input type="number" data-path="data.hp.temp" value="${tmp}"></label></div>
+      ${cur <= 0 ? `<div class="dth"><span>Morte</span><span class="sv">${[0, 1, 2].map((i) => `<i class="${(d.death?.s || 0) > i ? 'on' : ''}"></i>`).join('')}</span><span class="fl">${[0, 1, 2].map((i) => `<i class="${(d.death?.f || 0) > i ? 'on' : ''}"></i>`).join('')}</span><button data-act="death" class="primary">${I.skull}<span>Rolar</span></button><button class="x" data-act="deathreset" title="Zerar">↺</button></div>`
+        : `<div class="hdl" title="Dados de Vida restantes (gaste no descanso curto)">${I.d20}<span>Dados de Vida</span>${hdl || '—'}</div>`}
+    </div>
+  </header>`;
+}
+
+function statsHTML(a, D) {
+  const abil = AB.map((k) => `<div class="dab3 ${D.saves[k].prof ? 'sp' : ''}">
+      <span class="abn">${R.ABN[k]}</span>
+      <button class="abm" data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]} (Shift = vantagem, Ctrl = desvantagem)">${sg(D.m[k])}</button>
+      <input class="abs" type="number" min="1" max="30" data-path="data.abil.${k}" value="${D.ab[k]}" title="Valor de ${R.ABN[k]}">
+      <button class="abv" data-act="save" data-ab="${k}" title="Salvaguarda de ${R.ABN[k]}${D.saves[k].prof ? ' (proficiente)' : ''}"><i></i>Salv. ${sg(D.saves[k].b)}</button>
+    </div>`).join('');
+  return `<div class="dsh-stats"><div class="dsh-abs">${abil}</div>
+    <div class="dsh-vit">
+      <div class="vt ac" title="Classe de Armadura${D.armor ? ` — ${esc(D.armor.name)}` : ''}${D.shield ? ' + escudo' : ''}"><b>${D.ac}</b><small>CA</small></div>
+      <button class="vt" data-act="init" title="Rolar iniciativa"><b>${sg(D.init)}</b><small>Iniciativa</small></button>
+      <div class="vt" title="Deslocamento"><b>${D.speed}<em>ft</em></b><small>Desloc.</small></div>
+      <div class="vt" title="Bônus de proficiência"><b>${sg(D.pb)}</b><small>Profic.</small></div>
+    </div></div>`;
+}
+const exhTxt = (ed) => (ed === '2024' ? 'Cada nível: −2 em todos os Testes de d20 e −5 pés de deslocamento (já aplicado). Nível 6: morte.' : '1: desvantagem em testes · 2: deslocamento pela metade · 3: desvantagem em ataques e salvaguardas · 4: PV máximo pela metade · 5: deslocamento 0 · 6: morte.');
+const profLine = (l, arr) => `<p class="dl"><small>${l}</small>${arr.length ? arr.map((x) => `<span class="chip">${esc(x)}</span>`).join('') : '<span class="dimt">—</span>'}</p>`;
+
+function sideHTML(a, D) {
+  const d = a.data;
+  const sk = Object.entries(R.SKILLS).sort((x, y) => x[1][0].localeCompare(y[1][0], 'pt')).map(([k, [n, ab]]) => {
+    const s = D.skills[k];
+    return `<div class="sk p${s.p}"><button class="pm" data-act="skprof" data-sk="${k}" title="Proficiência: nenhuma → proficiente → especialista">${s.p >= 2 ? '◆' : s.p ? '●' : '○'}</button><button class="sl" data-act="skill" data-sk="${k}" title="Rolar ${esc(n)} (Shift = vantagem, Ctrl = desvantagem)"><span>${esc(n)}</span><small>${R.ABS[ab]}</small></button><b>${sg(s.b)}</b></div>`;
+  }).join('');
+  const tk = tokenOf(a);
+  const conds = tk ? Object.entries(R.CONDITIONS).filter(([c]) => tk.conds?.includes(c)) : [];
+  const chips = (arr, cls) => arr.map((x) => `<span class="chip ${cls}">${esc(R.DMG[x] || x)}</span>`).join('');
+  const pr = d.profs || {};
+  const armorP = [...new Set([...(R.classDef(D.cls[0]?.cls, D.ed)?.armor || []), ...(pr.armor || [])])].map((x) => ARMOR_PT[x] || x);
+  const weapP = [...new Set([...D.cls.flatMap((c) => R.classDef(c.cls, D.ed)?.weapons || []), ...(pr.weapons || [])])].map((x) => WEAP_PT[x] || x);
+  return `<div class="dcard"><h5>${I.d20}Perícias</h5><div class="skl">${sk}</div></div>
+    <div class="dcard"><h5>${I.eye}Sentidos</h5><div class="sens">
+      <div><b>${D.pp}</b><span>Percepção passiva</span></div><div><b>${10 + D.skills.insight.b}</b><span>Intuição passiva</span></div><div><b>${10 + D.skills.investigation.b}</b><span>Investigação passiva</span></div>${+d.senses?.dv ? `<div><b>${+d.senses.dv}<small>ft</small></b><span>Visão no escuro</span></div>` : ''}</div></div>
+    <div class="dcard"><h5>${I.aura}Estado</h5>
+      ${tk ? `<div class="conds">${conds.map(([c, x]) => `<button class="chip cond" data-act="cond" data-c="${c}" title="${esc(x.d)} — clique para tirar">${x.i} ${esc(x.n)}</button>`).join('') || '<small class="dimt">Sem condições.</small>'}<button class="chip add" data-act="condadd" title="Aplicar uma condição ao token">+ condição</button></div>` : '<small class="dimt">Coloque o personagem no mapa para marcar condições.</small>'}
+      <div class="exh"><span title="${esc(exhTxt(D.ed))}">Exaustão</span>${[0, 1, 2, 3, 4, 5, 6].map((n) => `<button data-act="exh" data-n="${n}" class="${D.exh === n ? 'on' : ''} ${n && n <= D.exh ? 'lit' : ''}" title="${n ? `Nível ${n}` : 'Sem exaustão'}">${n}</button>`).join('')}</div></div>
+    ${D.res2.length || D.imm.length || D.vuln.length ? `<div class="dcard"><h5>${I.shield}Defesas</h5>${D.res2.length ? `<p class="dl"><small>Resistências</small>${chips([...new Set(D.res2)], 'res')}</p>` : ''}${D.imm.length ? `<p class="dl"><small>Imunidades</small>${chips(D.imm, 'imm')}</p>` : ''}${D.vuln.length ? `<p class="dl"><small>Vulnerabilidades</small>${chips(D.vuln, 'vul')}</p>` : ''}</div>` : ''}
+    <div class="dcard"><h5>${I.tool}Proficiências</h5>${profLine('Armaduras', armorP)}${profLine('Armas', weapP)}${profLine('Ferramentas', pr.tools || [])}${profLine('Idiomas', pr.langs || [])}<small class="dimt">Edite em Ajustes.</small></div>`;
+}
+
+// ---------------------------------------------------------------- aba Combate
+const dmgHTML = (parts) => (parts || []).map((p) => `<b style="--dc:${R.DMG_COLOR[p.t] || '#ddd'}">${esc(p.d)}</b><small>${esc(p.t === 'healing' ? 'cura' : R.DMG[p.t] || p.t)}</small>`).join('<i>+</i>');
+const STD = {
+  '2024': [['Attack', 'Atacar', 'Um ataque com arma ou desarmado (mais com Ataque Extra).'], ['Dash', 'Disparada', 'Deslocamento extra igual ao seu deslocamento neste turno.'], ['Disengage', 'Desengajar', 'Seu movimento não provoca ataques de oportunidade neste turno.'], ['Dodge', 'Esquivar', 'Ataques contra você têm desvantagem e você tem vantagem em salvaguardas de DES (até o próximo turno).'], ['Help', 'Ajudar', 'Um aliado tem vantagem no próximo teste ou ataque.'], ['Hide', 'Esconder', 'Teste de DES (Furtividade) CD 15 para ficar Invisível (escondido).'], ['Influence', 'Influenciar', 'Teste de CAR ou SAB para mudar a atitude de alguém.'], ['Magic', 'Magia', 'Conjurar uma magia, usar um item mágico ou um traço mágico.'], ['Ready', 'Preparar', 'Prepare uma ação para um gatilho (usa a Reação).'], ['Search', 'Procurar', 'Teste de SAB (Percepção, Intuição, Medicina ou Sobrevivência).'], ['Study', 'Estudar', 'Teste de INT (Arcanismo, História, Investigação, Natureza ou Religião).'], ['Utilize', 'Usar', 'Usar um objeto não mágico.']],
+  '2014': [['Attack', 'Atacar', 'Um ataque corpo a corpo ou à distância (mais com Ataque Extra).'], ['Cast a Spell', 'Conjurar Magia', 'Conjurar uma magia com tempo de 1 ação.'], ['Dash', 'Disparada', 'Deslocamento extra igual ao seu deslocamento neste turno.'], ['Disengage', 'Desengajar', 'Seu movimento não provoca ataques de oportunidade neste turno.'], ['Dodge', 'Esquivar', 'Ataques contra você têm desvantagem e você tem vantagem em salvaguardas de DES.'], ['Help', 'Ajudar', 'Um aliado tem vantagem no próximo teste ou ataque.'], ['Hide', 'Esconder', 'Teste de DES (Furtividade) para se esconder.'], ['Ready', 'Preparar', 'Prepare uma ação para um gatilho (usa a Reação).'], ['Search', 'Procurar', 'Teste de SAB (Percepção) ou INT (Investigação).'], ['Use an Object', 'Usar Objeto', 'Interagir com um segundo objeto ou usar um item.']],
+};
+function combatTab(a, D) {
+  const d = a.data;
+  const kindIc = (x) => (x.id === 'unarmed' ? I.fist : x.kind === 'ranged' ? I.bow : I.sword);
+  const atks = D.attacks.map((x) => `<div class="atk">
+      <span class="ai">${kindIc(x)}</span>
+      <div class="an"><b>${esc(x.n)}</b><small>${esc(x.range || '')}${x.props?.length ? ` · ${x.props.map((p) => R.PROP_PT[p.split(':')[0]] || p).join(', ')}` : ''}${x.mastery ? ` · <span class="mast" title="${esc(R.MASTERY[x.mastery] || '')}">${esc(x.mastery)}</span>` : ''}${x.prof === false ? ' · <span class="bad">sem proficiência</span>' : ''}</small></div>
+      <button class="rb hit" data-act="atk" data-id="${esc(x.id)}" title="Rolar o ataque contra o alvo mirado (Shift = vantagem, Ctrl = desvantagem)">${x.save ? `<b>CD ${x.save.dc}</b><small>${R.ABS[x.save.ab]}</small>` : `<b>${sg(x.bonus)}</b><small>acerto</small>`}</button>
+      <button class="rb dmg" data-act="dmg" data-id="${esc(x.id)}" title="Rolar só o dano">${dmgHTML(x.dmg)}</button>
+      ${x.vers ? `<button class="rb dmg v" data-act="dmg" data-id="${esc(x.id)}" data-vers="1" title="Versátil: usando com as duas mãos">${dmgHTML(x.vers)}<small class="tag">2 mãos</small></button>` : '<span></span>'}
+      ${x.src === 'custom' ? `<button class="x" data-act="atkdel" data-id="${esc(x.id.slice(2))}" title="Remover">${I.x}</button>` : '<span></span>'}
+    </div>`).join('');
+  const rows = spellRows(a, D).filter((r) => !r.locked && r.prep && (r.sp.atk || r.sp.save || r.sp.dmg?.length || r.sp.heal || r.sp.temp));
+  rows.sort((x, y) => x.lvl - y.lvl || x.sp.name.localeCompare(y.sp.name));
+  const spells = rows.length ? `<div class="dsec"><h4 class="dh"><span>${I.sparkle}Magias de combate</span><small>truques e magias preparadas com rolagem</small></h4><div class="atklist">${rows.map((r) => {
+    const s = spellSummary(a, r.sp, r.e);
+    return `<div class="atk sp"><span class="ai"><i class="sdot sch-${esc(r.sp.school || '')}">${SCHOOL_ICON[r.sp.school] || ''}</i></span><div class="an"><b data-tip-spell="${esc(r.sp.id + '|' + (r.sp.ed || ''))}">${esc(r.sp.name)}</b><small>${LV(r.lvl)} · ${esc(R.ACT_PT[r.sp.act] || '')}${r.sp.conc ? ' · concentração' : ''}${r.sp.range ? ` · ${esc(ptRange(r.sp.range))}` : ''}</small></div>
+      <button class="rb hit" data-act="cast" data-i="${r.i}" title="Conjurar"><b>${esc(s.hit || '—')}</b><small>${r.sp.atk ? 'acerto' : r.sp.save ? 'salvaguarda' : r.sp.heal || r.sp.temp ? 'cura' : 'efeito'}</small></button>
+      <button class="rb dmg" data-act="cast" data-i="${r.i}" title="Conjurar">${s.dm ? `<b>${esc(s.dm)}</b>` : I.wand}</button></div>`;
+  }).join('')}</div></div>` : '';
+  const acts = classActions(a, D);
+  const groups = { action: [], bonus: [], reaction: [], free: [] };
+  for (const x of acts) (groups[x.act] || groups.free).push(x);
+  const actBtn = (x) => `<button class="fact" data-act="cact" data-id="${esc(x.id)}" ${x.res && x.res.used >= x.res.max && x.id !== 'sorcery' ? 'disabled' : ''}>${I[x.ic] || I.star}<span><b>${esc(x.n)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.res ? `<em>${x.res.max - x.res.used}/${x.res.max}</em>` : ''}</button>`;
+  const res = D.res.map((r) => `<div class="resc"><div class="rn"><b>${esc(r.n)}</b><small>${r.reset === 'short' ? 'descanso curto' : 'descanso longo'}${r.shortPlus1 ? ' · +1 no curto' : ''}</small></div>
+      ${r.pool ? `<div class="pool"><input type="number" value="${r.max - r.used}" min="0" max="${r.max}" data-respool="${r.id}" data-max="${r.max}" title="Pontos restantes"><span>/ ${r.max}</span></div>` : r.max > 20 ? `<div class="pool"><b>${r.max - r.used}</b><span>/ ${r.max}</span><button data-act="useres" data-id="${r.id}">−1</button></div>` : `<div class="pips">${Array.from({ length: r.max }, (_, i) => `<i class="${i < r.used ? 'used' : ''}" data-act="respip" data-id="${r.id}" data-i="${i}" title="${i < r.used ? 'Usado' : 'Disponível'}"></i>`).join('')}</div>`}
+      ${r.custom ? `<button class="x" data-act="resdel" data-id="${r.id.slice(2)}" title="Remover">${I.x}</button>` : ''}</div>`).join('');
+  return `<div class="dsec"><h4 class="dh"><span>${I.sword}Ataques</span><small>${D.extraAttacks ? `Ataque Extra: ${D.extraAttacks + 1} ataques por ação de Ataque` : 'mire o alvo com T antes de atacar'}</small></h4><div class="atklist">${atks}</div>
+      <details class="dadd"><summary>+ Ataque personalizado</summary><div class="row wrap">${fld('NOME', '<input name="an">')}${fld('ACERTO', '<input name="ab" type="number" value="0">')}${fld('DANO', '<input name="ad" value="1d6">')}${fld('TIPO', `<select name="at">${Object.keys(R.DMG).filter((k) => k !== 'healing').map((k) => `<option value="${k}">${R.DMG[k]}</option>`).join('')}</select>`)}${fld('ALCANCE', '<input name="ar" placeholder="5 ft">')}<button data-act="atkadd" class="primary">Adicionar</button></div></details></div>
+    ${spells}
+    ${acts.length ? `<div class="dsec"><h4 class="dh"><span>${I.star}Habilidades</span><small>clique para usar</small></h4>${['action', 'bonus', 'reaction', 'free'].filter((k) => groups[k].length).map((k) => `<div class="fgrp"><h6>${k === 'free' ? 'Sem ação / especial' : R.ACT_PT[k]}</h6><div class="facts">${groups[k].map(actBtn).join('')}</div></div>`).join('')}</div>` : ''}
+    <div class="dsec"><h4 class="dh"><span>${I.hourglass}Recursos</span><small>clique numa bolinha para marcar o uso</small></h4>${res || '<p class="empty">Sem recursos de classe.</p>'}
+      <details class="dadd"><summary>+ Recurso personalizado</summary><div class="row wrap">${fld('NOME', '<input name="rn">')}${fld('USOS', '<input name="rm" type="number" value="1">')}${fld('RECUPERA', '<select name="rr"><option value="long">descanso longo</option><option value="short">descanso curto</option></select>')}<button data-act="resadd" class="primary">Adicionar</button></div></details></div>
+    <div class="dsec"><h4 class="dh"><span>${I.hand}Ações padrão</span><small>anunciam no chat; Esquivar e Esconder marcam o token</small></h4><div class="stdact">${STD[D.ed].map(([k, n, t]) => `<button data-act="std" data-n="${k}" data-pt="${esc(n)}" title="${esc(t)}">${esc(n)}</button>`).join('')}</div></div>`;
+}
+
+// ---------------------------------------------------------------- aba Magias
+function prepLimit(def, c, D) {
+  const m = D.m[def.castAb];
+  if (def.prepared === 'level') return { n: Math.max(1, m + c.lvl), label: 'preparadas' };
+  if (def.prepared === 'half') return { n: Math.max(1, m + Math.floor(c.lvl / 2)), label: 'preparadas' };
+  if (def.prepared === 'halfUp') return { n: Math.max(1, m + Math.ceil(c.lvl / 2)), label: 'preparadas' };
+  if (def.prepTable) return { n: def.prepTable(c.lvl), label: 'preparadas' };
+  if (def.known) return { n: def.known(c.lvl), label: 'conhecidas' };
+  return null;
+}
+function spellsTab(a, D, w) {
+  const d = a.data;
+  const rows = spellRows(a, D);
+  if (!D.casting.length && !rows.length) return `<div class="dempty">${I.sparkle}<p>Este personagem não conjura magias.</p><p class="hint">Talentos como Iniciado em Magia e algumas espécies também dão magias — elas aparecem aqui.</p><button data-act="spadd" class="primary">${I.plus} Adicionar magia</button></div>`;
+  const cast = D.casting.map((c) => {
+    const def = R.classDef(c.cls, D.ed);
+    const lim = prepLimit(def, c, D);
+    const mine = rows.filter((r) => r.lvl > 0 && !r.e.always && !r.e.free && !r.e.will && (!r.e.cls || r.e.cls === c.cls));
+    const n = lim?.label === 'preparadas' ? mine.filter((r) => r.e.prep).length : mine.length;
+    const nc = def.cantrips ? def.cantrips(c.lvl) : 0;
+    const hc = rows.filter((r) => r.lvl === 0 && !r.e.always && (!r.e.cls || r.e.cls === c.cls)).length;
+    return `<div class="spc"><div class="cn">${I.book}<b>${R.CLASS_PT[c.cls]} ${c.lvl}</b><small>${R.ABN[c.ab]}</small></div><div class="spv"><b>${c.dc}</b><small>CD</small></div><div class="spv"><b>${sg(c.atk)}</b><small>Ataque</small></div>
+      ${nc ? `<div class="spv ${hc > nc ? 'over' : ''}"><b>${hc}/${nc}</b><small>Truques</small></div>` : ''}${lim ? `<div class="spv ${n > lim.n ? 'over' : ''}" title="${lim.label === 'preparadas' ? 'Marque as preparadas no círculo à esquerda de cada magia' : 'Magias conhecidas'}"><b>${n}/${lim.n}</b><small>${lim.label}</small></div>` : ''}</div>`;
+  }).join('') || `<div class="spc"><div class="cn">${I.sparkle}<b>Magias de talento ou espécie</b><small>usam o atributo indicado em cada uma</small></div></div>`;
+  const slots = D.slots.map((n, i) => { const lv = i + 1, used = +d.slotsUsed?.[lv] || 0; return `<div class="slot"><span>${lv}º</span><div class="gems">${Array.from({ length: n }, (_, k) => `<i class="${k < used ? 'used' : ''}" data-act="slot" data-lv="${lv}" data-i="${k}" title="Espaço de ${lv}º círculo — clique para gastar/recuperar"></i>`).join('')}</div></div>`; }).join('');
+  const pact = D.pact ? `<div class="slot pact"><span>Pacto ${D.pact.lv}º</span><div class="gems">${Array.from({ length: D.pact.n }, (_, k) => `<i class="${k < (+d.pactUsed || 0) ? 'used' : ''}" data-act="pact" data-i="${k}" title="Espaço de Pacto (volta no descanso curto)"></i>`).join('')}</div></div>` : '';
+  const only = !!w.sponly;
+  const by = {};
+  for (const r of rows) (by[r.lvl] ||= []).push(r);
+  const open = (w.spOpen ||= new Set());
+  const list = Object.keys(by).sort((x, y) => x - y).map((lv) => {
+    const n = D.slots[lv - 1] || 0, used = +d.slotsUsed?.[lv] || 0;
+    return `<div class="splv"><h4 class="dh"><span>${+lv ? `${lv}º círculo` : 'Truques'}</span><small>${+lv ? n ? `${n - used}/${n} espaços` : D.pact && D.pact.lv >= +lv ? 'espaços de Pacto' : 'sem espaços deste círculo' : 'à vontade'}</small></h4>
+      ${by[lv].sort((x, y) => x.sp.name.localeCompare(y.sp.name)).map((r) => spRow(a, D, r, open)).join('')}</div>`;
+  }).join('');
+  return `<div class="spcast">${cast}</div>
+    ${slots || pact ? `<div class="spslots">${slots}${pact}</div>` : ''}
+    <div class="sptools"><input type="search" placeholder="Filtrar magias…" data-spq="1" value="${esc(w.el?.dataset.spq || '')}"><button data-act="sponly" class="tog ${only ? 'on' : ''}" title="Mostrar só as preparadas">${only ? 'Só preparadas' : 'Todas'}</button><button data-act="spadd" class="primary">${I.plus}<span>Adicionar magia</span></button></div>
+    <div class="splist ${only ? 'only' : ''}">${list || '<p class="empty">Nenhuma magia.</p>'}</div>
+    <p class="hint">Conjurar escolhe o círculo, gasta o espaço, marca a Concentração, mostra a magia no chat e rola ataque, dano, cura ou salvaguarda. Magias de área pedem para posicionar o gabarito no mapa e pegam os alvos dentro dele.</p>`;
+}
+function spRow(a, D, r, open) {
+  const { e, i, sp, lvl } = r;
+  const s = spellSummary(a, sp, e);
+  const key = String(e.id);
+  const isOpen = open.has(key);
+  const tags = [R.ACT_PT[sp.act] || ptTime(sp.time) || '', ptRange(sp.range) || '', sp.conc ? '<b class="tc" title="Concentração">C</b>' : '', sp.ritual ? '<b class="tr" title="Ritual">R</b>' : '', e.src && e.always ? `<span class="tsrc">${esc(e.src)}</span>` : '', r.free ? `<span class="tfree">grátis ${r.free.max - r.free.used}/${r.free.max}</span>` : '', r.locked ? `<span class="tlock">nível ${e.minLvl}</span>` : ''].filter(Boolean).join(' · ');
+  const prep = lvl === 0 ? `<span class="prep cantrip" title="Truque">${I.sparkle}</span>`
+    : e.always || e.free || e.will ? `<span class="prep always" title="Sempre preparada${e.src ? ` (${esc(e.src)})` : ''}">${I.star}</span>`
+    : `<button class="prep ${e.prep ? 'on' : ''}" data-act="sprep" data-i="${i}" title="${e.prep ? 'Preparada' : 'Não preparada'} — clique para alternar"></button>`;
+  return `<div class="spr ${r.prep ? '' : 'unprep'} ${r.locked ? 'locked' : ''} ${isOpen ? 'open' : ''}" data-name="${esc(sp.name.toLowerCase())}">
+    ${prep}<span class="sdot sch-${esc(sp.school || '')}" title="${esc(R.SCHOOL_PT[sp.school] || '')}">${SCHOOL_ICON[sp.school] || ''}</span>
+    <button class="spn" data-act="spopen" data-k="${esc(key)}" data-tip-spell="${esc(sp.id + '|' + (sp.ed || ''))}"><b>${esc(sp.name)}</b><small>${tags}</small></button>
+    <span class="spm">${esc(s.hit)}</span><span class="spd">${esc(s.dm)}</span>
+    <button class="cast" data-act="cast" data-i="${i}" ${r.locked ? 'disabled title="Disponível em um nível mais alto"' : 'title="Conjurar"'}>${I.wand}<span>Conjurar</span></button>
+    <button class="x" data-act="spdel" data-i="${i}" title="Remover da ficha">${I.x}</button>
+    ${isOpen ? `<div class="spdesc"><div class="spgrid"><div><small>TEMPO</small><b>${esc(ptTime(sp.time) || '—')}</b></div><div><small>ALCANCE</small><b>${esc(ptRange(sp.range) || '—')}</b></div><div><small>COMPONENTES</small><b>${esc(compTxt(sp) || '—')}</b></div><div><small>DURAÇÃO</small><b>${sp.conc ? 'Concentração, ' : ''}${esc(ptDur(sp.dur) || '—')}</b></div></div>${spellTags(sp)}<div class="ftext">${fmtText(sp.text)}${sp.higher ? `<p><b>${lvl ? 'Em círculos superiores.' : 'Melhoria de truque.'}</b> ${esc(sp.higher)}</p>` : ''}</div><p class="hint">${esc(sp.src || '')}${sp.page ? ` p.${sp.page}` : ''} · ${esc((sp.cls || []).join(', '))}</p></div>` : ''}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- aba Inventário
+const itemGroup = (it) => (it.type === 'weapon' ? 'weapon' : it.type === 'armor' ? 'armor' : it.consumable || it.heal || it.type === 'consumable' ? 'consumable' : it.magic || it.type === 'magic' ? 'magic' : it.type === 'tool' ? 'tool' : 'gear');
+function invTab(a, D) {
+  const d = a.data;
+  const items = (d.items || []).map((it, i) => ({ it, i }));
+  const wt = items.reduce((s, { it }) => s + (+it.wt || 0) * (+it.qty || 1), 0);
+  const att = items.filter(({ it }) => it.attuned).length;
+  const coins = [['pp', 'PL', 'Peças de platina'], ['gp', 'PO', 'Peças de ouro'], ['ep', 'PE', 'Peças de electro'], ['sp', 'PP', 'Peças de prata'], ['cp', 'PC', 'Peças de cobre']];
+  const groups = [['weapon', 'Armas', 'sword'], ['armor', 'Armaduras e escudos', 'armor'], ['consumable', 'Consumíveis', 'potion'], ['magic', 'Itens mágicos', 'ring'], ['tool', 'Ferramentas', 'tool'], ['gear', 'Equipamento', 'bag']];
+  const encPct = Math.min(100, (wt / Math.max(1, D.carry)) * 100);
+  const inner = groups.map(([g, n, ic]) => { const L = items.filter(({ it }) => itemGroup(it) === g); return L.length ? `<div class="dsec"><h4 class="dh"><span>${I[ic]}${n}</span><small>${L.length}</small></h4>${L.map(({ it, i }) => itemRow(it, i)).join('')}</div>` : ''; }).join('');
+  return `<div class="invtop">
+      <div class="coins">${coins.map(([c, ab, n]) => `<label class="coin c-${c}" title="${n}"><i>${ab}</i><input type="number" min="0" data-path="data.money.${c}" value="${+d.money?.[c] || 0}"></label>`).join('')}</div>
+      <div class="encb" title="Capacidade de carga: FOR × 15"><div class="bar ${encPct > 66 ? 'heavy' : ''}"><i style="width:${encPct}%"></i></div><small>Carga <b>${rnd(wt)}</b> / ${D.carry} lb</small></div>
+      <div class="attn ${att > 3 ? 'over' : ''}" title="Itens sintonizados (máximo 3)">${I.ring}<b>${att}</b>/3</div>
+    </div>
+    <div class="invadd">${[['weapon', 'Arma', 'sword'], ['armor', 'Armadura', 'armor'], ['gear', 'Equipamento', 'bag'], ['magic', 'Item mágico', 'ring'], ['custom', 'Personalizado', 'plus']].map(([k, n, ic]) => `<button data-act="itemadd" data-k="${k}">${I[ic]}<span>${n}</span></button>`).join('')}</div>
+    ${inner || `<div class="dempty">${I.chest}<p>Inventário vazio.</p></div>`}
+    <p class="hint">Equipe armas e armaduras clicando no ícone à esquerda: a CA e os ataques se ajustam sozinhos. Itens mágicos +1/+2/+3 entram no acerto e no dano ou na CA.</p>`;
+}
+function itemRow(it, i) {
+  const eqable = it.type === 'weapon' || it.type === 'armor' || it.magic || it.type === 'magic';
+  const ic = it.type === 'armor' ? I.armor : it.type === 'weapon' ? I.sword : it.heal || it.consumable ? I.potion : it.type === 'tool' ? I.tool : it.magic ? I.ring : I.bag;
+  return `<div class="itr ${it.equipped ? 'eq' : ''} ${it.magic ? 'mag' : ''}">
+    ${eqable ? `<button class="eqt ${it.equipped ? 'on' : ''}" data-act="itemeq" data-i="${i}" title="${it.equipped ? 'Equipado — clique para tirar' : 'Clique para equipar'}">${ic}</button>` : `<span class="eqt off">${ic}</span>`}
+    <button class="itn" data-act="iteminfo" data-i="${i}"><b>${esc(it.name)}</b><small>${esc(itemSub(it))}</small></button>
+    ${it.attune ? `<button class="att ${it.attuned ? 'on' : ''}" data-act="itematt" data-i="${i}" title="${it.attuned ? 'Sintonizado' : 'Requer sintonia — clique para sintonizar'}">${I.ring}</button>` : ''}
+    ${it.charges != null ? `<label class="chg" title="Cargas"><input type="number" data-path="data.items.${i}.charges" value="${+it.charges}">${it.maxCharges ? `<small>/${it.maxCharges}</small>` : ''}</label>` : ''}
+    ${it.heal || it.consumable ? `<button class="use" data-act="itemuse" data-i="${i}">Usar</button>` : ''}
+    <div class="qty"><button data-act="qty" data-i="${i}" data-d="-1" title="Menos">−</button><input type="number" min="0" data-path="data.items.${i}.qty" value="${+it.qty || 1}" title="Quantidade"><button data-act="qty" data-i="${i}" data-d="1" title="Mais">+</button></div>
+    <span class="wt">${it.wt ? `${rnd((+it.wt) * (+it.qty || 1))} lb` : ''}</span>
+    <button class="x" data-act="itemdel" data-i="${i}" title="Remover">${I.x}</button>
+  </div>`;
+}
+function itemSub(it) {
+  if (it.type === 'weapon') { const b = R.WEAPONS.find((w) => w.id === it.base); return `${it.dmg || b?.d || ''} ${R.DMG[it.dt || b?.t] || ''}${it.bonus ? ` · +${it.bonus}` : ''}${b ? ` · ${b.props.map((p) => R.PROP_PT[p.split(':')[0]] || p).join(', ')}` : ''}`; }
+  if (it.type === 'armor') { const b = R.ARMORS.find((x) => x.id === it.base); return b ? (b.type === 'shield' ? `+2 CA${it.bonus ? ` +${it.bonus}` : ''}` : `CA ${b.ac}${b.dex === 99 ? ' + DES' : b.dex ? ' + DES (máx. 2)' : ''}${it.bonus ? ` +${it.bonus}` : ''}${b.stealth ? ' · desv. Furtividade' : ''}`) : ''; }
+  return [it.rarity ? R.RARITY_PT[it.rarity] || it.rarity : '', it.heal ? `cura ${it.heal}` : '', it.attune ? 'sintonia' : ''].filter(Boolean).join(' · ');
+}
+
+// ---------------------------------------------------------------- aba Características
+function featsTab(a, D, w) {
+  const d = a.data, ed = D.ed;
+  const open = (w.open ||= new Set());
+  const card = (key, title, badges, text, extra = '') => `<div class="fcard ${open.has(key) ? 'open' : ''}"><div class="fch"><button data-act="ftoggle" data-k="${esc(key)}"><i class="chev">▸</i><b>${esc(title)}</b>${badges}</button>${extra}</div>${open.has(key) ? `<div class="ftext">${fmtText(text || 'Descrição completa no livro (veja o Compêndio).')}</div>` : ''}</div>`;
+  const badge = (t, cls = '') => `<span class="fb ${cls}">${esc(t)}</span>`;
+  const out = [];
+  for (const c of D.cls) {
+    const def = R.classDef(c.cls, ed);
+    const txt = DD.classText[ed]?.[c.cls] || DD.classText[ed === '2014' ? '2024' : '2014']?.[c.cls] || [];
+    const names = [];
+    if (txt.length) for (const f of txt.filter((f) => f.lvl <= c.lvl)) names.push([f.lvl, f.n, f.t]);
+    else for (const [lv, fs] of Object.entries(def?.feat || {})) if (+lv <= c.lvl) for (const n of fs) names.push([+lv, n, '']);
+    const sub = c.sub && DD.subclasses.find((s) => s.cls === c.cls && s.id === c.sub);
+    if (sub) for (const f of sub.feats.filter((f) => f.lvl <= c.lvl)) names.push([f.lvl, f.n, f.t, true]);
+    names.sort((x, y) => x[0] - y[0]);
+    const cards = names.filter(([, n]) => !/Subclass$|Subclass Feature|Ability Score Improvement/.test(n)).map(([lv, n, t, isSub]) => card(`${c.cls}:${n}:${lv}`, n, badge(`Nv ${lv}`, 'lv') + (isSub ? badge(c.subName || 'subclasse', 'sub') : ''), t)).join('');
+    out.push(`<div class="dsec"><h4 class="dh"><span>${I.book}${R.CLASS_PT[c.cls]} ${c.lvl}${c.subName ? ` — ${esc(c.subName)}` : c.plannedSub ? ' <small>(subclasse reservada)</small>' : ''}</span></h4>${cards || '<p class="empty">—</p>'}</div>`);
+  }
+  if (d.species) {
+    const spc = d.species.id ? get('species', d.species.id, ed) : null;
+    const tr = (spc?.traits || []).map((t) => card(`sp:${t.n}`, t.n, '', t.t)).join('') || card('sp:all', d.species.name, badge('traços'), spc?.text || d.species.text || '');
+    out.push(`<div class="dsec"><h4 class="dh"><span>${I.user}${esc(d.species.name)}${d.sub?.name ? ` (${esc(d.sub.name)})` : ''}</span><small>espécie</small></h4>${tr}</div>`);
+  }
+  if (d.background) {
+    const bg = get('backgrounds', d.background.id, d.background.ed || ed);
+    out.push(`<div class="dsec"><h4 class="dh"><span>${I.scroll}Antecedente</span></h4>${card('bg', d.background.name, (bg?.feat ? badge(`talento: ${bg.feat}`) : d.background.feature ? badge(d.background.feature) : ''), [bg?.text, bg?.equip ? `Equipamento: ${bg.equip}` : ''].filter(Boolean).join('\n\n'))}</div>`);
+  }
+  const feats = (d.feats || []).map((f, i) => { const ft = get('feats', f.id, ed); return card(`ft:${f.id}:${i}`, f.name, (ft?.cat ? badge(ft.cat) : '') + (f.opt ? badge(f.opt, 'sub') : '') + (f.ab ? badge(`+1 ${R.ABS[f.ab]}`, 'lv') : ''), ft?.text || '', `<button class="x" data-act="featdel" data-i="${i}" title="Remover talento">${I.x}</button>`); }).join('');
+  out.push(`<div class="dsec"><h4 class="dh"><span>${I.star}Talentos</span><button data-act="featadd" class="mini">${I.plus} Talento</button></h4>${feats || '<p class="empty">Nenhum talento.</p>'}</div>`);
+  const cust = (d.custom || []).map((f, i) => `<div class="fcard custom open"><div class="fch"><input data-path="data.custom.${i}.n" value="${esc(f.n)}" placeholder="Nome"><button class="x" data-act="custdel" data-i="${i}" title="Remover">${I.x}</button></div><textarea data-path="data.custom.${i}.t" rows="2" placeholder="Descrição">${esc(f.t || '')}</textarea></div>`).join('');
+  out.push(`<div class="dsec"><h4 class="dh"><span>${I.quill}Características personalizadas</span><button data-act="custadd" class="mini">${I.plus} Nova</button></h4>${cust || '<p class="empty">Itens, bênçãos, marcas… qualquer coisa extra.</p>'}</div>`);
+  return out.join('');
+}
+function bioTab(a) {
+  const b = a.data.bio || {};
+  const t = (k, n, rows = 3, ph = '') => fld(n, `<textarea data-path="data.bio.${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(b[k] || '')}</textarea>`);
+  return `<div class="bio">
+    <div class="row wrap">${fld('NOME COMPLETO', `<input data-path="data.realname" value="${esc(a.data.realname || '')}">`)}${fld('TENDÊNCIA', `<input data-path="data.align" value="${esc(a.data.align || '')}" placeholder="ex.: Neutro e Bom">`)}${fld('IDADE', `<input data-path="data.bio.age" value="${esc(b.age || '')}">`)}${fld('ALTURA / PESO', `<input data-path="data.bio.size" value="${esc(b.size || '')}">`)}</div>
+    ${t('appearance', 'APARÊNCIA', 3, 'Como os outros veem o personagem')}
+    <div class="bgrid">${t('traits', 'TRAÇOS DE PERSONALIDADE', 3)}${t('ideals', 'IDEAIS', 3)}${t('bonds', 'VÍNCULOS', 3)}${t('flaws', 'DEFEITOS', 3)}</div>
+    ${t('backstory', 'HISTÓRIA', 7, 'De onde veio, o que busca…')}
+    ${fld('ANOTAÇÕES', `<textarea data-path="data.notes" rows="6" placeholder="Pistas, aliados, dívidas…">${esc(a.data.notes || '')}</textarea>`)}</div>`;
+}
+function cfgTab(a, D) {
+  const d = a.data;
+  const n = (path, l, v, ph = '') => fld(l, `<input type="number" data-path="${path}" value="${esc(v ?? '')}" placeholder="${ph}">`);
+  const lst = (path, l, v, ph = '') => fld(l, `<input data-list="${path}" value="${esc((v || []).join(', '))}" placeholder="${esc(ph)}">`);
+  const users = Object.values(S.world.users).filter((u) => u.role !== 'gm');
+  return `<div class="dsec"><h4 class="dh"><span>${I.shield}Combate</span></h4><div class="cfg">
+      ${fld('CA', `<select data-path="data.ac.mode"><option value="auto" ${d.ac?.mode !== 'manual' ? 'selected' : ''}>automática (armadura)</option><option value="manual" ${d.ac?.mode === 'manual' ? 'selected' : ''}>manual</option></select>`)}
+      ${d.ac?.mode === 'manual' ? n('data.ac.manual', 'CA MANUAL', d.ac?.manual ?? 10) : ''}${n('data.ac.bonus', 'BÔNUS DE CA', +d.ac?.bonus || 0)}${n('data.initBonus', 'BÔNUS DE INICIATIVA', +d.initBonus || 0)}
+      ${n('data.speed', 'DESLOCAMENTO BASE', +d.speed || 30)}${n('data.speedBonus', 'BÔNUS DE DESLOC.', +d.speedBonus || 0)}${n('data.hpBonus', 'BÔNUS DE PV MÁX.', +d.hpBonus || 0)}${n('data.senses.dv', 'VISÃO NO ESCURO (ft)', +d.senses?.dv || 0)}
+      ${n('data.spellAtkBonus', 'BÔNUS ATAQUE MÁGICO', +d.spellAtkBonus || 0)}${n('data.spellDcBonus', 'BÔNUS NA CD', +d.spellDcBonus || 0)}
+      ${fld('TAMANHO', `<select data-path="data.size">${['tiny', 'small', 'medium', 'large'].map((k) => `<option value="${k}" ${(d.size || 'medium') === k ? 'selected' : ''}>${R.SIZE_PT[k]}</option>`).join('')}</select>`)}
+      ${fld('ESTILO DE LUTA', `<select data-path="data.style"><option value="">—</option>${[['archery', 'Arquearia (+2 à distância)'], ['defense', 'Defesa (+1 CA com armadura)'], ['dueling', 'Duelo (+2 dano, uma mão)'], ['great-weapon', 'Armas Grandes'], ['protection', 'Proteção'], ['two-weapon', 'Duas Armas']].map(([k, nn]) => `<option value="${k}" ${d.style === k ? 'selected' : ''}>${nn}</option>`).join('')}</select>`)}</div>
+      ${D.ed === '2024' ? lst('data.masteries', 'MAESTRIA EM ARMAS (ids das armas)', d.masteries, 'ex.: longsword, shortbow') : ''}</div>
+    <div class="dsec"><h4 class="dh"><span>${I.aura}Defesas</span><small>tipos em inglês, separados por vírgula</small></h4><div class="cfg">${lst('data.res', 'RESISTÊNCIAS', d.res, 'ex.: fire, poison')}${lst('data.imm', 'IMUNIDADES', d.imm)}${lst('data.vuln', 'VULNERABILIDADES', d.vuln)}</div>
+      <p class="hint">${Object.entries(R.DMG).filter(([k]) => k !== 'healing').map(([k, v]) => `${k} = ${v}`).join(' · ')}</p></div>
+    <div class="dsec"><h4 class="dh"><span>${I.tool}Proficiências</span><small>além das da classe</small></h4><div class="cfg">${lst('data.profs.armor', 'ARMADURAS', d.profs?.armor, 'light, medium, heavy, shield')}${lst('data.profs.weapons', 'ARMAS', d.profs?.weapons, 'simple, martial, longsword…')}${lst('data.profs.tools', 'FERRAMENTAS', d.profs?.tools)}${lst('data.profs.langs', 'IDIOMAS', d.profs?.langs)}${lst('data.profs.saves', 'SALVAGUARDAS EXTRAS', d.profs?.saves, 'str, dex, con, int, wis, cha')}</div></div>
+    <div class="dsec"><h4 class="dh"><span>${I.gear}Ficha</span></h4><div class="cfg">${n('data.xp', 'EXPERIÊNCIA (XP)', +d.xp || 0)}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#c9a227')}">`)}
+      ${isGM() ? fld('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${users.map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`) : ''}</div></div>`;
+}
+
+// ================================================================ ficha do monstro
+function monHTML(a, w) {
+  const d = a.data, mo = d.mon || {}, D = derive(a);
+  const ctl = canControl(a);
+  if (!['bloco', 'editar'].includes(w.tab)) w.tab = 'bloco';
+  if (w.tab === 'editar' && isGM()) return monEdit(a);
+  const spd = ['walk', 'burrow', 'climb', 'fly', 'swim'].filter((k) => mo.speed?.[k] != null).map((k) => (k === 'walk' ? `${mo.speed[k]} ft` : `${{ fly: 'voo', swim: 'natação', climb: 'escalada', burrow: 'escavação' }[k] || k} ${mo.speed[k]} ft${k === 'fly' && mo.speed.hover ? ' (pairar)' : ''}`)).join(', ');
+  const abil = AB.map((k) => `<div class="mab"><b>${R.ABS[k]}</b><button data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]}">${D.ab[k]} <small>(${sg(D.m[k])})</small></button><button data-act="save" data-ab="${k}" class="sv ${D.saves[k].prof ? 'p' : ''}" title="Salvaguarda de ${R.ABN[k]}">salv ${sg(D.saves[k].b)}</button></div>`).join('');
+  const skills = Object.entries(mo.skills || {}).map(([k, v]) => `<button class="lnk" data-act="skill" data-sk="${k}">${R.SKILLS[k]?.[0] || k} ${sg(v)}</button>`).join(', ');
+  const attacksBy = Object.fromEntries(D.attacks.map((x) => [`${x.sec}:${x.i}`, x]));
+  const sec = (k, title) => (mo[k] || []).length ? `<h4>${title}</h4>${k === 'legendary' && mo.legUses ? `<p class="hint">${esc(mo.legText || '')} <span class="pips">${Array.from({ length: mo.legUses }, (_, i) => `<i class="${i < (+d.legUsed || 0) ? 'used' : ''}" data-act="leg" data-i="${i}"></i>`).join('')}</span></p>` : ''}${mo[k].map((x, i) => {
+    const atk = attacksBy[`${k}:${i}`];
+    const key = `${k}_${i}`;
+    const spent = atk?.recharge && d.spent?.[key];
+    const used = atk?.perDay ? +d.used?.[key] || 0 : 0;
+    const btns = atk ? `<span class="mbtn">${atk.bonus != null && atk.kind !== 'save' ? `<button data-act="matk" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${I.sword}${sg(atk.bonus)}</button>` : ''}${atk.save ? `<button data-act="muse" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${atk.area ? '◈ ' : ''}${R.ABS[atk.save.ab]} CD ${atk.save.dc}</button>` : ''}${atk.dmg.length ? `<button data-act="mdmg" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${I.d20}${atk.dmg.map((p) => esc(p.d)).join('+')}</button>` : ''}${atk.recharge ? `<em class="${spent ? 'bad' : 'ok'}" title="Recarga">${spent ? `gasta (${atk.recharge}–6)` : 'pronta'}</em>${spent && ctl ? `<button data-act="mrech" data-id="${esc(atk.id)}">${I.d20} recarga</button>` : ''}` : ''}${atk.perDay ? `<em>${atk.perDay - used}/${atk.perDay} hoje</em>` : ''}</span>` : '';
+    return `<div class="mentry"><p><b>${esc(x.n)}.</b> ${linkSpells(esc(x.t))}</p>${btns}</div>`;
+  }).join('')}` : '';
+  const cur = +d.hp?.cur || 0, max = +d.hp?.max || 1;
+  return `<div class="dsheet mon"><div class="mhead">
+    <div class="dsh-por" data-act="img" title="Trocar imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div><b class="plv" title="Nível de desafio">${esc(mo.cr || '0')}</b></div>
+    <div class="dsh-id"><input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false"><div class="dsh-sub"><span>${esc(R.SIZE_PT[mo.size] || mo.size || '')} ${esc(mo.type || '')}${mo.align ? `, ${esc(mo.align)}` : ''}</span><em class="edb">${esc(mo.src || '')}${mo.page ? ` p.${mo.page}` : ''}</em></div>
+      ${isGM() ? `<div class="dsh-btns"><button data-act="tab" data-tab="editar">${I.gear}<span>Editar</span></button><button data-act="mrest" title="Restaura PV, usos por dia, recargas e ações lendárias">${I.moon}<span>Restaurar</span></button></div>` : ''}</div>
+    <div class="mvit"><div class="vt ac"><b>${D.ac}</b><small>CA</small></div><button class="vt" data-act="init" title="Rolar iniciativa"><b>${sg(D.init)}</b><small>Inic.</small></button>
+      <div class="dsh-hp ${cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok'}"><div class="hpbar"><i class="fill" style="width:${Math.max(0, Math.min(100, (cur / max) * 100))}%"></i><div class="hpv"><input type="number" data-path="data.hp.cur" value="${cur}"><span>/</span><input type="number" data-path="data.hp.max" value="${max}" class="mx">${+d.hp?.temp ? `<em>+${+d.hp.temp}</em>` : ''}</div></div>
+        <div class="hpctl"><button data-act="hpdmg" class="dmg" title="Dano">${I.minus}</button><input type="number" data-hpq="1" placeholder="valor"><button data-act="hpheal" class="heal" title="Cura">${I.plus}</button>${mo.hd ? `<button data-act="mrollhp" title="Rolar os PV (${esc(mo.hd)})">${I.d20}</button>` : ''}<label class="tmpl">TEMP<input type="number" data-path="data.hp.temp" value="${+d.hp?.temp || 0}"></label></div></div></div></div>
+    <div class="statblock">
+      <p><b>Deslocamento</b> ${esc(spd || '—')}${mo.hd ? ` · <b>Dados de Vida</b> ${esc(mo.hd)}` : ''}</p>
+      <div class="mabs">${abil}</div>
+      ${skills ? `<p><b>Perícias</b> ${skills}</p>` : ''}
+      ${mo.vuln ? `<p><b>Vulnerabilidades</b> ${esc(mo.vuln)}</p>` : ''}${mo.res ? `<p><b>Resistências</b> ${esc(mo.res)}</p>` : ''}${mo.imm ? `<p><b>Imunidades</b> ${esc(mo.imm)}</p>` : ''}${mo.cimm?.length ? `<p><b>Imune a condições</b> ${mo.cimm.map((c) => R.CONDITIONS[c]?.n || c).join(', ')}</p>` : ''}
+      ${mo.gear ? `<p><b>Equipamento</b> ${esc(mo.gear)}</p>` : ''}
+      <p><b>Sentidos</b> ${esc(mo.senses || '—')}; Percepção passiva ${D.pp}</p><p><b>Idiomas</b> ${esc(mo.langs || '—')}</p>
+      <p><b>Nível de Desafio</b> ${esc(mo.cr || '0')} (${(+mo.xp || 0).toLocaleString('pt-BR')} XP${mo.xpLair ? `, ou ${(+mo.xpLair).toLocaleString('pt-BR')} no covil` : ''}) · <b>BP</b> ${sg(D.pb)}</p>
+      ${sec('traits', 'Traços')}${sec('actions', 'Ações')}${sec('bonus', 'Ações Bônus')}${sec('reactions', 'Reações')}${sec('legendary', 'Ações Lendárias')}
+      ${mo.lore ? `<details><summary>Descrição</summary>${fmtText(mo.lore)}</details>` : ''}
+      ${isGM() ? `<div class="row mown">${fld('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${Object.values(S.world.users).filter((u) => u.role !== 'gm').map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`)}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#b3392f')}">`)}</div>` : ''}
+    </div></div>`;
+}
+/** Nomes de magias dentro do texto (Spellcasting) viram links que abrem a descrição. */
+function linkSpells(html) {
+  if (!/Spellcasting|spell/i.test(html) || !DD.ready) return html;
+  const names = new Set(DD.spells.map((s) => s.name.toLowerCase()));
+  return html.replace(/\b([A-Z][a-z']+(?: (?:of |the |and )?[A-Z][a-z']+){0,4})\b/g, (x) => (names.has(x.toLowerCase()) ? `<a href="#" class="splink" data-spell="${esc(x)}">${x}</a>` : x));
+}
+function monEdit(a) {
+  const mo = a.data.mon || {};
+  const n = (k, l) => fld(l, `<input type="number" data-mon="${k}" value="${esc(mo[k] ?? '')}">`);
+  const t = (k, l) => fld(l, `<input data-mon="${k}" value="${esc(mo[k] ?? '')}">`);
+  return `<div class="dsheet mon edit"><div class="row"><button data-act="tab" data-tab="bloco">‹ Voltar ao bloco</button></div>
+    <div class="row wrap">${t('size', 'TAMANHO (tiny…gargantuan)')}${t('type', 'TIPO')}${t('align', 'TENDÊNCIA')}${n('ac', 'CA')}${t('acNote', 'NOTA DA CA')}${t('hd', 'DADOS DE VIDA')}${t('cr', 'ND')}${n('xp', 'XP')}${n('pb', 'BP')}${n('init', 'INICIATIVA')}${n('pp', 'PERC. PASSIVA')}</div>
+    <div class="row wrap">${AB.map((k) => n(k, R.ABS[k])).join('')}</div>
+    <div class="row wrap">${t('res', 'RESISTÊNCIAS')}${t('imm', 'IMUNIDADES')}${t('vuln', 'VULNERABILIDADES')}${t('senses', 'SENTIDOS')}${t('langs', 'IDIOMAS')}</div>
+    ${fld('BLOCO COMPLETO (JSON — avançado)', `<textarea data-monjson="1" rows="18">${esc(JSON.stringify(mo, null, 1))}</textarea>`)}<button data-act="monjson" class="primary">Aplicar JSON</button>
+    <p class="hint">Ações têm o texto em “t” e a mecânica em “m” (atk.bonus, dmg[{d,t}], save{ab,dc,half}).</p></div>`;
+}
+
+// ================================================================ ações da ficha
+export async function dndAct(w, a, b, ev) {
+  const ds = b.dataset, d = a.data;
+  await ensureData();
+  const D = derive(a);
+  const refresh = () => import('./sheets.js').then((s) => s.refreshSheet(a.id));
+  switch (ds.act) {
+    case 'builder': return (await import('./dnd-builder.js')).openBuilder(a.id);
+    case 'check': return rollCheck(a, ds.ab, ev);
+    case 'save': return rollSave(a, ds.ab, ev);
+    case 'skill': return rollSkill(a, ds.sk, ev);
+    case 'init': { const { rollInit } = await import('./dnd.js'); const cb = S.world.combat; const tk = tokenOf(a); const c = cb.active && tk && cb.list.find((x) => x.token === tk.id); return rollInit(a, ev, c?.id); }
+    case 'skprof': { const cur = +d.profs?.skills?.[ds.sk] || 0; return setA(a, `data.profs.skills.${ds.sk}`, (cur + 1) % 3); }
+    case 'exh': return setA(a, 'data.exhaustion', +ds.n);
+    case 'insp': { setA(a, 'data.insp', !d.insp); return say(a, d.insp ? `${a.name} gasta a Inspiração Heroica.` : `${a.name} recebe Inspiração Heroica.`); }
+    case 'concend': return endConc(a);
+    case 'cond': case 'condadd': return condToggle(a, ds.act === 'cond' ? ds.c : null);
+    case 'death': return rollDeath(a);
+    case 'deathreset': return setA(a, 'data.death', { s: 0, f: 0 });
+    case 'hpdmg': case 'hpheal': {
+      const inp = $('[data-hpq]', w.el);
+      const v = Math.abs(parseInt(inp?.value, 10) || 0);
+      if (!v) { inp?.focus(); return toast('Digite um valor no campo ao lado primeiro', 'err'); }
+      if (ds.act === 'hpdmg') applyDamage(a, [{ v }]); else applyHeal(a, v);
+      return;
+    }
+    case 'atk': case 'matk': { const x = D.attacks.find((t) => t.id === ds.id); return x && (ds.act === 'matk' ? rollAttack(a, x, ev) : useAttack(a, x, ev)); }
+    case 'muse': { const x = D.attacks.find((t) => t.id === ds.id); return x && useAttack(a, x, ev); }
+    case 'dmg': case 'mdmg': { const x = D.attacks.find((t) => t.id === ds.id); return x && rollDamage(a, x, { vers: !!ds.vers }); }
+    case 'mrech': { const x = D.attacks.find((t) => t.id === ds.id); return x && send('roll', { actor: a.name, img: a.img || '', label: `Recarga: ${x.n}`, expr: '1d6', meta: { dnd: { k: 'recharge', need: x.recharge, key: `${x.sec}_${x.i}`, n: x.n, actor: a.id } } }); }
+    case 'leg': return setA(a, 'data.legUsed', +ds.i < (+d.legUsed || 0) ? +ds.i : +ds.i + 1);
+    case 'mrest': return doRest(a, 'mon');
+    case 'mrollhp': return rollMonHP(a);
+    case 'monjson': {
+      try { return setA(a, 'data.mon', JSON.parse($('[data-monjson]', w.el).value)); } catch { return toast('JSON inválido', 'err'); }
+    }
+    case 'atkadd': {
+      const box = b.closest('.dadd');
+      const g = (n) => box.querySelector(`[name=${n}]`)?.value;
+      if (!g('an')) return toast('Dê um nome ao ataque', 'err');
+      return setA(a, 'data.atkCustom', [...(d.atkCustom || []), { id: randomId(6), n: g('an'), bonus: +g('ab') || 0, d: g('ad') || '1d6', t: g('at'), range: g('ar') || '' }]);
+    }
+    case 'atkdel': return setA(a, 'data.atkCustom', (d.atkCustom || []).filter((x) => x.id !== ds.id));
+    case 'resadd': {
+      const box = b.closest('.dadd');
+      const g = (n) => box.querySelector(`[name=${n}]`)?.value;
+      if (!g('rn')) return toast('Dê um nome ao recurso', 'err');
+      return setA(a, 'data.customRes', [...(d.customRes || []), { id: randomId(6), n: g('rn'), max: +g('rm') || 1, reset: g('rr') }]);
+    }
+    case 'resdel': return setA(a, 'data.customRes', (d.customRes || []).filter((x) => x.id !== ds.id));
+    case 'respip': { const r = D.res.find((x) => x.id === ds.id); const i = +ds.i; return setA(a, `data.resUsed.${ds.id}`, i < r.used ? i : i + 1); }
+    case 'useres': return spendRes(a, D, ds.id, 1, true);
+    case 'cact': return doClassAction(a, ds.id, ev);
+    case 'std': return stdAction(a, D, ds.n, ds.pt, ev);
+    // magias
+    case 'slot': { const lv = +ds.lv, i = +ds.i, used = +d.slotsUsed?.[lv] || 0; return setA(a, `data.slotsUsed.${lv}`, i < used ? i : i + 1); }
+    case 'pact': { const i = +ds.i, used = +d.pactUsed || 0; return setA(a, 'data.pactUsed', i < used ? i : i + 1); }
+    case 'spadd': return addSpell(a, D);
+    case 'spdel': { const s = d.spells[+ds.i]; if (s?.always && !confirm(`${s.name} vem de ${s.src || 'uma característica'}. Remover mesmo assim?`)) return; return setA(a, 'data.spells', (d.spells || []).filter((_, i) => i !== +ds.i)); }
+    case 'sprep': return setA(a, `data.spells.${+ds.i}.prep`, !d.spells[+ds.i]?.prep);
+    case 'spopen': { const o = (w.spOpen ||= new Set()); o.has(ds.k) ? o.delete(ds.k) : o.add(ds.k); return refresh(); }
+    case 'sponly': { w.sponly = !w.sponly; return refresh(); }
+    case 'spinfo': { const s = d.spells[+ds.i]; const sp = get('spells', s.id, s.ed || D.ed) || s; return showSpell(sp); }
+    case 'cast': { const e = d.spells[+ds.i]; return e && castSpell(a, e, ev); }
+    // inventário
+    case 'itemadd': return addItem(a, ds.k);
+    case 'itemdel': { const it = d.items[+ds.i]; if (it && !confirm(`Remover ${it.name}?`)) return; return setA(a, 'data.items', (d.items || []).filter((_, i) => i !== +ds.i)); }
+    case 'iteminfo': return showItem(d.items[+ds.i]);
+    case 'itemuse': return useItem(a, +ds.i);
+    case 'itemeq': return equipItem(a, +ds.i);
+    case 'itematt': {
+      const it = d.items[+ds.i];
+      if (!it.attuned && d.items.filter((x) => x.attuned).length >= 3) return toast('Limite de 3 itens sintonizados', 'err');
+      return setA(a, `data.items.${+ds.i}.attuned`, !it.attuned);
+    }
+    case 'qty': { const it = d.items[+ds.i]; return setA(a, `data.items.${+ds.i}.qty`, Math.max(0, (+it.qty || 1) + +ds.d)); }
+    // características
+    case 'ftoggle': { const o = (w.open ||= new Set()); o.has(ds.k) ? o.delete(ds.k) : o.add(ds.k); return refresh(); }
+    case 'featadd': return addFeat(a, D);
+    case 'featdel': {
+      const f = d.feats[+ds.i];
+      if (!f || !confirm(`Remover o talento ${f.name}?${(d.spells || []).some((s) => s.src === f.name) ? ' As magias que ele deu também saem.' : ''}`)) return;
+      send('actor.set', { id: a.id, path: 'data', value: { ...d, feats: d.feats.filter((_, i) => i !== +ds.i), spells: (d.spells || []).filter((s) => s.src !== f.name) } });
+      return;
+    }
+    case 'custadd': return setA(a, 'data.custom', [...(d.custom || []), { n: 'Nova característica', t: '' }]);
+    case 'custdel': return setA(a, 'data.custom', (d.custom || []).filter((_, i) => i !== +ds.i));
+    // descansos
+    case 'short': return shortRest(a, D);
+    case 'long': return longRest(a, D);
+  }
+}
+function spendRes(a, D, id, n = 1, announce = false) {
+  const r = D.res.find((x) => x.id === id);
+  if (!r) return false;
+  if (r.used + n > r.max) { toast(`${r.n}: sem usos restantes`, 'err'); return false; }
+  setA(a, `data.resUsed.${id}`, r.used + n);
+  if (announce) say(a, `${a.name} usa ${r.n} (${r.max - r.used - n}/${r.max} restantes).`);
+  return true;
+}
+async function condToggle(a, c) {
+  const tk = tokenOf(a);
+  if (!tk) return toast('Coloque o personagem no mapa primeiro', 'err');
+  if (!c) {
+    const r = await cask(`<h3>CONDIÇÃO — ${esc(a.name)}</h3><div class="condpick">${Object.entries(R.CONDITIONS).filter(([k]) => k !== 'bloodied').map(([k, x]) => `<button data-v="${k}" class="${tk.conds?.includes(k) ? 'on' : ''}" title="${esc(x.d)}"><i>${x.i}</i><span>${esc(x.n)}</span></button>`).join('')}</div><div class="row"><span class="grow"></span><button data-x="1">Fechar</button></div>`, 'wide');
+    if (!r) return;
+    c = r.v;
+  }
+  const has = tk.conds?.includes(c);
+  send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: has ? tk.conds.filter((x) => x !== c) : [...(tk.conds || []), c] } });
+  if (c === 'concentrating' && has && a.data.conc) setA(a, 'data.conc', '');
+}
+function stdAction(a, D, k, pt, ev) {
+  const tk = tokenOf(a);
+  const addCond = (c) => tk && !tk.conds?.includes(c) && send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...(tk.conds || []), c] } });
+  say(a, `${a.name} usa a ação ${pt || k}.`);
+  if (k === 'Dodge') addCond('dodging');
+  if (k === 'Hide') { rollSkill(a, 'stealth', ev, { dc: D.ed === '2024' ? 15 : undefined }); addCond('hidden'); }
+  if (k === 'Search') rollSkill(a, 'perception', ev);
+  if (k === 'Study') rollSkill(a, 'investigation', ev);
+}
+/** Botões de classe/espécie (ficha e HUD). */
+export async function doClassAction(a, id, ev) {
+  await ensureData();
+  const D = derive(a);
+  if (id.startsWith('useres:')) return spendRes(a, D, id.slice(7), 1, true);
+  switch (id) {
+    case 'rage': {
+      if (!spendRes(a, D, 'rage', 1)) return;
+      const tk = tokenOf(a);
+      if (tk && !tk.conds?.includes('raging')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...(tk.conds || []), 'raging'] } });
+      return say(a, `${a.name} entra em FÚRIA: vantagem em testes e salvaguardas de FOR, +${D.rage} no dano corpo a corpo com FOR, resistência a dano cortante, perfurante e de concussão.`);
+    }
+    case 'inspire': { if (!spendRes(a, D, 'inspiration', 1)) return; return say(a, `${a.name} concede Inspiração de Bardo (d${D.inspDie}) ${myTarget() ? 'a ' + myTarget().name : 'a um aliado'}.`); }
+    case 'secondwind': {
+      if (!spendRes(a, D, 'secondwind', 1)) return;
+      const lv = clsLvl(a.data, 'fighter') || 1;
+      return rollDamage(a, { n: 'Retomar o Fôlego', dmg: [{ d: `1d10+${lv}`, t: 'healing' }] }, { heal: true, targets: tokenOf(a) ? [{ scene: viewSceneId(), token: tokenOf(a).id, name: a.name }] : [] });
+    }
+    case 'surge': { if (!spendRes(a, D, 'surge', 1)) return; return say(a, `${a.name} usa o Surto de Ação: uma ação adicional neste turno.`); }
+    case 'layonhands': {
+      const r = D.res.find((x) => x.id === 'layonhands');
+      if (!r) return;
+      const left = r.max - r.used;
+      const tg = myTarget();
+      const ans = await cask(`<h3>${I.hand} CURA PELAS MÃOS</h3><p>Pontos restantes: <b>${left}</b>. Alvo: <b>${esc(tg?.name || a.name)}</b> ${tg ? '' : '<small>(mire outro token para curar um aliado)</small>'}</p>${fld('PONTOS', `<input name="n" type="number" value="${Math.min(5, left)}" min="1" max="${left}">`)}<div class="row"><button data-v="ok" class="primary">Curar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
+      const n = Math.min(left, Math.max(0, +ans?.n || 0));
+      if (!ans || !n) return;
+      setA(a, 'data.resUsed.layonhands', r.used + n);
+      return applyHeal(tg?.a || a, n);
+    }
+    case 'breath': return breath(a, D);
+    case 'sneak': return rollDamage(a, { n: 'Ataque Furtivo', dmg: [{ d: `${D.sneak}d6`, t: 'piercing' }] }, {});
+    case 'magicalcunning': {
+      if (!D.pact) return toast('Sem espaços de Pacto', 'err');
+      if (!spendRes(a, D, 'magicalcunning', 1)) return;
+      setA(a, 'data.pactUsed', Math.max(0, (+a.data.pactUsed || 0) - Math.ceil(D.pact.n / 2)));
+      return say(a, `${a.name} usa Astúcia Mágica e recupera espaços de Pacto.`);
+    }
+    case 'arcanerecovery': {
+      // Recuperação Arcana: espaços somando até metade do nível de mago (arredondado para cima), nenhum de 6º círculo ou mais
+      const r = D.res.find((x) => x.id === 'arcanerecovery');
+      if (!r || r.used >= r.max) return toast('Recuperação Arcana já usada hoje', 'err');
+      const lim = Math.ceil(clsLvl(a.data, 'wizard') / 2);
+      const used = a.data.slotsUsed || {};
+      const lvls = [1, 2, 3, 4, 5].filter((lv) => +used[lv] > 0);
+      if (!lvls.length) return toast('Nenhum espaço gasto para recuperar', 'err');
+      for (;;) {
+        const ans = await cask(`<h3>${I.book} RECUPERAÇÃO ARCANA</h3><p>Recupere espaços gastos somando até <b>${lim}</b> círculos (nenhum de 6º ou mais).</p><div class="row wrap">${lvls.map((lv) => fld(`${lv}º CÍRCULO (gastos: ${used[lv]})`, `<input type="number" name="l${lv}" value="0" min="0" max="${used[lv]}">`)).join('')}</div><div class="row"><button data-v="ok" class="primary">Recuperar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
+        if (!ans) return;
+        const pick = Object.fromEntries(lvls.map((lv) => [lv, Math.max(0, Math.min(+used[lv], +ans[`l${lv}`] || 0))]));
+        const sum = Object.entries(pick).reduce((s, [lv, n]) => s + lv * n, 0);
+        if (!sum) return;
+        if (sum > lim) { toast(`Passou do limite: ${sum} de ${lim} círculos`, 'err'); continue; }
+        const nu = { ...used };
+        for (const [lv, n] of Object.entries(pick)) nu[lv] = Math.max(0, +nu[lv] - n);
+        send('actor.set', { id: a.id, path: 'data', value: { ...a.data, slotsUsed: nu, resUsed: { ...(a.data.resUsed || {}), arcanerecovery: r.used + 1 } } });
+        return say(a, `${a.name} usa Recuperação Arcana e recupera ${Object.entries(pick).filter(([, x]) => x).map(([lv, x]) => `${x}× ${lv}º círculo`).join(', ')}.`);
+      }
+    }
+    case 'sorcery': {
+      // Fonte de Magia: gastar pontos, criar espaços ou converter espaços em pontos
+      const r = D.res.find((x) => x.id === 'sorcery');
+      if (!r) return;
+      const left = r.max - r.used;
+      const COST = { 1: 2, 2: 3, 3: 5, 4: 6, 5: 7 };
+      const used = a.data.slotsUsed || {};
+      const canMake = Object.entries(COST).filter(([lv, c]) => c <= left && D.slots[lv - 1] && +used[lv] > 0);
+      const canBurn = D.slots.map((n, i) => ({ lv: i + 1, left: n - (+used[i + 1] || 0) })).filter((x) => x.left > 0);
+      const ans = await cask(`<h3>${I.sparkle} FONTE DE MAGIA</h3><p>Pontos de Feitiçaria: <b>${left}</b>/${r.max}</p>
+        <div class="slotpick"><button data-v="spend" ${left ? '' : 'disabled'}><b>Gastar 1 ponto</b><small>metamagia ou outro uso</small></button>
+        ${canMake.map(([lv, c]) => `<button data-v="make:${lv}"><b>Criar espaço de ${lv}º</b><small>custa ${c} pontos</small></button>`).join('')}
+        ${canBurn.map((x) => `<button data-v="burn:${x.lv}" class="dim"><b>Espaço de ${x.lv}º → ${x.lv} pontos</b><small>restam ${x.left}</small></button>`).join('')}</div>
+        <div class="row"><span class="grow"></span><button data-x="1">Cancelar</button></div>`, 'castdlg');
+      if (!ans) return;
+      const [k, lvS] = ans.v.split(':');
+      const lv = +lvS;
+      if (k === 'spend') return spendRes(a, D, 'sorcery', 1, true);
+      if (k === 'make') { send('actor.set', { id: a.id, path: 'data', value: { ...a.data, slotsUsed: { ...used, [lv]: Math.max(0, +used[lv] - 1) }, resUsed: { ...(a.data.resUsed || {}), sorcery: r.used + COST[lv] } } }); return say(a, `${a.name} converte ${COST[lv]} Pontos de Feitiçaria num espaço de ${lv}º círculo.`); }
+      if (k === 'burn') { send('actor.set', { id: a.id, path: 'data', value: { ...a.data, slotsUsed: { ...used, [lv]: (+used[lv] || 0) + 1 }, resUsed: { ...(a.data.resUsed || {}), sorcery: Math.max(0, r.used - lv) } } }); return say(a, `${a.name} converte um espaço de ${lv}º círculo em ${lv} Pontos de Feitiçaria.`); }
+      return;
+    }
+    default: {
+      const map = { channel: 'channel', divinesense: 'divinesense', wildshape: 'wildshape', ki: 'ki', innate: 'innate', favored: 'favored', genius: 'genius', giant: 'giant', adrenaline: 'adrenaline', lucky: 'lucky', leader: 'leader', luck: 'luck', indomitable: 'indomitable' };
+      if (map[id]) return spendRes(a, D, map[id], 1, true);
+    }
+  }
+}
+function breath(a, D) {
+  const d = a.data;
+  const anc = d.ancestry || 'red';
+  const TYPE = { black: 'acid', blue: 'lightning', brass: 'fire', bronze: 'lightning', copper: 'acid', gold: 'fire', green: 'poison', red: 'fire', silver: 'cold', white: 'cold' };
+  const t = TYPE[anc] || 'fire';
+  const lvl = D.lvl;
+  const dice = D.ed === '2024' ? `${lvl >= 17 ? 4 : lvl >= 11 ? 3 : lvl >= 5 ? 2 : 1}d10` : `${lvl >= 16 ? 5 : lvl >= 11 ? 4 : lvl >= 6 ? 3 : 2}d6`;
+  if (!spendRes(a, D, 'breath', 1)) return;
+  const ab = D.ed === '2024' ? 'dex' : (['green', 'silver', 'white'].includes(anc) ? 'con' : 'dex');
+  const dc = 8 + D.m.con + D.pb;
+  const atk = { id: 'breath', n: 'Sopro', dmg: [{ d: dice, t }], save: { ab, dc, half: true }, area: D.ed === '2024' ? { shape: 'cone', size: 15 } : (['black', 'blue', 'brass', 'bronze', 'copper'].includes(anc) ? { shape: 'line', size: 30, width: 5 } : { shape: 'cone', size: 15 }) };
+  return placeArea(a, atk);
+}
+async function rollMonHP(a) {
+  const hd = a.data.mon?.hd;
+  if (!hd) return;
+  send('roll', { actor: a.name, img: a.img || '', label: 'Pontos de Vida', expr: hd, meta: { dnd: { k: 'mhp', actor: a.id } } });
+}
+
+// ---------------------------------------------------------------- magias
+async function addSpell(a, D) {
+  const { pickSpell } = await import('./dnd-comp.js');
+  const classes = D.cls.map((c) => c.cls);
+  const sp = await pickSpell({ classes, maxLvl: 9 });
+  if (!sp) return;
+  const list = a.data.spells || [];
+  if (list.some((s) => s.id === sp.id)) return toast('Essa magia já está na ficha', 'err');
+  const cls = D.casting.find((c) => (sp.cls || []).some((x) => x.toLowerCase() === c.cls))?.cls || D.casting[0]?.cls || '';
+  const prepared = cls && R.classDef(cls, D.ed)?.prepared;
+  setA(a, 'data.spells', [...list, { id: sp.id, name: sp.name, lvl: sp.lvl, prep: sp.lvl === 0 || !prepared, src: sp.src, ed: sp.ed, cls: cls || undefined }]);
+  toast(`${sp.name} adicionada${sp.lvl && prepared ? ' — marque como preparada para usar' : ''}`);
+}
+
+// ---------------------------------------------------------------- área no mapa
+/** Pede para posicionar o gabarito da área e rola com os alvos dentro dela. */
+export async function placeArea(a, atk) {
+  const iso = await import('./iso.js');
+  const ar = atk.area;
+  const spec = { shape: ar.shape === 'cone' ? 'cone' : ar.shape === 'line' ? 'ray' : ar.shape === 'cube' ? 'rect' : 'circle', len: ar.size, width: ar.width || 5, label: atk.n };
+  const me = tokenOf(a);
+  if (ar.shape === 'emanation' && me) spec.anchor = me.id;
+  toast(`Posicione a área de ${atk.n}: clique e arraste no mapa (Esc cancela)`);
+  iso.beginTemplate(spec, (tpl, sc) => {
+    const ids = iso.tokensInTemplate(sc, tpl);
+    const targets = ids.map((id) => ({ scene: sc.id, token: id, name: S.world.actors[sc.tokens[id].actor]?.name || sc.tokens[id].name }));
+    if (atk.dmg?.length) rollDamage(a, atk, { targets, save: atk.save, heal: atk.heal, spell: atk.spell });
+    else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id } } });
+    else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.` });
+  });
+}
+
+// ---------------------------------------------------------------- inventário
+async function addItem(a, k) {
+  const { pickItem } = await import('./dnd-comp.js');
+  if (k === 'custom') return setA(a, 'data.items', [...(a.data.items || []), { id: randomId(6), name: 'Item', type: 'gear', qty: 1, wt: 0 }]);
+  const it = await pickItem(k);
+  if (it) setA(a, 'data.items', [...(a.data.items || []), it]);
+}
+function equipItem(a, i) {
+  const items0 = a.data.items || [];
+  const it = items0[i];
+  if (!it) return;
+  const on2 = !it.equipped;
+  const items = items0.map((x, k) => {
+    if (k === i) return { ...x, equipped: on2 };
+    // só uma armadura (e um escudo) equipados por vez
+    if (on2 && it.type === 'armor' && x.type === 'armor' && x.equipped && (x.armor === 'shield') === (it.armor === 'shield')) return { ...x, equipped: false };
+    return x;
+  });
+  setA(a, 'data.items', items);
+}
+export function showItem(it) {
+  if (!it) return;
+  const mi = it.magic ? get('items', it.magic, edition()) : null;
+  return cask(`<h3>${esc(it.name)}</h3><p class="hint">${esc(itemSub(it))}${mi ? ` · ${esc(R.RARITY_PT[mi.rarity] || mi.rarity)}${mi.attune ? ' · requer sintonia' : ''} · <em>${esc(mi.src)}${mi.page ? ` p.${mi.page}` : ''}</em>` : ''}</p><div class="ftext">${fmtText(mi?.text || it.text || it.notes || '') || '<p class="hint">Sem descrição.</p>'}</div>
+    <div class="row"><span class="grow"></span><button data-x="1">Fechar</button></div>`, 'wide');
+}
+export function useItem(a, i) {
+  const it = a.data.items?.[i];
+  if (!it) return;
+  const items = [...a.data.items];
+  if (it.heal) rollDamage(a, { n: it.name, dmg: [{ d: it.heal, t: 'healing' }] }, { heal: true, targets: myTarget() ? [{ scene: myTarget().scene, token: myTarget().token, name: myTarget().name }] : tokenOf(a) ? [{ scene: viewSceneId(), token: tokenOf(a).id, name: a.name }] : [] });
+  else say(a, `${a.name} usa ${it.name}.`);
+  if (it.charges != null && !it.consumable) { items[i] = { ...it, charges: Math.max(0, +it.charges - 1) }; return setA(a, 'data.items', items); }
+  if ((+it.qty || 1) <= 1) items.splice(i, 1); else items[i] = { ...it, qty: +it.qty - 1 };
+  setA(a, 'data.items', items);
+}
+
+// ---------------------------------------------------------------- talentos
+/** Escolhas de um talento ao adicioná-lo pela ficha: +1 de atributo, opção (ex.: Golpe dos Gigantes) e magias. */
+export async function featChoices(f, ed, D) {
+  const out = { opt: '', ab: '', spells: [], plusAb: '' };
+  const spec = f.spells;
+  // passo 1: opção, atributo do +1, lista de magias e atributo de conjuração
+  const need1 = f.choice || f.plus?.length || (spec && ((spec.classes?.length > 1 && !spec.college) || spec.abPick?.length > 1 || spec.college));
+  let ch = {};
+  if (need1) {
+    const r = await cask(`<h3>${esc(f.name)}</h3><p class="hint">${esc(f.src || '')}</p>
+      ${f.choice ? fld(f.choice.label, `<select name="opt">${f.choice.opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select>`) : ''}
+      ${f.plus?.length ? fld(f.saveProf ? 'ATRIBUTO (+1 E PROFICIÊNCIA NA SALVAGUARDA)' : 'AUMENTO DE ATRIBUTO (+1)', `<select name="plus">${f.plus.map((k) => `<option value="${k}">${R.ABN[k]}${D ? ` (${D.ab[k]})` : ''}</option>`).join('')}</select>`) : ''}
+      ${spec?.college ? fld('FACULDADE', `<select name="college">${Object.keys(R.STRIX).map((k) => `<option>${k}</option>`).join('')}</select>`) : ''}
+      ${spec?.classes?.length > 1 && !spec.college ? fld('LISTA DE MAGIAS', `<select name="cls">${spec.classes.map((c) => `<option value="${c}">${R.CLASS_PT[c] || c}</option>`).join('')}</select>`) : ''}
+      ${spec?.abPick?.length > 1 ? fld('ATRIBUTO DE CONJURAÇÃO', `<select name="ab">${spec.abPick.map((k) => `<option value="${k}">${R.ABN[k]}${D ? ` (${sg(D.m[k])})` : ''}</option>`).join('')}</select>`) : ''}
+      <div class="row"><button data-v="ok" class="primary">Continuar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
+    if (!r) return null;
+    out.opt = r.opt || (f.id === 'strixhaven-initiate' ? r.college : '') || '';
+    out.plusAb = r.plus || '';
+    ch = { cls: r.cls || spec?.classes?.[0], ab: r.ab || spec?.abPick?.[0], college: r.college || out.opt };
+  } else if (spec) ch = { cls: spec.classes?.[0], ab: spec.abPick?.[0] };
+  if (f.saveProf) out.ab = out.plusAb;
+  // passo 2: magias
+  if (spec?.picks?.length) {
+    const picks = {};
+    const blocks = spec.picks.map((p, k) => {
+      const L = featPickCands(spec, p, ch, ed);
+      const n = pickN(p, D?.pb || 2);
+      return `<h5>${p.lvl ? `${p.lvl}º CÍRCULO` : 'TRUQUES'} — escolha ${n}${p.ritual ? ' (rituais)' : ''}${p.schools ? ` (${p.schools.map((s) => R.SCHOOL_PT[s]).join(' ou ')})` : ''}</h5><div class="fspk">${L.map((s) => `<label class="chk" title="${esc(String(s.text || '').slice(0, 300))}"><input type="checkbox" name="p${k}:${esc(s.id)}"><span>${esc(s.name)}</span></label>`).join('') || '<p class="empty">Nenhuma magia nesta lista.</p>'}</div>`;
+    }).join('');
+    for (;;) {
+      const r = await cask(`<h3>${esc(f.name)} — magias</h3>${blocks}<div class="row"><button data-v="ok" class="primary">Adicionar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`, 'wide');
+      if (!r) return null;
+      let ok = true;
+      spec.picks.forEach((p, k) => {
+        picks[k] = Object.entries(r).filter(([nm, v]) => v === true && nm.startsWith(`p${k}:`)).map(([nm]) => nm.slice(nm.indexOf(':') + 1));
+        if (picks[k].length !== pickN(p, D?.pb || 2)) ok = false;
+      });
+      if (ok) break;
+      toast('Escolha a quantidade pedida em cada lista', 'err');
+    }
+    ch.picks = picks;
+  }
+  out.spells = featSpellEntries(f, ch, ed);
+  out.spellAb = featAb(spec, ch);
+  return out;
+}
+async function addFeat(a, D) {
+  const { pickFeat } = await import('./dnd-comp.js');
+  const f = await pickFeat();
+  if (!f) return;
+  const ch = await featChoices(f, D.ed, D);
+  if (!ch) return;
+  const d = a.data;
+  const entry = { id: f.id, name: f.name, src: f.src, ed: f.ed, opt: ch.opt || undefined, ab: ch.ab || undefined };
+  const abil = { ...d.abil };
+  if (ch.plusAb) abil[ch.plusAb] = Math.min(20, (+abil[ch.plusAb] || 10) + 1);
+  const spells = [...(d.spells || [])];
+  for (const s of ch.spells) if (!spells.some((x) => x.id === s.id)) spells.push(s);
+  send('actor.set', { id: a.id, path: 'data', value: { ...d, feats: [...(d.feats || []), entry], abil, spells } });
+  toast(`${f.name} adicionado${ch.plusAb ? ` (+1 ${R.ABS[ch.plusAb]})` : ''}${ch.spells.length ? ` com ${ch.spells.length} magia(s)` : ''}`);
+}
+
+// ---------------------------------------------------------------- descansos
+export function doRest(a, kind) {
+  const D = derive(a);
+  if (kind === 'mon') return send('actor.set', { id: a.id, path: 'data', value: { ...a.data, hp: { ...a.data.hp, cur: +a.data.hp.max, temp: 0 }, used: {}, spent: {}, legUsed: 0, conc: '' } });
+  return kind === 'long' ? longRest(a, D) : shortRest(a, D);
+}
+async function shortRest(a, D) {
+  const d = a.data;
+  const dice = Object.entries(D.hd).map(([s, n]) => ({ s: +s, left: n - (+d.hdUsed?.[s] || 0) })).filter((x) => x.left > 0);
+  const ans = await cask(`<h3>${I.campfire} DESCANSO CURTO</h3><p>Gaste Dados de Vida para recuperar PV (cada um: dado + mod. de CON ${sg(D.m.con)}).</p>
+    <div class="row wrap">${dice.map((x) => fld(`d${x.s} (restam ${x.left})`, `<input type="number" name="h${x.s}" value="0" min="0" max="${x.left}">`)).join('') || '<p class="empty">Sem Dados de Vida.</p>'}</div>
+    <p class="hint">Recursos de descanso curto voltam ao máximo${D.pact ? ' (inclui os espaços de Pacto)' : ''}.</p><div class="row"><button data-v="ok" class="primary">Descansar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
+  if (!ans) return;
+  const used = { ...(d.hdUsed || {}) };
+  const parts = [];
+  for (const x of dice) { const n = Math.min(x.left, Math.max(0, +ans['h' + x.s] || 0)); if (n) { used[x.s] = (+used[x.s] || 0) + n; for (let i = 0; i < n; i++) parts.push(`1d${x.s}${D.m.con ? sg(D.m.con) : ''}`); } }
+  const resUsed = { ...(d.resUsed || {}) };
+  for (const r of D.res) if (r.reset === 'short') resUsed[r.id] = 0; else if (r.shortPlus1 && resUsed[r.id]) resUsed[r.id] = Math.max(0, resUsed[r.id] - 1);
+  send('actor.set', { id: a.id, path: 'data', value: { ...d, hdUsed: used, resUsed, pactUsed: 0 } });
+  if (parts.length) send('roll', { actor: a.name, img: a.img || '', label: 'Descanso curto — Dados de Vida', expr: parts.join('+'), meta: { dnd: { k: 'hdheal', actor: a.id } } });
+  else say(a, `${a.name} faz um descanso curto.`);
+}
+async function longRest(a, D) {
+  const d = a.data;
+  if (!(await cask(`<h3>${I.moon} DESCANSO LONGO</h3><p>Recupera todos os PV, os espaços de magia, os recursos, os usos grátis de magias e ${D.ed === '2024' ? 'todos os' : 'metade dos'} Dados de Vida gastos. Exaustão −1.</p><div class="row"><button data-v="ok" class="primary">Descansar</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`))) return;
+  const used = {};
+  const tot = Object.values(D.hd).reduce((s, n) => s + n, 0);
+  let back = D.ed === '2024' ? tot : Math.max(1, Math.floor(tot / 2));
+  for (const [s, n] of Object.entries(d.hdUsed || {})) { const r = Math.min(+n, back); back -= r; if (+n - r > 0) used[s] = +n - r; }
+  send('actor.set', { id: a.id, path: 'data', value: { ...d, hp: { cur: D.hpMax, max: D.hpMax, temp: 0 }, slotsUsed: {}, pactUsed: 0, resUsed: {}, freeUsed: {}, hdUsed: used, death: { s: 0, f: 0 }, exhaustion: Math.max(0, (+d.exhaustion || 0) - 1), conc: '', mark: null } });
+  const tk = tokenOf(a);
+  if (tk?.conds?.length) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: tk.conds.filter((c) => !['unconscious', 'bloodied', 'concentrating', 'raging', 'dodging', 'hidden'].includes(c)) } });
+  say(a, `${a.name} faz um descanso longo e recupera as forças.`);
+}
+
+// ================================================================ alterações de campo
+export function dndSheetChange(a, t) {
+  if (t.dataset.list) { send('actor.set', { id: a.id, path: t.dataset.list, value: t.value.split(',').map((x) => x.trim()).filter(Boolean) }); return true; }
+  if (t.dataset.respool) { const max = +t.dataset.max; const v = Math.max(0, Math.min(max, +t.value || 0)); setA(a, `data.resUsed.${t.dataset.respool}`, max - v); return true; }
+  if (t.dataset.mon) {
+    const k = t.dataset.mon;
+    const v = t.type === 'number' ? (t.value === '' ? null : +t.value) : t.value;
+    setA(a, `data.mon.${k}`, v);
+    return true;
+  }
+  if (t.dataset.hpq || t.dataset.spq || t.dataset.monjson) return true;
+  return false;
+}
+export function dndOnChange() {}
+
+// ================================================================ início
+export function initDndSheet() {
+  // PV de monstro rolados / cura dos Dados de Vida
+  on('chat', (m) => {
+    const k = m.meta?.dnd;
+    if (!k || !m.roll || m.user !== S.me?.id) return;
+    const a = S.world.actors[k.actor];
+    if (!a) return;
+    if (k.k === 'mhp') setA(a, 'data.hp', { cur: m.roll.total, max: m.roll.total, temp: 0 });
+    if (k.k === 'hdheal') applyHeal(a, m.roll.total);
+  });
+  // filtro de magias (sem redesenhar) e ± de PV na ficha (Enter)
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t.dataset?.spq) return;
+    const win = t.closest('.win');
+    if (!win) return;
+    win.dataset.spq = t.value;
+    spFilter(win, t.value);
+  });
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (e.key !== 'Enter' || !t.dataset?.hpq) return;
+    const win = t.closest('.win');
+    const a = S.world.actors[win?.dataset.actor];
+    const v = parseInt(t.value, 10);
+    if (!a || !v) return;
+    if (v < 0) applyDamage(a, [{ v: -v }]); else applyHeal(a, v);
+    t.value = '';
+  });
+  // links de magia nos blocos de monstro
+  document.addEventListener('click', async (e) => {
+    const l = e.target.closest('.splink');
+    if (!l) return;
+    e.preventDefault();
+    await ensureData();
+    const sp = forEd(DD.spells).find((s) => s.name.toLowerCase() === l.dataset.spell.toLowerCase());
+    if (sp) showSpell(sp);
+  });
+}

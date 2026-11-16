@@ -1,0 +1,7 @@
+/target
+/installer/target
+/data
+/data-teste
+*.exe
+*.pdb
+/shadowops-guia.pdf

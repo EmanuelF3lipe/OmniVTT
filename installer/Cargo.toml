@@ -1,0 +1,19 @@
+[package]
+name = "omni-setup"
+version = "0.1.0"
+edition = "2021"
+
+# Pacote separado (não faz parte do servidor): o instalador e a ferramenta de ícone.
+[workspace]
+
+[[bin]]
+name = "seticon"
+path = "src/seticon.rs"
+
+[[bin]]
+name = "OmniVTT-Setup"
+path = "src/setup.rs"
+
+[profile.release]
+opt-level = "s"
+strip = true

@@ -1,0 +1,30 @@
+// Módulos: recursos opcionais que o anfitrião liga ou desliga para a mesa inteira.
+// Todos os módulos atuais são do LANCER. Shadow Ops e Cyberpunk RED não usam nenhum:
+// os efeitos deles fazem parte do próprio sistema (veja fxOn).
+import { S } from './net.js';
+
+export const MODULES = [
+  { id: 'theme-cosmic', sys: 'lancer', name: 'Tema: Horror Cósmico', def: false, desc: 'Paleta escura e doentia, vinheta e granulado sobre o mapa, e sussurros privados do Mestre para um jogador.' },
+  { id: 'retrograde', sys: 'lancer', name: 'Tokens Retrograde Minis', def: true, desc: 'Inimigos e mechs sem imagem própria usam o token em pixel art do Retrograde Minis da sua classe ou frame (os mesmos do sistema Lancer do Foundry).' },
+  { id: 'pixel-map', sys: 'lancer', name: 'Mapa em pixel art', def: true, desc: 'Desenha o terreno com pixels nítidos e paleta reduzida. Os tokens continuam em alta resolução.' },
+  { id: 'jb2a', sys: 'lancer', name: 'Animações JB2A', def: true, desc: 'Ataques, Lock On e efeitos de status com as animações do pacote JB2A (as mesmas usadas no Foundry). Desligado, usa os efeitos desenhados pelo programa.' },
+  { id: 'weapon-fx', sys: 'lancer', name: 'Efeitos de ataque', def: true, desc: 'Animação da arma, tremor do alvo, textos de acerto/erro, números de dano e explosão ao destruir.' },
+  { id: 'status-fx', sys: 'lancer', name: 'Efeitos de status', def: true, desc: 'Burn, Jammed, Overshield, Danger Zone, Stunned, Lock On e Exposed animados sobre o token.' },
+  { id: 'npc-voice', sys: 'lancer', name: 'Falas de NPC', def: true, desc: 'NPCs soltam frases curtas ao atacar e ao serem destruídos (balão e voz).' },
+  { id: 'overwatch', sys: 'lancer', name: 'Lembrete de Overwatch', def: true, desc: 'Avisa no chat quando alguém se move saindo da ameaça de um inimigo durante o combate.' },
+  { id: 'clocks', sys: 'lancer', name: 'Relógios de progresso', def: true, desc: 'Relógios narrativos no topo do mapa.' },
+  { id: 'communicator', sys: 'lancer', name: 'Comunicador', def: true, desc: 'Mensagens com retrato transmitidas para todos.' },
+];
+
+const sys = () => S.world?.system || 'lancer';
+
+/** Módulo ligado? Um módulo de outro sistema está sempre desligado. */
+export const modOn = (id) => {
+  const m = MODULES.find((x) => x.id === id);
+  if (m?.sys && m.sys !== sys()) return false;
+  const v = S.world?.modules?.[id];
+  return typeof v === 'boolean' ? v : !!m?.def;
+};
+
+/** Efeitos visuais: no LANCER seguem os módulos; nos outros sistemas estão sempre ligados. */
+export const fxOn = (id) => (sys() === 'lancer' ? modOn(id) : true);

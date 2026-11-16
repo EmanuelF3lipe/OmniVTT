@@ -1,0 +1,22 @@
+As animações .webm desta pasta vêm do pacote gratuito "JB2A - Jules&Ben's Animated Assets"
+(https://github.com/Jules-Bens-Aa/JB2A_DnD5e), licenciado sob Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0).
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Os arquivos foram apenas renomeados. Uso não comercial; mantenha este crédito ao redistribuir.
+
+kinetic.webm    Generic/Weapon_Attacks/Ranged/Bullet_02_Regular_Orange_30ft_1600x400.webm
+cannon.webm     Generic/Weapon_Attacks/Ranged/Bullet_01_Regular_Orange_30ft_1600x400.webm
+laser.webm      Generic/Weapon_Attacks/Ranged/LaserShot_01_Regular_Blue_30ft_1600x400.webm
+laser_red.webm  Generic/Weapon_Attacks/Ranged/LaserShot_01_Regular_Red_30ft_1600x400.webm
+missile.webm    Generic/Weapon_Attacks/Ranged/Missile01_01_Regular_Blue_30ft_1600x400.webm
+explosion.webm  Generic/Explosion/Explosion_01_Orange_400x400.webm
+impact.webm     Generic/Impact/Impact_03_Regular_Blue_400x400.webm
+melee.webm      Generic/Weapon_Attacks/Melee/GreatSword01_01_Regular_White_800x600.webm
+flame.webm      Generic/Template/Cone/Breath_Weapon/Breathweapon02_Fire01_Regular_Orange_Cone_Burst_800x800.webm
+tech.webm       6th_Level/Chain_Lightning/ChainLightning_01_Regular_Blue_30ft_Primary_1600x400.webm
+lockon.webm     Generic/Marker/SciFi/MarkerScifiComplete001_001_PurpleRed_600x600.webm
+st_jam.webm     Generic/Lightning/StaticElectricity_01_Regular_Blue_400x400.webm
+st_burn.webm    Generic/Fire/Flame/Flames04_01_Regular_Orange_Loop_400x600.webm
+st_shield.webm  1st_Level/Shield/Shield_01_Regular_Blue_Loop_400x400.webm
+st_stun.webm    Generic/Conditions/Dizzy_Stars/DizzyStars_01_BlueOrange_200x200.webm

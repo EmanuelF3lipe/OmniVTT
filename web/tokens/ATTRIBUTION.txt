@@ -1,0 +1,5 @@
+Tokens em pixel art por Retrograde Minis (https://www.retrogrademinis.com/).
+Estas imagens são as que acompanham o sistema LANCER para Foundry VTT
+(https://github.com/Eranziel/foundryvtt-lancer, pasta public/assets/retrograde-minis),
+de onde foram copiadas sem alteração (apenas espaços trocados por "_" nos nomes).
+A arte pertence ao Retrograde Minis; uso pessoal na mesa. Não redistribua sem conferir os termos do autor.

@@ -1,0 +1,89 @@
+# Omni VTT
+
+Mesa virtual (VTT) para jogar pela rede local ou internet. Um servidor Rust (axum) serve o front-end
+estático e mantém o estado da mesa; o front-end é JavaScript puro (módulos ES, sem bundler).
+Sistemas suportados: **LANCER**, **Shadow Ops**, **Cyberpunk RED** e **D&D 5e (2024)**.
+
+O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem ser em **português do Brasil**.
+
+## Estrutura
+
+- `src/main.rs` — CLI, servidor HTTP/WebSocket, logins, abre a janela do navegador (`--app=`).
+- `src/world.rs` — estado da mesa e todas as operações (`op`) que os clientes mandam pelo WebSocket.
+  O servidor valida permissão (Mestre x dono do token/ator) e retransmite eventos (`{"t":"..."}`).
+- `src/dice.rs` — rolagem de dados no servidor.
+- `web/index.html`, `web/style.css` — página única. O CSS por sistema usa `body.sys-dnd`, `body.sys-cpr` etc.
+- `web/js/`
+  - `main.js` (entrada), `net.js` (WebSocket, `send`, `on`, estado global `S`), `ui.js` (painéis, combate, barra de turno),
+    `iso.js` (mapa isométrico, câmera, zoom, toque/pinça), `sheets.js`, `extras.js`, `fx.js`, `voice.js`.
+  - D&D: `dnd.js` (HUD do token, combate, turno), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
+    `dnd-rules.js` (regras derivadas), `dnd-data.js`, `dnd-comp.js` (compêndio), `dnd-icons.js`.
+  - Cyberpunk RED: `cpr*.js`. Shadow Ops: `shadowops.js`, `so-data.js`. LANCER: `compendium.js`, `npcbuilder.js`.
+- `web/dnd/srd.json` — SRD 5.2 (CC-BY) usado pelo D&D. `web/fx/` — animações JB2A (ver `ATTRIBUTION.txt`).
+- `tools/` — `release.sh` (gera os .exe), `make-ico.js`, `build-compendium.js`,
+  `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR).
+- `installer/` — pacote Rust separado: `OmniVTT-Setup` (instalador que embute `target/release/OmniVTT.exe`)
+  e `seticon` (põe o ícone `branding/omni.ico` nos .exe).
+- `data/` — **não vai para o git** (ver abaixo).
+
+### Combate / ordem de turno (D&D)
+
+`S.world.combat = {active, round, list:[{id, token, scene, acted, init, dex}], cur, turn}`; `cur` é o `id` da entrada da vez.
+Ordem: iniciativa desc (sem valor = −99), depois DES desc, depois `id` asc — igual no servidor e no cliente (`dndOrder`).
+Ops: `combat.set` (Mestre), `combat.acted`, `combat.init {id, init, dex}` (Mestre ou dono do token),
+`combat.turn` (Mestre: `{dir:±1}` ou `{cur, round}`; jogador: só `{from: cur}` quando é o dono de quem está na vez).
+Mortos (condição `dead`) são pulados. Efeitos de início de turno rodam no cliente do Mestre (`onCombatTurn` em `dnd.js`).
+
+## Dados que ficam fora do git (`data/`)
+
+`data/` guarda a mesa salva, logins, uploads e conteúdo com direitos autorais — por isso está no `.gitignore`.
+Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendrive/nuvem) a pasta `data/` inteira, ou pelo menos:
+
+- `data/dnd/books.json` — conteúdo dos livros de D&D (PHB/MM/DMG) importado pelos scripts de `tools/dnd-import`.
+- `data/assets/` — mapas, tokens e PDFs enviados (Cyberpunk etc.).
+- `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
+
+Sem `data/`, o servidor cria uma mesa vazia e o D&D usa só o SRD.
+
+## Build e execução
+
+Toolchain: Rust **stable-x86_64-pc-windows-gnu**, sem MinGW nem Visual Studio. O `.cargo/config.toml` usa o LLD que vem
+com o Rust e um `llvm-dlltool.exe` (cópia do `llvm-ar.exe` do componente `llvm-tools`, renomeada).
+**Os caminhos ali são absolutos (`C:/Users/emanu/.rustup/...`)** — em outra máquina, ajuste para o `RUSTUP_HOME` local:
+
+```bash
+rustup toolchain install stable-x86_64-pc-windows-gnu
+rustup component add llvm-tools --toolchain stable-x86_64-pc-windows-gnu
+# copie .../lib/rustlib/x86_64-pc-windows-gnu/bin/llvm-ar.exe para llvm-dlltool.exe na mesma pasta
+```
+
+(Se a máquina usar a toolchain MSVC, o `config.toml` não se aplica e pode ser ignorado.)
+
+```bash
+cargo run -- --port 7790 --no-open --data data-teste   # servidor de desenvolvimento
+```
+
+Opções: `--port`, `--data PASTA`, `--no-open`, `--gm-password`, `--reset-logins`, `--join`.
+O front-end é servido direto de `web/` — mudanças em JS/CSS só precisam de recarregar a página; mudanças em Rust precisam reiniciar.
+
+### Release
+
+`bash tools/release.sh` gera `OmniVTT.exe` e `OmniVTT-Setup.exe` na raiz (os .exe não vão para o git).
+O instalador embute `target/release/OmniVTT.exe` via `include_bytes!`, então o servidor precisa ser compilado antes,
+e é preciso `touch installer/src/setup.rs` para o cargo perceber que o .exe embutido mudou (o script já faz isso).
+
+## Testes no navegador
+
+- Preview: `.claude/launch.json` tem a configuração `omni-dev` (porta 7790, dados em `data-teste/`).
+- Logins: o primeiro usuário vira Mestre. A identidade fica em `localStorage['lvtt.id']`, **compartilhada entre abas** —
+  para testar como jogador em outra aba, troque temporariamente o `lvtt.id` e depois restaure o do Mestre.
+- Módulos ES podem ser acessados no console com `await import('/js/net.js')` etc. (estado em `S`).
+- Com o painel do navegador oculto o viewport fica 0×0 e o `requestAnimationFrame` não roda: redimensione a janela
+  ou tire um screenshot para forçar um quadro.
+- Verifique JS com `node --check` (copie para um `.mjs` temporário se o arquivo usar `import`).
+
+## Dicas de edição
+
+- Heredocs e `node -e` no shell corrompem barras invertidas de regex: para patches grandes, escreva um script `.js`
+  num arquivo e rode com `node`, ou use as ferramentas de edição direto.
+- Mantenha o estilo existente: funções curtas, HTML gerado com template strings, ícones de `dnd-icons.js` (`I.xxx`).
