@@ -802,8 +802,10 @@ for (const [name, src, m] of MANUAL_BG24) {
   R.backgrounds.push({ id: slug(name), name, ...m, text: t.text, src, ed: '2024', page: t.page });
 }
 for (const b of R.backgrounds) if (b.name === 'Harper') { b.name = 'Harper Recruit'; b.id = 'harper-recruit'; }
+// talentos: nomes, ids e pré-requisitos sem os erros do OCR; tira as entradas que não são talentos
+R.feats = require('./feat-fix').fixFeats(R.feats);
 // talentos dos antecedentes com o nome certo (lista: SRD + livros)
-try { FEAT_NAMES = [...new Set([...JSON.parse(fs.readFileSync('C:/CLAUDE/lancer-vtt/web/dnd/srd.json', 'utf8')).feats.map((f) => f.name), ...R.feats.map((f) => f.name)])]; } catch { FEAT_NAMES = R.feats.map((f) => f.name); }
+try { FEAT_NAMES = [...new Set([...JSON.parse(fs.readFileSync(path.join(__dirname, '../../web/dnd/srd.json'), 'utf8')).feats.map((f) => f.name), ...R.feats.map((f) => f.name)])]; } catch { FEAT_NAMES = R.feats.map((f) => f.name); }
 for (const b of R.backgrounds) if (b.feat) b.feat = cleanFeat(b.feat);
 // espécies: nome curto, sem frases
 R.species = R.species.filter((s) => /^[A-Z]/.test(s.name) && s.name.split(' ').length <= 3 && s.name.length <= 26 && !/\b(the|and|of times|you)\b/.test(s.name));
