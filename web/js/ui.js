@@ -26,15 +26,16 @@ const isHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostn
 function modulesHTML(state, sys = S.world?.system || 'lancer') {
   const on = (m) => (typeof state?.[m.id] === 'boolean' ? state[m.id] : m.def);
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
-    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk', 'lancer'].includes(sys) ? jb2aBoxHTML() : ''}`;
+    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk', 'lancer'].includes(sys) ? jb2aBoxHTML(sys) : ''}`;
 }
 // ---------------------------------------------- pacotes de animações e sons (D&D)
 // Ficam em data/fx/jb2a e data/sfx/psfx, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
 const PACKS = [
   { id: 'jb2a', n: 'ANIMAÇÕES JB2A', what: 'animações', size: '~1,6 GB, 2.129 vídeos', total: 2129, credit: 'JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0). Fica em data/fx/jb2a, fora do programa.' },
+  { id: 'lwfx', sys: 'lancer', n: 'LANCER WEAPON FX', what: 'arquivos', size: '~20 MB, 193 arquivos', total: 193, credit: 'Módulo Lancer Weapon FX do Foundry, de Z3nner e colaboradores (github.com/Z3nner/lancer-weapon-fx): macros por arma, sons e sprites. O repositório não publica licença, por isso não vem no programa: uso pessoal, não redistribua. Usa as animações do pacote JB2A. Fica em data/fx/lwfx.' },
   { id: 'psfx', n: 'SONS PSFX', what: 'sons', size: '~27 MB, 451 sons', total: 451, credit: 'PSFX — Peri’s Sound Effects, de Peri Eskell (uso não comercial; a licença proíbe redistribuir o pacote, por isso ele não vem no programa). Fica em data/sfx/psfx.' },
 ];
-function jb2aBoxHTML() { setTimeout(refreshJb2a, 0); return '<div class="jb2abox"><p class="hint">Verificando os pacotes de animações e sons…</p></div>'; }
+function jb2aBoxHTML(sys) { setTimeout(refreshJb2a, 0); return `<div class="jb2abox" data-sys="${esc(sys || '')}"><p class="hint">Verificando os pacotes de animações e sons…</p></div>`; }
 let jb2aTimer = null;
 async function refreshJb2a() {
   if (!$$('.jb2abox').length) return;
@@ -50,11 +51,10 @@ async function refreshJb2a() {
       ${isHost() ? (x.running ? '' : `<button data-pack="${p.id}" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : `Baixar os ${p.what} (${p.size.split(',')[0]})`}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
       <small class="dim">${p.credit}</small></div>`;
   };
-  const html = PACKS.map(box).join('');
-  for (const el of $$('.jb2abox')) el.innerHTML = html;
+  for (const el of $$('.jb2abox')) el.innerHTML = PACKS.filter((p) => !p.sys || p.sys === el.dataset.sys).map(box).join('');
   clearTimeout(jb2aTimer);
   if (PACKS.some((p) => st[p.id].running)) jb2aTimer = setTimeout(refreshJb2a, 1500);
-  else import('./dnd-fx.js').then((f) => f.loadJb2a(true));
+  else { import('./dnd-fx.js').then((f) => f.loadJb2a(true)); import('./lwfx.js').then((f) => f.loadLwfx(true)); }
 }
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-pack]');

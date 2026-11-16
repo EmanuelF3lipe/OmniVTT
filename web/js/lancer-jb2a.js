@@ -7,6 +7,7 @@
 // Os pacotes ficam em data/fx/jb2a e data/sfx/psfx (baixados pelo anfitrião); sem eles, ficam os clipes embutidos.
 import { S, viewScene } from './net.js';
 import { packFx as P } from './dnd-fx.js';
+import { lwfxAttack } from './lwfx.js';
 
 const isLancer = () => (S.world?.system || 'lancer') === 'lancer';
 /** Distância entre dois tokens na escala do JB2A (5 pés por quadrado). */
@@ -83,7 +84,11 @@ function swing(from, to, hit, clip, o = {}) {
  * "ACERTOU/ERROU" e o tremor (fx.js), ou 0 quando os pacotes não estão disponíveis (aí ficam os clipes embutidos).
  */
 export function lancerPack(w, { from, to, hit, crit }) {
-  if (!isLancer() || !P.ready() || !to) return 0;
+  if (!isLancer() || !to) return 0;
+  // módulo Lancer Weapon FX (macros do Foundry) tem a preferência; sem macro para a arma, segue o mapeamento abaixo
+  const lw = lwfxAttack(w, { from, to, hit });
+  if (lw) return lw;
+  if (!P.ready()) return 0;
   const k = weaponClass(w);
   const ft = ftBetween(from, to);
   try {

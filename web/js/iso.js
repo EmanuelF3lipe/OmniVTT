@@ -8,6 +8,7 @@ import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf,
 import { drawCprFx } from './cpr-fx.js';
 import { drawDndFx, initDndFx } from './dnd-fx.js';
 import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
+import { drawLwfx, initLwfx, lwfxLock } from './lwfx.js';
 import { derived as cprDerived } from './cpr.js';
 import { derive as dndDerive, isDNDActor } from './dnd.js';
 const isCPRKind = (k) => k === 'edge' || k === 'cnpc';
@@ -1001,7 +1002,9 @@ function render() {
   }
   ctx = octx;
   if (drawWorldFx(ctx, tokPos, frameNow, 1)) animated = true;
-  if (drawDndFx(ctx, tokPos, frameNow, { iso: !is2d(sc), cell: is2d(sc) ? CS : TW / Math.SQRT2, mpt: (u, v) => wpt(sc, u, v, sc.cells[Math.floor(v) * sc.w + Math.floor(u)]?.[0] || 0) })) animated = true;
+  const fxG = { iso: !is2d(sc), cell: is2d(sc) ? CS : TW / Math.SQRT2, mpt: (u, v) => wpt(sc, u, v, sc.cells[Math.floor(v) * sc.w + Math.floor(u)]?.[0] || 0) };
+  if (drawDndFx(ctx, tokPos, frameNow, fxG)) animated = true;
+  if (drawLwfx(ctx, tokPos, frameNow, fxG)) animated = true;
   for (const f of labels) f();
 
   for (const t of [...Object.values(sc.templates || {}), dragTpl()]) {
@@ -1658,6 +1661,7 @@ export function focusToken(id) {
 
 export function initIso() {
   initDndFx(redraw);
+  initLwfx(redraw);
   cv = document.getElementById('stage');
   ov = document.getElementById('overlay');
   wctx = cv.getContext('2d', { willReadFrequently: true });
@@ -1729,7 +1733,7 @@ export function initIso() {
   });
   on('fx', (m) => {
     if (m.kind !== 'lockon' || m.scene !== viewScene()?.id) return;
-    if (!lancerLock(m.from, m.to)) lockOnFx(m.from, m.to);
+    if (!lwfxLock(m.from, m.to) && !lancerLock(m.from, m.to)) lockOnFx(m.from, m.to);
     redraw();
   });
   on('chat', (m) => {

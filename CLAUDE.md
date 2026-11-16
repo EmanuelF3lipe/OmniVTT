@@ -21,7 +21,8 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
     implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`.
   - LANCER: `sheets.js` (fichas de piloto/mech/NPC; cor do fabricante em `mfOf`: GMS, IPS-N, SSC, HORUS, HA), `lancer-hud.js`
-    (HUD do token e a classe `sys-lancer` do tema), `lancer-jb2a.js` (animação/som por arma), `compendium.js`, `npcbuilder.js`.
+    (HUD do token e a classe `sys-lancer` do tema), `lancer-jb2a.js` (animação/som por arma), `lwfx.js` + `lwfx-worker.js`
+    (macros do Lancer Weapon FX), `compendium.js`, `npcbuilder.js`.
 - `web/dnd/srd.json` — SRD 5.2 (CC-BY) usado pelo D&D. `web/fx/` — animações JB2A (ver `ATTRIBUTION.txt`).
 - `tools/` — `release.sh` (gera os .exe), `make-ico.js`, `build-compendium.js`,
   `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR).
@@ -47,6 +48,8 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 
 - `data/fx/jb2a/` — pacote gratuito de animações JB2A (~1,6 GB, 2.129 vídeos, CC BY-NC-SA 4.0), usado pelo D&D.
+- `data/fx/lwfx/` — módulo Lancer Weapon FX do Foundry (macros, sons, sprites; ~20 MB). O repositório não publica
+  licença: nunca no git, no exe nem no instalador. Inclui `jb2a_sequencer.js` (banco de nomes do JB2A, do repositório do JB2A).
 - `data/sfx/psfx/` — sons do PSFX (~27 MB, 451 .ogg). **A licença proíbe redistribuir o pacote** (e qualquer uso para
   IA): nunca coloque esses arquivos no git, no exe nem no instalador — cada anfitrião baixa a sua cópia.
 
@@ -71,7 +74,19 @@ No LANCER, `lancer-jb2a.js` classifica cada arma (`weaponClass`: nome, tipo, dan
 `meta.atk.w`) — lâminas de energia viram espada laser (azul; as térmicas/de plasma ganham `hue` vermelho-laranja),
 railgun, rajada, escopeta, feixe, arco elétrico, mísseis, artilharia, lança-chamas, Nexus, tech — e `iso.js` chama
 `lancerPack`; quando os pacotes tocam, `attackFx` recebe `ghost` (só o texto ACERTOU/ERROU e o tremor). Lock On e
-mech destruído também usam os pacotes. Sem eles, ou com o módulo `jb2a` desligado, ficam os 15 clipes embutidos em `web/fx/`.
+mech destruído também usam os pacotes.
+
+### Lancer Weapon FX (macros do Foundry)
+
+Pacote `lwfx` (`PACKS` em `main.rs`, várias pastas/extensões; caminhos com espaço viram `_`). `lwfx.js` acha a macro
+da arma como o módulo: ID do LANCER pelo nome no compêndio (`mw_charged_blade`) → tabela `scripts/weaponEffects.js`;
+sem ID, a heurística do módulo (tipo, dano, alcance). A macro roda num **Worker novo por execução** (`lwfx-worker.js`,
+sem fetch/XHR/WebSocket/importScripts) com um Sequencer de mentira que grava o roteiro (arquivo, local, stretchTo,
+moveTowards, delay, repeats, waitUntilFinished, escala, filtros, animateProperty…); `lwfx.js` toca o roteiro com
+os mesmos tempos e desenha com `drawLwfx` (chamado pelo `iso.js`). Coordenadas do Foundry: 100 px por quadrado.
+Também tocam Lock On (`LockOn`), Overcharge/Estabilizar (op `fx` com `kind: "lwfx:oc" | "lwfx:stab"`) e os resultados
+de Estrutura/Superaquecimento (`meta.table` + `meta.tok` da rolagem). O servidor entrega os arquivos com CSP
+`sandbox` e `nosniff`; os `.js` vão como `text/plain`. Módulo `lwfx` liga/desliga; tem preferência sobre `lancer-jb2a.js`. Sem eles, ou com o módulo `jb2a` desligado, ficam os 15 clipes embutidos em `web/fx/`.
 
 ## Build e execução
 

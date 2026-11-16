@@ -643,33 +643,56 @@ async fn dnd_data(State(app): State<Arc<App>>, Path(name): Path<String>) -> Resp
 //  - jb2a: "JB2A - Jules&Ben's Animated Assets" (CC BY-NC-SA 4.0), ~1,6 GB de .webm → data/fx/jb2a
 //  - psfx: "PSFX - Peri's Sound Effects" (licença própria, não comercial, proíbe redistribuir como pacote),
 //    ~27 MB de .ogg → data/sfx/psfx
+//  - lwfx: módulo "Lancer Weapon FX" do Foundry (Z3nner e colaboradores; o repositório não publica licença, então
+//    nada dele vai no programa) — macros por arma, sons e sprites → data/fx/lwfx. Junto vem o banco de nomes do
+//    JB2A para o Sequencer (scripts/jb2a_sequencer.js), que as macros usam ("jb2a.bullet.01.orange").
 struct Pack {
     name: &'static str,
     repo: &'static str,
-    prefix: &'static str,
-    ext: &'static str,
+    /// pastas (ou arquivos) do repositório que entram no pacote
+    prefixes: &'static [&'static str],
+    exts: &'static [&'static str],
+    /// parte do caminho tirada no destino ("Library/" → data/fx/jb2a/Generic/...)
+    strip: &'static str,
     dir: [&'static str; 2],
     license: &'static str,
     credit: &'static str,
+    /// arquivos de outro repositório: (repositório, caminho, destino)
+    extra: &'static [(&'static str, &'static str, &'static str)],
 }
-const PACKS: [Pack; 2] = [
+const PACKS: [Pack; 3] = [
     Pack {
         name: "jb2a",
         repo: "Jules-Bens-Aa/JB2A_DnD5e",
-        prefix: "Library/",
-        ext: "webm",
+        prefixes: &["Library/"],
+        exts: &["webm"],
+        strip: "Library/",
         dir: ["fx", "jb2a"],
         license: "License.txt",
         credit: "Animações do pacote gratuito \"JB2A - Jules&Ben's Animated Assets\" (https://github.com/Jules-Bens-Aa/JB2A_DnD5e),\nlicenciado sob Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0).\nUso não comercial; mantenha este crédito ao redistribuir. Os arquivos não foram alterados.\n",
+        extra: &[],
     },
     Pack {
         name: "psfx",
         repo: "JimHPerry/psfx",
-        prefix: "library/",
-        ext: "ogg",
+        prefixes: &["library/"],
+        exts: &["ogg"],
+        strip: "library/",
         dir: ["sfx", "psfx"],
         license: "PSFX_License_v1.1.pdf",
         credit: "Sons do PSFX - Peri's Sound Effects, de Peri Eskell (https://github.com/JimHPerry/psfx).\nLicença de uso não comercial (ver PSFX_License_v1.1.pdf): proíbe uso comercial, redistribuir o pacote\ne qualquer uso para IA. Por isso os sons não vão dentro do programa: cada anfitrião baixa a sua cópia.\n",
+        extra: &[],
+    },
+    Pack {
+        name: "lwfx",
+        repo: "Z3nner/lancer-weapon-fx",
+        prefixes: &["soundfx/", "sprites/", "video/", "advisories/", "packs_source/weaponfx/", "scripts/weaponEffects.js"],
+        exts: &["ogg", "wav", "png", "svg", "webm", "js"],
+        strip: "",
+        dir: ["fx", "lwfx"],
+        license: "",
+        credit: "Efeitos do módulo \"Lancer Weapon FX\" para o Foundry VTT, de Z3nner e colaboradores\n(https://github.com/Z3nner/lancer-weapon-fx); vídeos da pasta video/ por fptheflufypawed e @rovdyl.\nO repositório não publica licença: uso pessoal na sua mesa, não redistribua estes arquivos.\nAs macros usam as animações do JB2A (pacote jb2a) pelo banco de nomes jb2a_sequencer.js do JB2A.\n",
+        extra: &[("Jules-Bens-Aa/JB2A_DnD5e", "scripts/jb2a_sequencer.js", "jb2a_sequencer.js")],
     },
 ];
 fn pack(name: &str) -> Option<&'static Pack> {
@@ -681,9 +704,20 @@ fn pack_dir(app: &App, p: &Pack) -> PathBuf {
 fn safe_rel(path: &str) -> bool {
     !path.is_empty() && !path.contains("..") && path.chars().all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c))
 }
+/// Nome de destino seguro para um caminho do repositório ("Effects (Manual)/X.js" → "Effects__Manual_/X.js").
+fn safe_name(path: &str) -> String {
+    path.chars().map(|c| if c.is_ascii_alphanumeric() || "_./-".contains(c) { c } else { '_' }).collect()
+}
+/// Caminho do repositório para a URL (espaços e parênteses codificados).
+fn url_path(path: &str) -> String {
+    path.replace('%', "%25").replace(' ', "%20").replace('(', "%28").replace(')', "%29")
+}
+fn ext_of(path: &str) -> &str {
+    path.rsplit_once('.').map(|(_, e)| e).unwrap_or("")
+}
 
 /// Caminhos (relativos, com "/") dos arquivos já baixados.
-fn pack_files(dir: &std::path::Path, ext: &str) -> Vec<String> {
+fn pack_files(dir: &std::path::Path, exts: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -692,7 +726,7 @@ fn pack_files(dir: &std::path::Path, ext: &str) -> Vec<String> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().is_some_and(|x| x == ext) {
+            } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
                 if let Ok(rel) = p.strip_prefix(dir) {
                     out.push(rel.to_string_lossy().replace('\\', "/"));
                 }
@@ -718,7 +752,7 @@ fn bump(v: &mut Value, k: &str) {
 /// Situação de um pacote: quantos arquivos há e o andamento do download. Com ?list=1, também a lista de arquivos.
 async fn pack_status(State(app): State<Arc<App>>, Path(name): Path<String>, axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>) -> Result<Json<Value>, StatusCode> {
     let p = pack(&name).ok_or(StatusCode::NOT_FOUND)?;
-    let files = pack_files(&pack_dir(&app, p), p.ext);
+    let files = pack_files(&pack_dir(&app, p), p.exts);
     let mut v = pack_state(&app, p.name);
     v["installed"] = json!(files.len());
     if q.contains_key("list") {
@@ -775,18 +809,24 @@ async fn pack_download(app: &Arc<App>, p: &'static Pack) -> Result<String, Strin
         return Err(format!("O GitHub não respondeu: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     let tree: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("Lista inválida: {e}"))?;
-    let dot_ext = format!(".{}", p.ext);
-    let list: Vec<(String, u64)> = tree["tree"]
+    let mut list: Vec<(String, String, u64)> = tree["tree"]
         .as_array()
         .map(|a| {
             a.iter()
                 .filter_map(|x| {
                     let path = x["path"].as_str()?;
-                    (path.starts_with(p.prefix) && path.ends_with(&dot_ext) && safe_rel(path)).then(|| (path.to_string(), x["size"].as_u64().unwrap_or(0)))
+                    if x["type"].as_str() != Some("blob") || path.contains("..") || !p.prefixes.iter().any(|pre| path.starts_with(pre)) || !p.exts.contains(&ext_of(path)) {
+                        return None;
+                    }
+                    let url = format!("https://raw.githubusercontent.com/{}/main/{}", p.repo, url_path(path));
+                    Some((url, safe_name(path.trim_start_matches(p.strip)), x["size"].as_u64().unwrap_or(0)))
                 })
                 .collect()
         })
         .unwrap_or_default();
+    for (repo, path, dest) in p.extra {
+        list.push((format!("https://raw.githubusercontent.com/{repo}/main/{path}"), dest.to_string(), 0));
+    }
     if list.is_empty() {
         return Err("A lista de arquivos veio vazia.".into());
     }
@@ -794,25 +834,28 @@ async fn pack_download(app: &Arc<App>, p: &'static Pack) -> Result<String, Strin
         v["total"] = json!(list.len());
         v["msg"] = json!("Baixando…");
     });
-    let raw = |path: &str| format!("https://raw.githubusercontent.com/{}/main/{path}", p.repo);
     // licença e crédito junto dos arquivos
-    let _ = quiet("curl.exe").args(["-sSfL", "--retry", "2", "-o"]).arg(dir.join(p.license)).arg(raw(p.license)).status().await;
+    if !p.license.is_empty() {
+        let raw = format!("https://raw.githubusercontent.com/{}/main/{}", p.repo, p.license);
+        let _ = quiet("curl.exe").args(["-sSfL", "--retry", "2", "-o"]).arg(dir.join(p.license)).arg(raw).status().await;
+    }
     let _ = tokio::fs::write(dir.join("ATTRIBUTION.txt"), p.credit).await;
     let sem = Arc::new(tokio::sync::Semaphore::new(6));
     let mut jobs = Vec::new();
-    for (path, size) in list {
-        let dest = dir.join(path.trim_start_matches(p.prefix));
-        if std::fs::metadata(&dest).map(|m| m.len() == size || size == 0).unwrap_or(false) {
+    for (url, rel, size) in list {
+        let dest = dir.join(&rel);
+        // os extras (size 0) são sempre baixados de novo: são pequenos e podem mudar
+        if size > 0 && std::fs::metadata(&dest).map(|m| m.len() == size).unwrap_or(false) {
             pack_update(app, p.name, |v| bump(v, "done"));
             continue;
         }
-        let (app, sem, url) = (app.clone(), sem.clone(), raw(&path));
+        let (app, sem) = (app.clone(), sem.clone());
         jobs.push(tokio::spawn(async move {
             let _permit = sem.acquire().await;
             if let Some(d) = dest.parent() {
                 let _ = tokio::fs::create_dir_all(d).await;
             }
-            let part = dest.with_extension(format!("{}.part", p.ext));
+            let part = dest.with_extension(format!("{}.part", ext_of(&rel)));
             let ok = quiet("curl.exe").args(["-sSfL", "--retry", "3", "-o"]).arg(&part).arg(&url).status().await.map(|s| s.success()).unwrap_or(false)
                 && tokio::fs::rename(&part, &dest).await.is_ok();
             if !ok {
@@ -835,12 +878,23 @@ async fn pack_download(app: &Arc<App>, p: &'static Pack) -> Result<String, Strin
 /// Entrega um arquivo de um pacote (/packs/jb2a/... ou /packs/psfx/...).
 async fn pack_file(State(app): State<Arc<App>>, Path((name, path)): Path<(String, String)>) -> Response {
     let Some(p) = pack(&name) else { return (StatusCode::NOT_FOUND, "404").into_response() };
-    if !safe_rel(&path) || !path.ends_with(&format!(".{}", p.ext)) {
+    if !safe_rel(&path) || !p.exts.contains(&ext_of(&path)) {
         return (StatusCode::BAD_REQUEST, "nome inválido").into_response();
     }
-    let mime = if p.ext == "ogg" { "audio/ogg" } else { "video/webm" };
+    // .js das macros vai como texto: o navegador nunca o executa como script da página
+    let mime = match ext_of(&path) { "ogg" => "audio/ogg", "wav" => "audio/wav", "png" => "image/png", "svg" => "image/svg+xml", "js" => "text/plain; charset=utf-8", _ => "video/webm" };
     match tokio::fs::read(pack_dir(&app, p).join(&path)).await {
-        Ok(bytes) => ([(header::CONTENT_TYPE, mime.to_string()), (header::CACHE_CONTROL, "public, max-age=31536000, immutable".to_string())], bytes).into_response(),
+        // arquivos de terceiros: nada deles roda como página (SVG aberto direto também não executa script)
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, mime.to_string()),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable".to_string()),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+                (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox".to_string()),
+            ],
+            bytes,
+        )
+            .into_response(),
         Err(_) => (StatusCode::NOT_FOUND, "404").into_response(),
     }
 }

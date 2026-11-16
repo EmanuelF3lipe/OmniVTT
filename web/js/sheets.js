@@ -451,11 +451,22 @@ export function quickAct(a, name, i, crit) {
   return act({ el: document, tab: '' }, a, { dataset: { act: name, i: String(i), ...(crit ? { crit: '1' } : {}) } });
 }
 
+/** Token do ator na cena vista (o selecionado, se for dele). */
+function tokOf(a) {
+  const sc = viewScene();
+  if (!sc) return null;
+  return (sc.tokens[V.sel]?.actor === a.id && V.sel) || Object.values(sc.tokens).find((t) => t.actor === a.id)?.id || null;
+}
+/** Efeito no token do ator para todos (op fx: Overcharge, Estabilizar → lwfx.js). */
+function tokFx(a, kind) {
+  const tok = tokOf(a);
+  if (tok) send('fx', { scene: viewScene().id, from: tok, to: tok, kind });
+}
 function tableRoll(a, table, remaining, max) {
   const n = Math.max(1, max - remaining);
   roll(a, {
     label: table === 'structure' ? 'Checagem de Estrutura' : 'Checagem de Superaquecimento',
-    expr: `${n}d6`, mode: 'low', meta: { table, remaining },
+    expr: `${n}d6`, mode: 'low', meta: { table, remaining, tok: tokOf(a), scene: viewScene()?.id || null },
   });
 }
 
@@ -587,16 +598,18 @@ async function act(w, a, b, ev) {
     case 'structure': return tableRoll(a, 'structure', +d.structure.cur || 0, +d.structure.max || 4);
     case 'overheat': return tableRoll(a, 'overheat', +d.stress.cur || 0, +d.stress.max || 4);
     case 'oc': {
+      tokFx(a, 'lwfx:oc');
       const oc = clamp(+d.overcharge || 0, 0, 3);
       roll(a, { label: 'Overcharge — calor recebido', expr: OC[oc] });
       return set(a, 'data.overcharge', Math.min(3, oc + 1));
     }
     case 'ocreset': return set(a, 'data.overcharge', 0);
-    case 'cool': set(a, 'data.heat.cur', 0); return say(a, 'estabiliza: zera o calor (Exposed encerrado).');
+    case 'cool': set(a, 'data.heat.cur', 0); tokFx(a, 'lwfx:stab'); return say(a, 'estabiliza: zera o calor (Exposed encerrado).');
     case 'patch':
       if ((+d.repairs?.cur || 0) < 1) return toast('Sem reparos restantes', 'err');
       set(a, 'data.repairs.cur', d.repairs.cur - 1);
       set(a, 'data.hp.cur', +d.hp.max || 0);
+      tokFx(a, 'lwfx:stab');
       return say(a, 'estabiliza: gasta 1 reparo e restaura todo o HP.');
     case 'burncheck': return askRoll(a, `Teste de Burn (ENG) — falha: ${+d.burn || 0} de dano`, `1d20+${+d.hase?.eng || 0}`);
     case 'fullrepair':
