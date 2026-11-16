@@ -59,7 +59,11 @@ botões em MESA → Módulos (ou na aba MÓDULOS da entrada). No servidor (`main
 `web/js/dnd-fx.js` escolhe vídeo e som pelo evento do chat (pasta da magia → `Cantrip/Fire_Bolt/…` e
 `cantrips/fire-bolt/…`; arma; ataque de criatura; cura; área; condição; características de classe pelo op `fx`
 com `kind: "dnd:<id>"`) e desenha na camada do mapa (`drawDndFx`, chamado pelo `iso.js`). Os sons respeitam
-"Sons dos efeitos" e o volume da aba MESA. Módulo `jb2a-dnd` liga/desliga. Os 15 clipes do LANCER continuam
+"Sons dos efeitos" e o volume da aba MESA. Módulo `jb2a-dnd` liga/desliga.
+O Cyberpunk RED usa o mesmo motor (`packFx`, exportado por `dnd-fx.js`): `cpr-jb2a.js` transforma cada efeito de
+`cpr-fx.js` (shot, auto, shotgun, sniper, blade, grenade, net, crit, flatline…) em vídeos e sons; sem os pacotes, ou com
+o módulo `jb2a-cpr` desligado, ficam as animações neon desenhadas pelo programa. Efeitos que só quem rolou conhece
+(cura, lesão crítica, flatline) vão para todos com `cprFxAll` (op `fx` com `kind: "cpr:<tipo>"`). Os 15 clipes do LANCER continuam
 embutidos em `web/fx/`.
 
 ## Build e execução

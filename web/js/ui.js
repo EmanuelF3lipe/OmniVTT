@@ -26,7 +26,7 @@ const isHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostn
 function modulesHTML(state, sys = S.world?.system || 'lancer') {
   const on = (m) => (typeof state?.[m.id] === 'boolean' ? state[m.id] : m.def);
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
-    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${sys === 'dnd' ? jb2aBoxHTML() : ''}`;
+    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk'].includes(sys) ? jb2aBoxHTML() : ''}`;
 }
 // ---------------------------------------------- pacotes de animações e sons (D&D)
 // Ficam em data/fx/jb2a e data/sfx/psfx, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
@@ -1040,7 +1040,7 @@ function initTable() {
           <div class="row"><input type="password" id="accpw" placeholder="Senha (mín. 4)" class="grow" autocomplete="new-password"><input type="color" id="acccolor" value="#4aa3ff" title="Cor"><button data-cmd="addacc" class="primary">Criar login</button></div>
           ${accs.length ? '<p class="hint">Cada login entra sempre no papel definido aqui. Depois de criar um jogador, escolha-o como DONO na ficha dele. Esqueceu a senha do Mestre? Inicie o programa com <code>--reset-logins</code>.</p>' : ''}`;
       })() : ''}
-      ${isGM() && ['lancer', 'dnd'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
+      ${isGM() && ['lancer', 'dnd', 'cyberpunk'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
       <h4>VISUAL E SOM</h4>
       <div class="row lancer-only"><label class="fld"><span>ESTILO DO MAPA</span><select id="optpx">${[[1, 'Suave (sem pixel)'], [2, 'Pixel art'], [3, 'Pixel art — grosso'], [4, 'Pixel art — retrô']].map(([v, n]) => `<option value="${v}" ${OPT.px === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div class="row"><label class="chk"><input type="checkbox" id="optsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos (armas, magias, condições)</span></label>

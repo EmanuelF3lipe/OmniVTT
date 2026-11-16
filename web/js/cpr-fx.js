@@ -1,7 +1,10 @@
-// Cyberpunk RED — animações neon desenhadas pelo programa (sem arquivos externos).
-// Tiros com clarão e traçante, rajadas, chumbo, sniper, lâminas, socos, granadas/foguetes com
+// Cyberpunk RED — efeitos de combate. Com os pacotes JB2A + PSFX instalados (e o módulo ligado), cada efeito
+// usa as animações e os sons deles (cpr-jb2a.js); sem eles, as animações neon desenhadas pelo programa:
+// tiros com clarão e traçante, rajadas, chumbo, sniper, lâminas, socos, granadas/foguetes com
 // explosão, glitch de netrunning, lesão crítica, flatline, cura e esquiva. Camada de alta resolução.
 import { sfx, floatText, shake, boomFx } from './fx.js';
+import { on, send, viewScene, viewSceneId } from './net.js';
+import { cprPack } from './cpr-jb2a.js';
 
 const list = [];
 const rnd = (seed) => { let s = seed | 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) ^ Math.imul(s ^ (s >>> 13), 3266489917)), ((s >>> 0) % 10000) / 10000); };
@@ -9,9 +12,12 @@ const NEON = '#19f0ff', RED = '#ff2a3a', YEL = '#ffd23a', MAG = '#ff3df0', GRN =
 const DUR = { shot: 650, heavyshot: 750, auto: 1100, shotgun: 800, sniper: 1100, arrow: 800, blade: 600, fist: 520, grenade: 1500, rocket: 1400, net: 1300, crit: 1400, flatline: 2600, heal: 1300, dodge: 700, suppress: 1500, miss: 600 };
 
 /** Dispara uma animação. kind: uma das chaves de DUR. from/to: ids de token (from pode faltar). */
-export function cprFx(kind, { from = null, to = null, hit = true, crit = false, text = '' } = {}) {
+export function cprFx(kind, { from = null, to = null, hit = true, crit = false, text = '', wname = '' } = {}) {
   if (!DUR[kind]) kind = 'shot';
-  list.push({ kind, from, to, hit, crit, text, t0: performance.now(), seed: (Math.random() * 1e9) | 0, done: false });
+  // com os pacotes: o vídeo e o som vêm deles; aqui fica só o texto (ACERTOU/ERROU/CRÍTICO…) e o tremor
+  const vid = cprPack(kind, { from, to, hit, wname });
+  list.push({ kind, from, to, hit, crit, text, vid, t0: performance.now(), seed: (Math.random() * 1e9) | 0, done: false });
+  if (vid) return;
   // som (reaproveita o sintetizador do programa)
   const S = { shot: 'kinetic', heavyshot: 'kinetic', auto: 'kinetic', shotgun: 'cannon', sniper: 'laser', arrow: 'melee', blade: 'melee', fist: 'melee', grenade: 'missile', rocket: 'missile', net: 'tech', suppress: 'kinetic' }[kind];
   if (S) sfx(S, hit);
@@ -76,6 +82,27 @@ function glitch(ctx, x, y, p, r, c1 = NEON, c2 = MAG) {
   for (let i = 0; i < 6; i++) { ctx.globalAlpha = (1 - p) * 0.9; ctx.fillStyle = c1; ctx.fillText(r() > 0.5 ? '1' : '0', x + (r() - 0.5) * 60, y - 30 + ((p * 120 + i * 17) % 70)); }
 }
 
+/** Efeito para todos na mesa (quando só quem rolou sabe que ele aconteceu: cura, lesão, flatline…). */
+export function cprFxAll(kind, o = {}) {
+  if (o.to) send('fx', { scene: viewSceneId(), from: o.from || null, to: o.to, kind: `cpr:${kind}`, hit: o.hit !== false, crit: !!o.crit, text: o.text || '' });
+}
+on('fx', (m) => {
+  if (!String(m.kind || '').startsWith('cpr:') || m.scene !== viewScene()?.id) return;
+  cprFx(m.kind.slice(4), { from: m.from, to: m.to, hit: m.hit !== false, crit: !!m.crit, text: m.text || '' });
+});
+// instante (ms) do impacto em cada vídeo, para o texto de acerto/erro
+const IMP = { shot: 420, heavyshot: 450, auto: 650, suppress: 700, shotgun: 420, sniper: 650, arrow: 650, blade: 380, fist: 350, grenade: 1550, rocket: 1500, net: 350 };
+function vidText(f, t) {
+  if (f.done) return;
+  if (IMP[f.kind] != null) { if (t >= IMP[f.kind]) impactText(f); return; }
+  f.done = true;
+  if (!f.to) return;
+  if (f.kind === 'crit') { floatText(f.to, f.text || 'LESÃO CRÍTICA', RED, true); shake(f.to, 500); }
+  else if (f.kind === 'flatline') floatText(f.to, 'FLATLINE', RED, true);
+  else if (f.kind === 'dodge') floatText(f.to, 'ESQUIVOU', NEON, true);
+  else if (f.kind === 'miss') floatText(f.to, 'ERROU', '#8f8790');
+}
+
 /** Desenha e avança as animações. Devolve true enquanto houver algo animando. */
 export function drawCprFx(ctx, pos, now) {
   ctx.save();
@@ -84,6 +111,7 @@ export function drawCprFx(ctx, pos, now) {
     const f = list[i], D = DUR[f.kind], t = now - f.t0;
     const B = pos.get(f.to), A = pos.get(f.from);
     if (t > D || (!B && f.to)) { if (!f.done && ['shot', 'heavyshot', 'auto', 'shotgun', 'sniper', 'arrow', 'blade', 'fist', 'grenade', 'rocket', 'net'].includes(f.kind)) impactText(f); list.splice(i, 1); continue; }
+    if (f.vid) { vidText(f, t); continue; }
     const r = rnd(f.seed);
     const [bx0, by0] = B ? mid(B) : [0, 0];
     const [ax, ay] = A ? mid(A) : [bx0 - 90, by0 - 70];

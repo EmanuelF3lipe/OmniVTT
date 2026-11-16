@@ -12,7 +12,7 @@ import {
 import { CYBERWARE, CYBER_WEAPONS, CYBER_CATS, GEAR, DRUGS, PHARMA, QUALITY, ATTACHMENTS, MAGAZINES, CALIBERS, CAL_NAME, AMMO, EXOTIC, ARMORS, REPUTATION } from './cpr-catalog.js';
 import { roleHTML, roleAct, roleMsgExtra, roleChatClick } from './cpr-roles.js';
 import { vehSheetHTML, vehAct, vehWeapons } from './cpr-veh.js';
-import { cprFx } from './cpr-fx.js';
+import { cprFx, cprFxAll } from './cpr-fx.js';
 import { genMsgExtra, genChatClick, tarotOn, tarotDraw, salvage } from './cpr-gen.js';
 
 const CYB = Object.fromEntries(CYBERWARE.map((c) => [c.id, c]));
@@ -121,7 +121,7 @@ export function derived(a) {
   const fx = (d.crits || []).filter((c) => !c.fixed).reduce((o, c) => { for (const [k, v] of Object.entries(c.fx || {})) o[k] = typeof v === 'number' ? (o[k] || 0) + v : v; return o; }, {});
   // Humanidade: cada implante com perda > 0 reduz o máximo em 2 (Borgware em 4)
   const humMax = 10 * (+st.emp || 0) - cyb.reduce((s, c) => s + ((+c.hl || CYB[c.id]?.hl || 0) > 0 ? (CYB[c.id]?.borg ? 4 : 2) : 0), 0);
-  const hum = +d.humanity?.cur ?? humMax;
+  const hum = d.humanity?.cur != null && d.humanity.cur !== '' ? +d.humanity.cur : humMax;
   const empNow = Math.max(0, Math.floor(Math.max(0, hum) / 10));
   const ref = Math.max(0, S0('ref') - pen), dex = Math.max(0, S0('dex') - pen);
   let move = Math.max(0, S0('move') - pen + (fx.move || 0));
@@ -363,7 +363,7 @@ export function cprAttack(a, wi, mode0) {
       const body = D.stat('body');
       directDamage(ta, body, mode === 'choke' ? 'estrangulado' : 'derrubado no chão');
       if (mode === 'throwp') { tokConds(ta, ['CAI'], ['AGR']); tokConds(a, [], ['AGR']); }
-      cprFx('fist', { from: me?.id, to: tgt?.id });
+      cprFxAll('fist', { from: me?.id, to: tgt?.id });
       return;
     }
     const skill = skillOf(mode);
@@ -583,7 +583,7 @@ function vehicleDamage(v, msg) {
   const sdp = Math.max(0, (+d.sdp?.cur || 0) - through);
   set(v, 'data.sdp.cur', sdp);
   send('chat', { actor: v.name, img: v.img || '', text: `${raw} de dano contra SP ${sp}${k.mult > 1 ? ' (ponto fraco ×2)' : ''}: −${through} PDE. PDE ${sdp}/${d.sdp?.max}.${sdp <= 0 ? ' VEÍCULO DESTRUÍDO: não anda nem serve de cobertura.' : sdp <= (d.sdp?.max || 1) / 2 ? ' Abaixo da metade.' : ''}` });
-  if (sdp <= 0) for (const t of tokensOf(v)) cprFx('grenade', { to: t.id });
+  if (sdp <= 0) for (const t of tokensOf(v)) cprFxAll('grenade', { to: t.id });
 }
 function critFromAim(target, n, loc) {
   const T = loc === 'head' ? CRIT_HEAD : CRIT_BODY;
@@ -593,7 +593,7 @@ function addCrit(target, loc, n, c) {
   const list = [...(target.data.crits || []), { loc, roll: n, n: c.n, d: c.d, fx: c.fx, qf: c.qf, tr: c.tr, fixed: false }];
   set(target, 'data.crits', list);
   say(target, `LESÃO CRÍTICA — ${c.n}: ${c.d} (Reparo rápido: ${c.qf}; tratamento: ${c.tr})`);
-  for (const t of tokensOf(target)) cprFx('crit', { to: t.id, text: c.n.toUpperCase() });
+  for (const t of tokensOf(target)) cprFxAll('crit', { to: t.id, text: c.n.toUpperCase() });
 }
 /** Rola 2d6 na tabela de lesão crítica; quem rolou aplica ao ver o resultado. */
 export function rollCrit(target, loc, expansive = false) {
@@ -988,7 +988,7 @@ export function heal(a, n, why) {
   const hp = Math.min(D.hpMax, cur + n);
   set(a, 'data.hp.cur', hp);
   if (cur < 1 && hp >= 1) { tokConds(a, [], ['MOR']); set(a, 'data.deathPen', 0); }
-  for (const t of tokensOf(a)) cprFx('heal', { to: t.id });
+  for (const t of tokensOf(a)) cprFxAll('heal', { to: t.id });
   say(a, `recupera ${hp - cur} HP (${why}). HP ${hp}/${D.hpMax}.`);
 }
 
@@ -1156,7 +1156,7 @@ export function cprChatClick(e) {
       if (+p.data.hp.cur < 1) { set(p, 'data.hp.cur', 1); set(p, 'data.deathPen', 0); tokConds(p, ['INC'], ['MOR']); say(p, 'é estabilizado: volta a 1 HP, inconsciente por 1 minuto.'); }
       else say(p, 'é estabilizado: começa a cura natural.');
       set(p, 'data.stable', true);
-      for (const t of tokensOf(p)) cprFx('heal', { to: t.id });
+      for (const t of tokensOf(p)) cprFxAll('heal', { to: t.id });
     }
     done();
   } else if (kind === 'apply' || kind === 'applysel' || kind === 'applyarea') {
@@ -1182,7 +1182,7 @@ function onChat(m) {
   // animações para todos
   const k = m.meta?.cpr;
   if (k && sc && k.scene === sc.id && k.to) {
-    if (k.k === 'atk') cprFx(k.mode === 'auto' ? 'auto' : k.fx || 'shot', { from: k.from, to: k.to, hit: k.dv == null ? true : m.roll.total > k.dv, crit: m.roll.crit === 'sucesso' });
+    if (k.k === 'atk') cprFx(k.mode === 'auto' ? 'auto' : k.fx || 'shot', { from: k.from, to: k.to, hit: k.dv == null ? true : m.roll.total > k.dv, crit: m.roll.crit === 'sucesso', wname: k.wname });
     if (k.k === 'supp') cprFx('suppress', { from: k.from, to: k.to, hit: true });
   }
   if (k?.k === 'supp' && sc && k.scene === sc.id && !k.to && k.from) cprFx('suppress', { from: k.from, to: k.from, hit: false });
@@ -1190,7 +1190,7 @@ function onChat(m) {
     const am = findMsg(k.vs), ak = am?.meta?.cpr;
     if (ak && sc && ak.scene === sc.id) {
       const win = am.roll.total > m.roll.total;
-      if (ak.k === 'melee') cprFx(ak.mode === 'brawl' || ak.mode === 'grab' ? 'fist' : ak.fx || 'blade', { from: ak.from, to: ak.to, hit: win });
+      if (ak.k === 'melee') cprFx(ak.mode === 'brawl' || ak.mode === 'grab' ? 'fist' : ak.fx || 'blade', { from: ak.from, to: ak.to, hit: win, wname: ak.wname });
       else if (!win) cprFx('dodge', { to: ak.to });
       if (win && ak.mode === 'grab' && mine) { const da = S.world.actors[k.actor], aa = S.world.actors[ak.actor]; if (da) tokConds(da, ['AGR']); if (aa) tokConds(aa, ['AGR']); }
     }
@@ -1218,7 +1218,7 @@ function onChat(m) {
     if (!a) return;
     const nat = m.roll.dice[0]?.v, ok = nat !== 10 && m.roll.total < m.meta.cds.body;
     if (ok) set(a, 'data.deathPen', (+a.data.deathPen || 0) + 1);
-    else { set(a, 'data.dead', true); tokConds(a, ['INC']); for (const t of tokensOf(a)) cprFx('flatline', { to: t.id }); say(a, 'FLATLINE. Morreu.'); }
+    else { set(a, 'data.dead', true); tokConds(a, ['INC']); for (const t of tokensOf(a)) cprFxAll('flatline', { to: t.id }); say(a, 'FLATLINE. Morreu.'); }
   }
   if (m.meta?.cdirect) { const a = S.world.actors[m.meta.cdirect.actor]; if (a) directDamage(a, m.roll.total, m.meta.cdirect.why); }
   if (m.meta?.chl) {

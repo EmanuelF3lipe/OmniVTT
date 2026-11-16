@@ -10,7 +10,7 @@ import { $, esc, clamp, toast, randomId } from './util.js';
 import { ARCH_DIFF, LOBBY, FLOORS, ICE, ICE_BY, DEMONS, PROGRAMS, INTERFACE_ABILITIES } from './cpr-data.js';
 import { ARCH_BUY, DEFENSES, DEFENSE_DV_COST } from './cpr-catalog.js';
 import { isCPR, isCPRPerson as isCPRActor, derived, roll, tokConds, directDamage } from './cpr.js';
-import { cprFx } from './cpr-fx.js';
+import { cprFx, cprFxAll } from './cpr-fx.js';
 import { cwin, cwinGet } from './cpr-ui.js';
 
 const ICON = { asp: '🐍', giant: '👣', hellhound: '🐺', kraken: '🐙', liche: '💀', raven: '🐦', scorpion: '🦂', skunk: '🦨', wisp: '👁', dragon: '🐉', killer: '⚔', sabertooth: '🐯', imp: '😈', efreet: '🔥', balron: '👹' };
@@ -306,7 +306,7 @@ function iceEffect(a, x, n, why) {
     else setTimeout(() => jackOut(a, true), 400);
   }
   const t = tokenOf(a);
-  if (t) cprFx('net', { to: t.id, hit: true });
+  if (t) cprFxAll('net', { to: t.id, hit: true });
 }
 function programDamage(a, idx, dice, who) {
   roll(a, { label: `${who}: dano no programa ${a.data.net.programs[idx]?.name}`, expr: dice, meta: { nprog: { actor: a.id, idx } } });

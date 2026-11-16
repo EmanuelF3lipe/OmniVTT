@@ -15,7 +15,9 @@ const PX = 200; // o JB2A desenha 200 px por quadrado de 5 pés
 
 const letters = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const isDND = () => S.world?.system === 'dnd';
-const enabled = () => isDND() && modOn('jb2a-dnd') && (LIB.list.length > 0 || LIB.snd.length > 0);
+const isCPR = () => S.world?.system === 'cyberpunk';
+/** Os pacotes valem no D&D e no Cyberpunk RED (cada um com o seu módulo). */
+const enabled = () => ((isDND() && modOn('jb2a-dnd')) || (isCPR() && modOn('jb2a-cpr'))) && (LIB.list.length > 0 || LIB.snd.length > 0);
 
 function parse(p) {
   const f = p.slice(p.lastIndexOf('/') + 1);
@@ -97,15 +99,15 @@ function video(c, loop = false) {
   return v;
 }
 /** Toca um som do PSFX (respeita "Sons" e o volume das opções da mesa). */
-function sound(c, delay = 0, vol = 1) {
+function sound(c, delay = 0, vol = 1, rate = 1) {
   if (!c || !OPT.sound) return;
-  const go = () => { const a = new Audio(`/packs/psfx/${c.p}`); a.volume = Math.max(0, Math.min(1, (OPT.vol ?? 0.5) * vol * 1.6)); a.play().catch(() => {}); };
+  const go = () => { const a = new Audio(`/packs/psfx/${c.p}`); a.volume = Math.max(0, Math.min(1, (OPT.vol ?? 0.5) * vol * 1.6)); if (rate !== 1) { a.preservesPitch = false; a.playbackRate = rate; } a.play().catch(() => {}); };
   if (delay) setTimeout(go, delay); else go();
 }
 let redrawFn = null;
 /** Toca um vídeo. o: { mode: 'proj'|'line'|'cone'|'melee'|'at', from, to (tokens), pt/apex [u, v] (mapa), dir, cells, ground, miss, then, snd } */
 function play(c, o = {}) {
-  if (o.snd) sound(o.snd, o.sndDelay || 0);
+  if (o.snd) sound(o.snd, o.sndDelay || 0, o.vol || 1, o.rate || 1);
   if (!c) { if (o.then) setTimeout(o.then, 600); return; }
   fx.push({ c, v: video(c), t0: performance.now(), ...o });
   redrawFn?.();
@@ -133,7 +135,7 @@ export function drawDndFx(ctx, pos, now, G) {
     if (f.mode === 'cone' || f.mode === 'line') {
       if (!A) continue;
       const len = (f.cells || 3) * G.cell;
-      const E = f.apex ? G.mpt(f.apex[0] + Math.cos(f.dir || 0), f.apex[1] + Math.sin(f.dir || 0)) : [A[0] + 1, A[1]];
+      const E = f.aim ? P(f.aim) || [A[0] + 1, A[1]] : f.apex ? G.mpt(f.apex[0] + Math.cos(f.dir || 0), f.apex[1] + Math.sin(f.dir || 0)) : [A[0] + 1, A[1]];
       const ang = Math.atan2(E[1] - A[1], E[0] - A[0]);
       ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(ang);
       if (f.mode === 'cone') ctx.drawImage(v, 0, -len / 2, len, len);
@@ -144,6 +146,7 @@ export function drawDndFx(ctx, pos, now, G) {
     if (f.mode === 'proj' || f.mode === 'melee') {
       if (!A || !B) continue;
       if (f.miss) B = [B[0] + 30, B[1] - 24];
+      if (f.off) B = [B[0] + f.off[0], B[1] + f.off[1]];
       const ang = Math.atan2(B[1] - A[1], B[0] - A[0]), D = Math.max(8, Math.hypot(B[0] - A[0], B[1] - A[1]));
       ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(ang);
       if (f.mode === 'proj') {
@@ -157,8 +160,9 @@ export function drawDndFx(ctx, pos, now, G) {
       continue;
     }
     // 'at': centrado num token ou num ponto do mapa
-    const C = B || A;
+    let C = B || A;
     if (!C) continue;
+    if (f.off) C = [C[0] + f.off[0], C[1] + f.off[1]];
     const w = f.cells ? f.cells * G.cell * (f.pad || 1.15) : f.c.w * k * (f.scale || 1) * (f.to ? tokSize(f.to) : 1);
     const h = w * (f.c.h / f.c.w) * (f.ground && G.iso ? 0.55 : 1);
     ctx.save(); ctx.globalAlpha = f.alpha || 1;
@@ -480,11 +484,14 @@ function onFx(m) {
   play(f.c, { mode: 'at', to: m.to || m.from, scale: 0.55, snd: f.snd });
 }
 
+/** Peças do motor para outros sistemas (Cyberpunk: cpr-jb2a.js). */
+export const packFx = { ready: () => enabled() && LIB.list.length > 0, pick, sPick, play, sound, sOf, sHit, sSwoosh, sImpact, impactFor };
+
 export function initDndFx(redraw) {
   redrawFn = redraw;
-  on('chat', (m) => { onChat(m).catch(() => {}); });
+  on('chat', (m) => { if (isDND()) onChat(m).catch(() => {}); });
   on('fx', onFx);
   on('tokens', onTokens);
-  on('reset', () => { prevConds.clear(); onTokens(); if (isDND()) loadJb2a(true); });
+  on('reset', () => { prevConds.clear(); onTokens(); if (isDND() || isCPR()) loadJb2a(true); });
   on('scenes', () => { prevConds.clear(); onTokens(); });
 }

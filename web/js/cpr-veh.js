@@ -5,7 +5,7 @@ import { $, esc, toast, clamp } from './util.js';
 import { derived, set, say, roll, cprCheck, cprAttack, weaponFrom, tokensOf } from './cpr.js';
 import { SKILL, WEAPONS } from './cpr-data.js';
 import { VEHICLES, MANEUVERS, VEHICLE_RULES, VEHICLE_UPGRADES, EXOTIC } from './cpr-catalog.js';
-import { cprFx } from './cpr-fx.js';
+import { cprFxAll } from './cpr-fx.js';
 
 const TYPE = { land: 'Terrestre', sea: 'Marítimo', air: 'Aéreo' };
 /** Cria um veículo (ator) a partir do catálogo, ligado a um personagem. */
@@ -109,7 +109,7 @@ export async function vehAct(w, v, b) {
         const c = cb.list.find((x) => S.world.scenes[x.scene]?.tokens[x.token]?.actor === dr?.id);
         if (c) { c.init = top + 1; send('combat.set', { combat: cb }); }
       }
-      for (const t of tokensOf(v)) cprFx('dodge', { to: t.id });
+      for (const t of tokensOf(v)) cprFxAll('dodge', { to: t.id });
       return;
     }
     case 'vbasic': {

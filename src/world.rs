@@ -1058,7 +1058,10 @@ impl World {
                 }
                 Ok(vec![Out(Aud::User(to), json!({ "t": "whisper", "text": text }))])
             }
-            "fx" => Ok(all(json!({ "t": "fx", "scene": s("scene"), "from": m["from"], "to": m["to"], "kind": trunc(&s("kind"), 20) }))),
+            "fx" => Ok(all(json!({
+                "t": "fx", "scene": s("scene"), "from": m["from"], "to": m["to"], "kind": trunc(&s("kind"), 20),
+                "hit": m["hit"].as_bool().unwrap_or(true), "crit": m["crit"].as_bool().unwrap_or(false), "text": trunc(&s("text"), 40),
+            }))),
 
             // --------------------------------------------------------- combate
             "combat.set" => {
