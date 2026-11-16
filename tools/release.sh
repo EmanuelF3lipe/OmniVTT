@@ -4,6 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
+command -v dlltool >/dev/null || bash tools/setup-toolchain.sh   # PC novo: prepara a toolchain
 
 cargo build --release                                              # 1) o programa
 (cd installer && cargo build --release --bin seticon)             # 2) ferramenta de ícone

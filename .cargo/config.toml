@@ -1,9 +1,7 @@
-﻿# Toolchain GNU sem MinGW externo (não precisa de Visual Studio):
-#  - dlltool do LLVM: cópia de llvm-ar.exe (componente llvm-tools) renomeada para llvm-dlltool.exe
-#  - linker LLD que vem com o Rust (o ld do GNU gera um executável que trava com essas import libs)
+﻿# Toolchain GNU sem MinGW externo (não precisa de Visual Studio).
+# Linka com o LLD que vem com o Rust (o ld do GNU gera um executável que trava com essas import libs).
+# Sem caminhos absolutos: com o flavor "ld.lld" o rustc usa o rust-lld da própria toolchain,
+# então este arquivo funciona em qualquer PC.
 [target.x86_64-pc-windows-gnu]
-linker = "C:/Users/emanu/.rustup/toolchains/stable-x86_64-pc-windows-gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld/ld.lld.exe"
-rustflags = [
-  "-Clinker-flavor=ld",
-  "-Cdlltool=C:/Users/emanu/.rustup/toolchains/stable-x86_64-pc-windows-gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/llvm-dlltool.exe",
-]
+linker = "rust-lld"
+rustflags = ["-Clinker-flavor=ld.lld"]

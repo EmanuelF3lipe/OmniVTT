@@ -47,14 +47,14 @@ Sem `data/`, o servidor cria uma mesa vazia e o D&D usa só o SRD.
 
 ## Build e execução
 
-Toolchain: Rust **stable-x86_64-pc-windows-gnu**, sem MinGW nem Visual Studio. O `.cargo/config.toml` usa o LLD que vem
-com o Rust e um `llvm-dlltool.exe` (cópia do `llvm-ar.exe` do componente `llvm-tools`, renomeada).
-**Os caminhos ali são absolutos (`C:/Users/emanu/.rustup/...`)** — em outra máquina, ajuste para o `RUSTUP_HOME` local:
+Toolchain: Rust **stable-x86_64-pc-windows-gnu**, sem MinGW nem Visual Studio. O `.cargo/config.toml` só define
+`linker = "rust-lld"` com `-Clinker-flavor=ld.lld`: o rustc linka com o LLD da própria toolchain, **sem caminhos
+absolutos** — o mesmo arquivo serve em qualquer PC. Fora do repositório, cada PC precisa de um `dlltool.exe` no PATH
+(cópia do `llvm-ar.exe` do componente `llvm-tools` em `~/.cargo/bin`). Para preparar uma máquina nova
+(o `release.sh` também roda isso sozinho se faltar o `dlltool`):
 
 ```bash
-rustup toolchain install stable-x86_64-pc-windows-gnu
-rustup component add llvm-tools --toolchain stable-x86_64-pc-windows-gnu
-# copie .../lib/rustlib/x86_64-pc-windows-gnu/bin/llvm-ar.exe para llvm-dlltool.exe na mesma pasta
+bash tools/setup-toolchain.sh
 ```
 
 (Se a máquina usar a toolchain MSVC, o `config.toml` não se aplica e pode ser ignorado.)
