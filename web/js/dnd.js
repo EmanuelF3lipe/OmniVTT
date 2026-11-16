@@ -207,7 +207,7 @@ function attacksFor(a, D) {
     if (it.extraDmg) parts.push({ d: it.extraDmg, t: it.extraType || 'fire' });
     const vers = props.find((p) => p.startsWith('versatile:'));
     const range = base.range ? `${base.range[0]}/${base.range[1]} ft` : props.includes('reach') ? '10 ft' : '5 ft';
-    out.push({ id: 'w:' + it.id, n: it.name, kind: ranged ? 'ranged' : 'melee', bonus, dmg: parts, crit: D.crit, range, props, mastery: ed === '2024' && (d.masteries || []).includes(base.id) ? base.mastery : '', prof, abk,
+    out.push({ id: 'w:' + it.id, n: it.name, kind: ranged ? 'ranged' : 'melee', bonus, dmg: parts, crit: D.crit, range, props, mastery: ed === '2024' && (d.masteries || []).includes(base.id) ? base.mastery : '', prof, abk, wb: base.id || '',
       vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma' });
   }
   // ataque desarmado
@@ -362,7 +362,7 @@ export function rollAttack(a, atk, ev, o = {}) {
   const sneak = D0?.sneak && weapon && (atk.props?.includes('finesse') || atk.kind === 'ranged') ? D0.sneak : 0;
   const smite = D0?.smite && weapon && atk.kind === 'melee';
   const meta = { dnd: { k: 'atk', atk: atk.id, n: atk.n, crit: atk.crit || 20, to: tg?.token, scene: tg?.scene, tname: tg?.name, ac: tD?.ac, why: f.why, mastery: atk.mastery || '', vers: !!o.vers, graze, gtype: atk.dmg?.[0]?.t,
-    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite } };
+    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
   roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus), f.mode, meta);
 }
 /** Dano: cada parte com o seu tipo; o crítico dobra os dados. */
@@ -377,7 +377,7 @@ export function rollDamage(a, atk, o = {}) {
   const tg = o.targets || (o.to ? [{ scene: o.scene, token: o.to, name: o.tname }] : (myTarget() ? [tgRef(myTarget())] : []));
   const heal = !!(o.heal || atk.heal);
   const lbl = heal ? (atk.temp || o.spell?.temp ? 'PV temporários' : 'cura') : `dano${crit ? ' (CRÍTICO)' : ''}`;
-  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null } });
+  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null } });
 }
 function diceCount(expr) {
   let nd = 0, flat = 0;
@@ -660,7 +660,7 @@ export async function castSpell(a, e, ev, o = {}) {
   }
   if (sp.conc) setConc(a, sp.name);
   const atk = spellAtk(a, sp, slot, e, { type, alt });
-  send('chat', { actor: a.name, img: imgOf(a), text: `${a.name} conjura ${sp.name}${lvl && slot > lvl ? ` no ${slot}º círculo` : ''}${how ? ` (${how})` : ''}.`, meta: { dnd: { spellCard: { id: sp.id, ed: sp.ed, slot, dc: atk.save ? atk.dc : null, atk: atk.bonus, ab: atk.save?.ab || null } } } });
+  send('chat', { actor: a.name, img: imgOf(a), text: `${a.name} conjura ${sp.name}${lvl && slot > lvl ? ` no ${slot}º círculo` : ''}${how ? ` (${how})` : ''}.`, meta: { dnd: { spellCard: { id: sp.id, ed: sp.ed, slot, dc: atk.save ? atk.dc : null, atk: atk.bonus, ab: atk.save?.ab || null, by: a.id, from: tokenOf(a)?.id || null, to: myTarget()?.token || null } } } });
   const tgt = myTarget();
   if (atk.rider && tgt && a.kind === 'dchar') setA(a, 'data.mark', { n: sp.name, token: tgt.token, scene: tgt.scene, d: atk.rider.d, t: atk.rider.t });
   if (sp.atk) { for (let i = 0; i < atk.count; i++) rollAttack(a, { ...atk, n: atk.count > 1 ? `${atk.n} ${i + 1}/${atk.count}` : atk.n }, ev); return; }
@@ -672,7 +672,7 @@ export async function castSpell(a, e, ev, o = {}) {
 }
 /** Cartão de salvaguarda sem dano (Imobilizar Pessoa, Comando…): cada alvo rola e o resultado aparece no cartão. */
 function saveCard(a, atk, tgs) {
-  send('chat', { actor: a.name, img: imgOf(a), text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets: tgs, actor: a.id } } });
+  send('chat', { actor: a.name, img: imgOf(a), text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets: tgs, actor: a.id, spell: atk.spell || null, from: tokenOf(a)?.id || null } } });
 }
 
 /** Magias de um monstro (traço/ação Spellcasting): CD, ataque e as listas "At will", "1/day each"… */

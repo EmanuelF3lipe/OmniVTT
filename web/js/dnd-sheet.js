@@ -657,9 +657,10 @@ export async function placeArea(a, atk) {
   iso.beginTemplate(spec, (tpl, sc) => {
     const ids = iso.tokensInTemplate(sc, tpl);
     const targets = ids.map((id) => ({ scene: sc.id, token: id, name: S.world.actors[sc.tokens[id].actor]?.name || sc.tokens[id].name }));
-    if (atk.dmg?.length) rollDamage(a, atk, { targets, save: atk.save, heal: atk.heal, spell: atk.spell });
-    else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id } } });
-    else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.` });
+    const from = tokenOf(a)?.id || null;
+    if (atk.dmg?.length) rollDamage(a, atk, { targets, save: atk.save, heal: atk.heal, spell: atk.spell, area: tpl });
+    else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
+    else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.`, meta: { dnd: { k: 'savecard', n: atk.n, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
   });
 }
 

@@ -26,8 +26,38 @@ const isHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostn
 function modulesHTML(state, sys = S.world?.system || 'lancer') {
   const on = (m) => (typeof state?.[m.id] === 'boolean' ? state[m.id] : m.def);
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
-    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}`;
+    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${sys === 'dnd' ? jb2aBoxHTML() : ''}`;
 }
+// ---------------------------------------------- pacote de animações JB2A (D&D)
+// Fica em data/fx/jb2a, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
+function jb2aBoxHTML() { setTimeout(refreshJb2a, 0); return '<div class="jb2abox"><p class="hint">Verificando as animações JB2A…</p></div>'; }
+let jb2aTimer = null;
+async function refreshJb2a() {
+  const boxes = $$('.jb2abox');
+  if (!boxes.length) return;
+  let st;
+  try { st = await (await fetch('/api/jb2a')).json(); } catch { return; }
+  const total = st.total || 2129, have = st.installed || 0;
+  const pct = Math.min(100, Math.round(((st.running ? st.done + st.failed : have) / (st.running ? st.total || total : total)) * 100));
+  const html = `<div class="jb2a"><b>ANIMAÇÕES JB2A</b>
+    <small>${st.running ? `Baixando: ${st.done + st.failed} de ${st.total || '…'}${st.failed ? ` (${st.failed} falharam)` : ''}` : have ? `${have} animações instaladas` : 'Pacote ainda não baixado (~1,6 GB, 2.129 vídeos).'}</small>
+    ${st.running || (have && have < total) ? `<div class="jbar"><i style="width:${pct}%"></i></div>` : ''}
+    ${st.msg && !st.running ? `<small>${esc(st.msg)}</small>` : ''}
+    ${isHost() ? (st.running ? '' : `<button data-jb2a="1" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : 'Baixar as animações (~1,6 GB)'}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
+    <small class="dim">JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0). Fica em data/fx/jb2a, fora do programa.</small></div>`;
+  for (const b of $$('.jb2abox')) b.innerHTML = html;
+  clearTimeout(jb2aTimer);
+  if (st.running) jb2aTimer = setTimeout(refreshJb2a, 1500);
+  else if (st.done && !st.running) import('./dnd-fx.js').then((f) => f.loadJb2a(true));
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-jb2a]');
+  if (!b) return;
+  b.disabled = true;
+  const r = await fetch('/api/jb2a', { method: 'POST' });
+  if (!r.ok) toast(await r.text(), 'err');
+  setTimeout(refreshJb2a, 300);
+});
 async function toggleModule(e) {
   const id = e.target.dataset?.mod;
   if (!id) return false;
@@ -998,7 +1028,7 @@ function initTable() {
           <div class="row"><input type="password" id="accpw" placeholder="Senha (mín. 4)" class="grow" autocomplete="new-password"><input type="color" id="acccolor" value="#4aa3ff" title="Cor"><button data-cmd="addacc" class="primary">Criar login</button></div>
           ${accs.length ? '<p class="hint">Cada login entra sempre no papel definido aqui. Depois de criar um jogador, escolha-o como DONO na ficha dele. Esqueceu a senha do Mestre? Inicie o programa com <code>--reset-logins</code>.</p>' : ''}`;
       })() : ''}
-      ${isGM() && (S.world.system || 'lancer') === 'lancer' ? modulesHTML(S.world.modules) : ''}
+      ${isGM() && ['lancer', 'dnd'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
       <h4>VISUAL E SOM</h4>
       <div class="row lancer-only"><label class="fld"><span>ESTILO DO MAPA</span><select id="optpx">${[[1, 'Suave (sem pixel)'], [2, 'Pixel art'], [3, 'Pixel art — grosso'], [4, 'Pixel art — retrô']].map(([v, n]) => `<option value="${v}" ${OPT.px === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div class="row"><label class="chk"><input type="checkbox" id="optsound" ${OPT.sound ? 'checked' : ''}><span>Sons das armas</span></label>
@@ -1015,7 +1045,7 @@ function initTable() {
         <li>Arraste um token para movê-lo (mostra distância e alcance pela Velocidade)</li><li>Duplo clique no token: abre a ficha · <kbd>Del</kbd>: remove</li>
         ${(S.world.system || 'lancer') === 'lancer' ? `<li>Tokens em pixel art: Retrograde Minis (os que acompanham o sistema Lancer do Foundry)</li>
         <li>Animações de ataque: JB2A — Jules&amp;Ben’s Animated Assets (CC BY-NC-SA 4.0)</li>
-        <li>Chat: <code>/r 2d6+3</code> · <code>/r 1d20+2 acc 1</code> · <code>/r 1d20 acc -2 # motivo</code></li>` : '<li>Chat: <code>/r 1d10+12</code> · <code>/r 3d6 # dano</code></li>'}</ul>`;
+        <li>Chat: <code>/r 2d6+3</code> · <code>/r 1d20+2 acc 1</code> · <code>/r 1d20 acc -2 # motivo</code></li>` : `<li>Chat: <code>/r 1d10+12</code> · <code>/r 3d6 # dano</code></li>${S.world.system === 'dnd' ? '<li>Animações: JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0)</li>' : ''}`}</ul>`;
   };
   el.onchange = (e) => {
     if (e.target.dataset?.mod) return void toggleModule(e);

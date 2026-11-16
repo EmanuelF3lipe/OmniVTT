@@ -6,6 +6,7 @@ import { clamp, CONDS } from './util.js';
 import { M_PER_CELL, soMoveCells, isSOKind } from './so-data.js';
 import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf, statusFx, drawWorldFx, drawOverlayFx } from './fx.js';
 import { drawCprFx } from './cpr-fx.js';
+import { drawDndFx, initDndFx } from './dnd-fx.js';
 import { derived as cprDerived } from './cpr.js';
 import { derive as dndDerive, isDNDActor } from './dnd.js';
 const isCPRKind = (k) => k === 'edge' || k === 'cnpc';
@@ -997,6 +998,7 @@ function render() {
   }
   ctx = octx;
   if (drawWorldFx(ctx, tokPos, frameNow, 1)) animated = true;
+  if (drawDndFx(ctx, tokPos, frameNow, { iso: !is2d(sc), cell: is2d(sc) ? CS : TW / Math.SQRT2, mpt: (u, v) => wpt(sc, u, v, sc.cells[Math.floor(v) * sc.w + Math.floor(u)]?.[0] || 0) })) animated = true;
   for (const f of labels) f();
 
   for (const t of [...Object.values(sc.templates || {}), dragTpl()]) {
@@ -1651,6 +1653,7 @@ export function focusToken(id) {
 }
 
 export function initIso() {
+  initDndFx(redraw);
   cv = document.getElementById('stage');
   ov = document.getElementById('overlay');
   wctx = cv.getContext('2d', { willReadFrequently: true });
@@ -1753,7 +1756,8 @@ export function initIso() {
     if (!was || !sc || !fxOn('weapon-fx')) return;
     for (const t of Object.values(sc.tokens)) {
       if (t.actor !== id) continue;
-      if (now.dead && !was.dead) {
+      if (now.dead && !was.dead && S.world.system === 'dnd') floatText(t.id, a.kind === 'dchar' ? 'CAIU' : 'DERROTADO', '#ff4a36', true);
+      else if (now.dead && !was.dead) {
         boomFx(t.id, 1.5); sfx('boom');
         floatText(t.id, 'DESTRUÍDO', '#ff4a36', true);
         if (a.kind === 'npc' && modOn('npc-voice')) {

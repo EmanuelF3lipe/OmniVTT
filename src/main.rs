@@ -89,6 +89,8 @@ struct App {
     data_dir: PathBuf,
     dirty: AtomicBool,
     port: u16,
+    /// Download do pacote JB2A: { running, total, done, failed, msg }.
+    jb2a: Mutex<Value>,
 }
 
 impl App {
@@ -265,6 +267,7 @@ async fn main() {
         data_dir,
         dirty: AtomicBool::new(false),
         port,
+        jb2a: Mutex::new(json!({ "running": false, "total": 0, "done": 0, "failed": 0, "msg": "" })),
     });
 
     // Salvamento automático.
@@ -302,6 +305,8 @@ async fn main() {
         .route("/api/library/delete", post(library_del))
         .route("/assets/:name", get(asset))
         .route("/api/dnd/:name", get(dnd_data))
+        .route("/api/jb2a", get(jb2a_status).post(jb2a_start))
+        .route("/fx/jb2a/*path", get(jb2a_file))
         .fallback(static_file)
         .layer(DefaultBodyLimit::max(12 * 1024 * 1024))
         .with_state(app.clone());
@@ -628,6 +633,175 @@ async fn dnd_data(State(app): State<Arc<App>>, Path(name): Path<String>) -> Resp
     }
     match tokio::fs::read(app.data_dir.join("dnd").join(&name)).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, "application/json".to_string()), (header::CACHE_CONTROL, "no-cache".to_string())], bytes).into_response(),
+        Err(_) => (StatusCode::NOT_FOUND, "404").into_response(),
+    }
+}
+
+// ---------------------------------------------------------------- animações JB2A
+// O pacote gratuito "JB2A - Jules&Ben's Animated Assets" (CC BY-NC-SA 4.0) tem ~1,6 GB: fica em data/fx/jb2a,
+// fora do executável e do git. O anfitrião baixa uma vez (curl.exe, que vem no Windows) e o servidor entrega aos jogadores.
+const JB2A_REPO: &str = "Jules-Bens-Aa/JB2A_DnD5e";
+
+fn jb2a_dir(app: &App) -> PathBuf {
+    app.data_dir.join("fx").join("jb2a")
+}
+
+/// Caminhos (relativos, com "/") dos .webm já baixados.
+fn jb2a_files(dir: &std::path::Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "webm") {
+                if let Ok(rel) = p.strip_prefix(dir) {
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Situação do pacote: quantos arquivos há e o andamento do download. Com ?list=1, também a lista de arquivos.
+async fn jb2a_status(State(app): State<Arc<App>>, axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>) -> Json<Value> {
+    let files = jb2a_files(&jb2a_dir(&app));
+    let mut v = app.jb2a.lock().unwrap().clone();
+    v["installed"] = json!(files.len());
+    if q.contains_key("list") {
+        v["files"] = json!(files);
+    }
+    Json(v)
+}
+
+/// Comando sem janela de console (o curl roda em segundo plano).
+fn quiet(cmd: &str) -> tokio::process::Command {
+    #[allow(unused_mut)]
+    let mut c = tokio::process::Command::new(cmd);
+    #[cfg(windows)]
+    c.creation_flags(0x0800_0000);
+    c
+}
+
+/// Começa (ou retoma) o download do pacote inteiro. Só a partir do computador anfitrião.
+async fn jb2a_start(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>) -> Result<Json<Value>, (StatusCode, String)> {
+    if !addr.ip().is_loopback() {
+        return Err((StatusCode::FORBIDDEN, "Apenas o computador anfitrião baixa as animações".into()));
+    }
+    {
+        let mut s = app.jb2a.lock().unwrap();
+        if s["running"].as_bool().unwrap_or(false) {
+            return Ok(Json(s.clone()));
+        }
+        *s = json!({ "running": true, "total": 0, "done": 0, "failed": 0, "msg": "Buscando a lista de animações…" });
+    }
+    let app2 = app.clone();
+    tokio::spawn(async move {
+        let msg = match jb2a_download(&app2).await {
+            Ok(m) => m,
+            Err(e) => e,
+        };
+        let mut s = app2.jb2a.lock().unwrap();
+        s["running"] = json!(false);
+        s["msg"] = json!(msg);
+    });
+    Ok(Json(app.jb2a.lock().unwrap().clone()))
+}
+
+async fn jb2a_download(app: &Arc<App>) -> Result<String, String> {
+    let dir = jb2a_dir(app);
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| format!("Não consegui criar {}: {e}", dir.display()))?;
+    let api = format!("https://api.github.com/repos/{JB2A_REPO}/git/trees/main?recursive=1");
+    let out = quiet("curl.exe")
+        .args(["-sSfL", "--retry", "3", "-H", "User-Agent: OmniVTT", "-H", "Accept: application/vnd.github+json", &api])
+        .output()
+        .await
+        .map_err(|e| format!("Não consegui rodar o curl.exe ({e}). Ele vem no Windows 10/11."))?;
+    if !out.status.success() {
+        return Err(format!("O GitHub não respondeu: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let tree: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("Lista inválida: {e}"))?;
+    let list: Vec<(String, u64)> = tree["tree"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let p = x["path"].as_str()?;
+                    let ok = p.starts_with("Library/") && p.ends_with(".webm") && p.chars().all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c)) && !p.contains("..");
+                    ok.then(|| (p.to_string(), x["size"].as_u64().unwrap_or(0)))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if list.is_empty() {
+        return Err("A lista de animações veio vazia.".into());
+    }
+    {
+        let mut s = app.jb2a.lock().unwrap();
+        s["total"] = json!(list.len());
+        s["msg"] = json!("Baixando…");
+    }
+    // licença do pacote, junto dos arquivos
+    let raw = |p: &str| format!("https://raw.githubusercontent.com/{JB2A_REPO}/main/{p}");
+    let _ = quiet("curl.exe").args(["-sSfL", "--retry", "2", "-o"]).arg(dir.join("License.txt")).arg(raw("License.txt")).status().await;
+    let _ = tokio::fs::write(
+        dir.join("ATTRIBUTION.txt"),
+        "Animações do pacote gratuito \"JB2A - Jules&Ben's Animated Assets\" (https://github.com/Jules-Bens-Aa/JB2A_DnD5e),\n\
+         licenciado sob Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0).\n\
+         Uso não comercial; mantenha este crédito ao redistribuir. Os arquivos não foram alterados.\n",
+    )
+    .await;
+    let sem = Arc::new(tokio::sync::Semaphore::new(6));
+    let mut jobs = Vec::new();
+    for (path, size) in list {
+        let rel = path.trim_start_matches("Library/").to_string();
+        let dest = dir.join(&rel);
+        if std::fs::metadata(&dest).map(|m| m.len() == size || size == 0).unwrap_or(false) {
+            let mut s = app.jb2a.lock().unwrap();
+            s["done"] = json!(s["done"].as_u64().unwrap_or(0) + 1);
+            continue;
+        }
+        let (app, sem, url) = (app.clone(), sem.clone(), raw(&path));
+        jobs.push(tokio::spawn(async move {
+            let _permit = sem.acquire().await;
+            if let Some(d) = dest.parent() {
+                let _ = tokio::fs::create_dir_all(d).await;
+            }
+            let part = dest.with_extension("webm.part");
+            let ok = quiet("curl.exe").args(["-sSfL", "--retry", "3", "-o"]).arg(&part).arg(&url).status().await.map(|s| s.success()).unwrap_or(false)
+                && tokio::fs::rename(&part, &dest).await.is_ok();
+            if !ok {
+                let _ = tokio::fs::remove_file(&part).await;
+            }
+            let mut s = app.jb2a.lock().unwrap();
+            let k = if ok { "done" } else { "failed" };
+            s[k] = json!(s[k].as_u64().unwrap_or(0) + 1);
+        }));
+    }
+    for j in jobs {
+        let _ = j.await;
+    }
+    let s = app.jb2a.lock().unwrap().clone();
+    let failed = s["failed"].as_u64().unwrap_or(0);
+    Ok(if failed > 0 {
+        format!("Concluído com {failed} falha(s): clique de novo para tentar só as que faltam.")
+    } else {
+        "Animações instaladas.".into()
+    })
+}
+
+/// Entrega um arquivo do pacote (data/fx/jb2a/...).
+async fn jb2a_file(State(app): State<Arc<App>>, Path(path): Path<String>) -> Response {
+    let ok = !path.is_empty() && !path.contains("..") && path.ends_with(".webm") && path.chars().all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c));
+    if !ok {
+        return (StatusCode::BAD_REQUEST, "nome inválido").into_response();
+    }
+    match tokio::fs::read(jb2a_dir(&app).join(&path)).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "video/webm".to_string()), (header::CACHE_CONTROL, "public, max-age=31536000, immutable".to_string())], bytes).into_response(),
         Err(_) => (StatusCode::NOT_FOUND, "404").into_response(),
     }
 }

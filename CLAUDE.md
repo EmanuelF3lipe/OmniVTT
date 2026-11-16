@@ -43,7 +43,19 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
 - `data/assets/` — mapas, tokens e PDFs enviados (Cyberpunk etc.).
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 
+- `data/fx/jb2a/` — pacote gratuito de animações JB2A (~1,6 GB, 2.129 vídeos, CC BY-NC-SA 4.0), usado pelo D&D.
+
 Sem `data/`, o servidor cria uma mesa vazia e o D&D usa só o SRD.
+
+### Animações JB2A (D&D)
+
+O pacote inteiro não cabe no exe nem no git: fica em `data/fx/jb2a` (mesma estrutura de `Library/` do repositório
+`Jules-Bens-Aa/JB2A_DnD5e`). O anfitrião baixa pelo botão em MESA → Módulos (ou na aba MÓDULOS da entrada):
+`POST /api/jb2a` usa o `curl.exe` do Windows para buscar a lista no GitHub e baixar o que falta (6 em paralelo);
+`GET /api/jb2a?list=1` devolve os arquivos instalados; `/fx/jb2a/<caminho>` entrega cada vídeo.
+`web/js/dnd-fx.js` escolhe o vídeo pelo evento do chat (pasta da magia → `Cantrip/Fire_Bolt/…`; arma; ataque de
+criatura; cura; área com cone/linha/círculo; marcador de condição) e desenha na camada do mapa (`drawDndFx`, chamado
+pelo `iso.js`). Módulo `jb2a-dnd` liga/desliga. Os 15 clipes do LANCER continuam embutidos em `web/fx/`.
 
 ## Build e execução
 
