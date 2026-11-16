@@ -123,6 +123,8 @@ export function beginTemplate(spec, cb) {
   setTool('template');
   V.tpl = { ...V.tpl, geo: spec.shape, len: spec.len, w: spec.width || 5, label: spec.label || '', anchor: spec.anchor || null };
   V.tplPending = cb || null;
+  // área pedida por uma ação (magia, sopro): esconde fichas e menus para o mapa ficar livre até posicionar ou cancelar
+  if (cb) document.body.classList.add('placing');
   emit('tool');
   if (spec.anchor) { // emanação: já sai centrada no token
     const sc = viewScene();
@@ -1238,6 +1240,7 @@ export function select(id) {
 export function setTool(t) {
   V.tool = t;
   V.ruler = null;
+  if (t !== 'template') document.body.classList.remove('placing');
   cv.style.cursor = t === 'select' ? 'default' : 'crosshair';
   emit('tool');
   redraw();

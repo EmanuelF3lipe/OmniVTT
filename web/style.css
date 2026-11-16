@@ -1311,3 +1311,7 @@ body.sys-dnd .tb-chip { flex: none; position: relative; display: flex; flex-dire
 body.sys-dnd .tb-end, body.sys-dnd .tb-next { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 5px 10px; border-radius: 8px; background: linear-gradient(180deg, #8a2a22, #5a1812); border-color: var(--gold, #c9a227); color: #fff4dc; font-weight: 700; }
 .tb-end .di { width: 14px; height: 14px; }
 @media (max-width: 900px) { #turnbar { max-width: calc(100vw - 104px); left: calc(50% - 4px); gap: 5px; padding: 4px 6px; } .tb-now { display: none; } .tb-por { width: 28px; height: 28px; } .tb-chip.cur .tb-por { width: 36px; height: 36px; } }
+
+/* posicionando a área de uma magia: fichas, menus do HUD e painéis saem da frente do mapa até confirmar ou cancelar */
+body.placing #windows, body.placing .dhud-pop, body.placing #tplpanel, body.placing #editor, body.placing #modal { visibility: hidden; pointer-events: none; }
+body.placing.side-open #side { transform: translateX(100%); }
