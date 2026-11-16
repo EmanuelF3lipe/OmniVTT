@@ -13,7 +13,7 @@ export const MODULES = [
   { id: 'npc-voice', sys: 'lancer', name: 'Falas de NPC', def: true, desc: 'NPCs soltam frases curtas ao atacar e ao serem destruídos (balão e voz).' },
   { id: 'overwatch', sys: 'lancer', name: 'Lembrete de Overwatch', def: true, desc: 'Avisa no chat quando alguém se move saindo da ameaça de um inimigo durante o combate.' },
   { id: 'clocks', sys: 'lancer', name: 'Relógios de progresso', def: true, desc: 'Relógios narrativos no topo do mapa.' },
-  { id: 'jb2a-dnd', sys: 'dnd', name: 'Animações JB2A', def: true, desc: 'Magias, ataques, curas, áreas e condições com as animações do pacote gratuito JB2A (as do Foundry). O anfitrião baixa o pacote uma vez (~1,6 GB, fica fora do programa).' },
+  { id: 'jb2a-dnd', sys: 'dnd', name: 'Animações JB2A e sons PSFX', def: true, desc: 'Magias, ataques, curas, áreas e condições com as animações do JB2A e os sons do PSFX (os mesmos do Foundry). O anfitrião baixa os pacotes uma vez; eles ficam fora do programa.' },
   { id: 'communicator', sys: 'lancer', name: 'Comunicador', def: true, desc: 'Mensagens com retrato transmitidas para todos.' },
 ];
 

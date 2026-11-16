@@ -44,18 +44,23 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 
 - `data/fx/jb2a/` — pacote gratuito de animações JB2A (~1,6 GB, 2.129 vídeos, CC BY-NC-SA 4.0), usado pelo D&D.
+- `data/sfx/psfx/` — sons do PSFX (~27 MB, 451 .ogg). **A licença proíbe redistribuir o pacote** (e qualquer uso para
+  IA): nunca coloque esses arquivos no git, no exe nem no instalador — cada anfitrião baixa a sua cópia.
 
 Sem `data/`, o servidor cria uma mesa vazia e o D&D usa só o SRD.
 
-### Animações JB2A (D&D)
+### Animações JB2A e sons PSFX (D&D)
 
-O pacote inteiro não cabe no exe nem no git: fica em `data/fx/jb2a` (mesma estrutura de `Library/` do repositório
-`Jules-Bens-Aa/JB2A_DnD5e`). O anfitrião baixa pelo botão em MESA → Módulos (ou na aba MÓDULOS da entrada):
-`POST /api/jb2a` usa o `curl.exe` do Windows para buscar a lista no GitHub e baixar o que falta (6 em paralelo);
-`GET /api/jb2a?list=1` devolve os arquivos instalados; `/fx/jb2a/<caminho>` entrega cada vídeo.
-`web/js/dnd-fx.js` escolhe o vídeo pelo evento do chat (pasta da magia → `Cantrip/Fire_Bolt/…`; arma; ataque de
-criatura; cura; área com cone/linha/círculo; marcador de condição) e desenha na camada do mapa (`drawDndFx`, chamado
-pelo `iso.js`). Módulo `jb2a-dnd` liga/desliga. Os 15 clipes do LANCER continuam embutidos em `web/fx/`.
+Os pacotes não vão no exe nem no git: ficam em `data/fx/jb2a` (estrutura de `Library/` do repositório
+`Jules-Bens-Aa/JB2A_DnD5e`) e `data/sfx/psfx` (estrutura de `library/` de `JimHPerry/psfx`). O anfitrião baixa pelos
+botões em MESA → Módulos (ou na aba MÓDULOS da entrada). No servidor (`main.rs`, tabela `PACKS`):
+`POST /api/pack/<nome>` usa o `curl.exe` do Windows para buscar a lista no GitHub e baixar o que falta (6 em paralelo);
+`GET /api/pack/<nome>?list=1` devolve os arquivos instalados; `/packs/<nome>/<caminho>` entrega cada arquivo.
+`web/js/dnd-fx.js` escolhe vídeo e som pelo evento do chat (pasta da magia → `Cantrip/Fire_Bolt/…` e
+`cantrips/fire-bolt/…`; arma; ataque de criatura; cura; área; condição; características de classe pelo op `fx`
+com `kind: "dnd:<id>"`) e desenha na camada do mapa (`drawDndFx`, chamado pelo `iso.js`). Os sons respeitam
+"Sons dos efeitos" e o volume da aba MESA. Módulo `jb2a-dnd` liga/desliga. Os 15 clipes do LANCER continuam
+embutidos em `web/fx/`.
 
 ## Build e execução
 

@@ -28,33 +28,39 @@ function modulesHTML(state, sys = S.world?.system || 'lancer') {
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
     ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${sys === 'dnd' ? jb2aBoxHTML() : ''}`;
 }
-// ---------------------------------------------- pacote de animações JB2A (D&D)
-// Fica em data/fx/jb2a, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
-function jb2aBoxHTML() { setTimeout(refreshJb2a, 0); return '<div class="jb2abox"><p class="hint">Verificando as animações JB2A…</p></div>'; }
+// ---------------------------------------------- pacotes de animações e sons (D&D)
+// Ficam em data/fx/jb2a e data/sfx/psfx, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
+const PACKS = [
+  { id: 'jb2a', n: 'ANIMAÇÕES JB2A', what: 'animações', size: '~1,6 GB, 2.129 vídeos', total: 2129, credit: 'JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0). Fica em data/fx/jb2a, fora do programa.' },
+  { id: 'psfx', n: 'SONS PSFX', what: 'sons', size: '~27 MB, 451 sons', total: 451, credit: 'PSFX — Peri’s Sound Effects, de Peri Eskell (uso não comercial; a licença proíbe redistribuir o pacote, por isso ele não vem no programa). Fica em data/sfx/psfx.' },
+];
+function jb2aBoxHTML() { setTimeout(refreshJb2a, 0); return '<div class="jb2abox"><p class="hint">Verificando os pacotes de animações e sons…</p></div>'; }
 let jb2aTimer = null;
 async function refreshJb2a() {
-  const boxes = $$('.jb2abox');
-  if (!boxes.length) return;
-  let st;
-  try { st = await (await fetch('/api/jb2a')).json(); } catch { return; }
-  const total = st.total || 2129, have = st.installed || 0;
-  const pct = Math.min(100, Math.round(((st.running ? st.done + st.failed : have) / (st.running ? st.total || total : total)) * 100));
-  const html = `<div class="jb2a"><b>ANIMAÇÕES JB2A</b>
-    <small>${st.running ? `Baixando: ${st.done + st.failed} de ${st.total || '…'}${st.failed ? ` (${st.failed} falharam)` : ''}` : have ? `${have} animações instaladas` : 'Pacote ainda não baixado (~1,6 GB, 2.129 vídeos).'}</small>
-    ${st.running || (have && have < total) ? `<div class="jbar"><i style="width:${pct}%"></i></div>` : ''}
-    ${st.msg && !st.running ? `<small>${esc(st.msg)}</small>` : ''}
-    ${isHost() ? (st.running ? '' : `<button data-jb2a="1" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : 'Baixar as animações (~1,6 GB)'}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
-    <small class="dim">JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0). Fica em data/fx/jb2a, fora do programa.</small></div>`;
-  for (const b of $$('.jb2abox')) b.innerHTML = html;
+  if (!$$('.jb2abox').length) return;
+  const st = {};
+  for (const p of PACKS) { try { st[p.id] = await (await fetch(`/api/pack/${p.id}`)).json(); } catch { return; } }
+  const box = (p) => {
+    const x = st[p.id], total = x.total || p.total, have = x.installed || 0;
+    const pct = Math.min(100, Math.round(((x.running ? x.done + x.failed : have) / (x.running ? x.total || total : total)) * 100));
+    return `<div class="jb2a"><b>${p.n}</b>
+      <small>${x.running ? `Baixando: ${x.done + x.failed} de ${x.total || '…'}${x.failed ? ` (${x.failed} falharam)` : ''}` : have ? `${have} ${p.what} ${p.id === 'jb2a' ? 'instaladas' : 'instalados'}` : `Pacote ainda não baixado (${p.size}).`}</small>
+      ${x.running || (have && have < total) ? `<div class="jbar"><i style="width:${pct}%"></i></div>` : ''}
+      ${x.msg && !x.running ? `<small>${esc(x.msg)}</small>` : ''}
+      ${isHost() ? (x.running ? '' : `<button data-pack="${p.id}" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : `Baixar os ${p.what} (${p.size.split(',')[0]})`}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
+      <small class="dim">${p.credit}</small></div>`;
+  };
+  const html = PACKS.map(box).join('');
+  for (const el of $$('.jb2abox')) el.innerHTML = html;
   clearTimeout(jb2aTimer);
-  if (st.running) jb2aTimer = setTimeout(refreshJb2a, 1500);
-  else if (st.done && !st.running) import('./dnd-fx.js').then((f) => f.loadJb2a(true));
+  if (PACKS.some((p) => st[p.id].running)) jb2aTimer = setTimeout(refreshJb2a, 1500);
+  else import('./dnd-fx.js').then((f) => f.loadJb2a(true));
 }
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-jb2a]');
-  if (!b) return;
-  b.disabled = true;
-  const r = await fetch('/api/jb2a', { method: 'POST' });
+  const btn = e.target.closest('[data-pack]');
+  if (!btn) return;
+  btn.disabled = true;
+  const r = await fetch(`/api/pack/${btn.dataset.pack}`, { method: 'POST' });
   if (!r.ok) toast(await r.text(), 'err');
   setTimeout(refreshJb2a, 300);
 });
@@ -1037,7 +1043,7 @@ function initTable() {
       ${isGM() && ['lancer', 'dnd'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
       <h4>VISUAL E SOM</h4>
       <div class="row lancer-only"><label class="fld"><span>ESTILO DO MAPA</span><select id="optpx">${[[1, 'Suave (sem pixel)'], [2, 'Pixel art'], [3, 'Pixel art — grosso'], [4, 'Pixel art — retrô']].map(([v, n]) => `<option value="${v}" ${OPT.px === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-      <div class="row"><label class="chk"><input type="checkbox" id="optsound" ${OPT.sound ? 'checked' : ''}><span>Sons das armas</span></label>
+      <div class="row"><label class="chk"><input type="checkbox" id="optsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos (armas, magias, condições)</span></label>
         <label class="chk lancer-only"><input type="checkbox" id="optvoice" ${OPT.voice ? 'checked' : ''}><span>Voz nas falas de NPC</span></label></div>
       <div class="row"><label class="fld"><span>VOLUME</span><input type="range" id="optvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label></div>
       <h4>CÂMERA</h4>

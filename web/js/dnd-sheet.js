@@ -529,7 +529,9 @@ function stdAction(a, D, k, pt, ev) {
 export async function doClassAction(a, id, ev) {
   await ensureData();
   const D = derive(a);
-  if (id.startsWith('useres:')) return spendRes(a, D, id.slice(7), 1, true);
+  // efeito (animação e som) da característica para todos na mesa
+  const fxk = (k) => { const me = tokenOf(a); if (me) send('fx', { scene: viewSceneId(), from: me.id, to: myTarget()?.token || me.id, kind: `dnd:${k}` }); };
+  if (id.startsWith('useres:')) { if (spendRes(a, D, id.slice(7), 1, true)) fxk('res'); return; }
   switch (id) {
     case 'rage': {
       if (!spendRes(a, D, 'rage', 1)) return;
@@ -537,13 +539,13 @@ export async function doClassAction(a, id, ev) {
       if (tk && !tk.conds?.includes('raging')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...(tk.conds || []), 'raging'] } });
       return say(a, `${a.name} entra em FÚRIA: vantagem em testes e salvaguardas de FOR, +${D.rage} no dano corpo a corpo com FOR, resistência a dano cortante, perfurante e de concussão.`);
     }
-    case 'inspire': { if (!spendRes(a, D, 'inspiration', 1)) return; return say(a, `${a.name} concede Inspiração de Bardo (d${D.inspDie}) ${myTarget() ? 'a ' + myTarget().name : 'a um aliado'}.`); }
+    case 'inspire': { if (!spendRes(a, D, 'inspiration', 1)) return; fxk('inspire'); return say(a, `${a.name} concede Inspiração de Bardo (d${D.inspDie}) ${myTarget() ? 'a ' + myTarget().name : 'a um aliado'}.`); }
     case 'secondwind': {
       if (!spendRes(a, D, 'secondwind', 1)) return;
       const lv = clsLvl(a.data, 'fighter') || 1;
       return rollDamage(a, { n: 'Retomar o Fôlego', dmg: [{ d: `1d10+${lv}`, t: 'healing' }] }, { heal: true, targets: tokenOf(a) ? [{ scene: viewSceneId(), token: tokenOf(a).id, name: a.name }] : [] });
     }
-    case 'surge': { if (!spendRes(a, D, 'surge', 1)) return; return say(a, `${a.name} usa o Surto de Ação: uma ação adicional neste turno.`); }
+    case 'surge': { if (!spendRes(a, D, 'surge', 1)) return; fxk('surge'); return say(a, `${a.name} usa o Surto de Ação: uma ação adicional neste turno.`); }
     case 'layonhands': {
       const r = D.res.find((x) => x.id === 'layonhands');
       if (!r) return;
@@ -553,6 +555,7 @@ export async function doClassAction(a, id, ev) {
       const n = Math.min(left, Math.max(0, +ans?.n || 0));
       if (!ans || !n) return;
       setA(a, 'data.resUsed.layonhands', r.used + n);
+      fxk('layonhands');
       return applyHeal(tg?.a || a, n);
     }
     case 'breath': return breath(a, D);
@@ -608,7 +611,8 @@ export async function doClassAction(a, id, ev) {
     }
     default: {
       const map = { channel: 'channel', divinesense: 'divinesense', wildshape: 'wildshape', ki: 'ki', innate: 'innate', favored: 'favored', genius: 'genius', giant: 'giant', adrenaline: 'adrenaline', lucky: 'lucky', leader: 'leader', luck: 'luck', indomitable: 'indomitable' };
-      if (map[id]) return spendRes(a, D, map[id], 1, true);
+      if (map[id] && spendRes(a, D, map[id], 1, true)) fxk(id);
+      return;
     }
   }
 }
