@@ -18,7 +18,8 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
     `iso.js` (mapa isométrico, câmera, zoom, toque/pinça), `sheets.js`, `extras.js`, `fx.js`, `voice.js`.
   - D&D: `dnd.js` (HUD do token, combate, turno), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
     `dnd-rules.js` (regras derivadas), `dnd-data.js`, `dnd-comp.js` (compêndio), `dnd-icons.js`.
-  - Cyberpunk RED: `cpr*.js`. Shadow Ops: `shadowops.js`, `so-data.js`. LANCER: `compendium.js`, `npcbuilder.js`.
+  - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
+    implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`. LANCER: `compendium.js`, `npcbuilder.js`.
 - `web/dnd/srd.json` — SRD 5.2 (CC-BY) usado pelo D&D. `web/fx/` — animações JB2A (ver `ATTRIBUTION.txt`).
 - `tools/` — `release.sh` (gera os .exe), `make-ico.js`, `build-compendium.js`,
   `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR).

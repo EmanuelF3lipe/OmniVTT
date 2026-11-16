@@ -15,7 +15,7 @@ import { applyOpt } from './iso.js';
 const ACTS = [['mv', 'MOV', 'Movimento padrão'], ['q1', 'RÁPIDA', 'Ação rápida'], ['q2', 'RÁPIDA', 'Ação rápida'], ['fa', 'COMPLETA', 'Ação completa (ocupa as duas rápidas)'], ['oc', 'OVERCHARGE', 'Overcharge: uma ação rápida extra, ao custo de calor'], ['re', 'REAÇÃO', 'Reação (ex.: Overwatch, Brace)'], ['pr', 'PROTOCOLO', 'Protocolo (início do turno)']];
 import { importCompcon } from './compendium.js';
 import { isSO, isSOActor, soDefaults, soHudHTML, soHudClick, soMsgExtra, soChatClick, soCombatHTML, soCombatClick, soCombatChange, initShadowOps } from './shadowops.js';
-import { isCPR, isCPRActor, cprDefaults, cprHudHTML, cprHudClick, cprMsgExtra, cprChatClick, cprCombatHTML, cprCombatClick, cprCombatChange, initCPR } from './cpr.js';
+import { isCPR, isCPRActor, cprDefaults, cprHudHTML, cprHudClick, cprHudKey, cprMsgExtra, cprChatClick, cprCombatHTML, cprCombatClick, cprCombatChange, initCPR } from './cpr.js';
 import { netMsgExtra } from './cpr-net.js';
 import { isDND, isDNDActor, dndDefaults, dndHudHTML, dndHudClick, dndHudKey, dndMsgExtra, dndChatClick, dndCombatHTML, dndCombatClick, dndCombatChange, dndTurnBarHTML, dndTurnBarClick, initDND } from './dnd.js';
 
@@ -486,6 +486,7 @@ function initHud() {
     const t = viewScene()?.tokens[V.sel];
     const a = t && S.world.actors[t.actor];
     if (isDND() && a && dndHudKey(e, t, a)) e.preventDefault();
+    if (isCPR() && a && cprHudKey(e, t, a)) e.preventDefault();
   });
   for (const ev of ['sel', 'tokens', 'actor', 'reset', 'scenes']) on(ev, draw);
 }

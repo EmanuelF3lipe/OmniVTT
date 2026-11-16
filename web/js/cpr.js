@@ -2,7 +2,8 @@
 // completo (alcance, esquiva, corpo a corpo, automático, supressivo, mirado, explosivos, agarrar),
 // dano com SP e ablação, lesões críticas, Death Save, iniciativa, HUD e chat.
 // A Rede (netrunning) fica em cpr-net.js e o compêndio em cpr-comp.js.
-import { S, on, send, isGM, canControl, viewScene, viewSceneId } from './net.js';
+import { S, on, emit, send, isGM, canControl, viewScene, viewSceneId } from './net.js';
+import { dollSVG, ZONES, ZONE_SIDE } from './cpr-doll.js';
 import { $, esc, clamp, getPath, toast } from './util.js';
 import { V } from './iso.js';
 import {
@@ -623,52 +624,70 @@ const fld = (label, inner, cls = '') => `<label class="fld ${cls}"><span>${label
 const del = (p, i) => `<button class="x" data-act="cdel" data-path="${p}" data-i="${i}" title="Remover">✕</button>`;
 const tabs = (w, defs) => `<nav class="stabs">${defs.map(([k, n]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>`;
 
+// --------------------------------------------------------- cabeçalho, coluna lateral e estado (visual "interface")
+const TIERS = [['capanga', 'Capanga (cai em 0 HP)'], ['tenente', 'Tenente'], ['chefe', 'Chefe (Death Save)']];
+/** Barra segmentada (HP, Humanidade): n gomos, acesos conforme cur/max. */
+const segBar = (cur, max, n = 20) => { const k = Math.round(clamp(cur / Math.max(1, max), 0, 1) * n); return `<span class="segs">${Array.from({ length: n }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</span>`; };
 function head(a, D) {
-  const d = a.data;
+  const d = a.data, npc = a.kind === 'cnpc';
   const users = Object.values(S.world.users);
   const owner = isGM() ? fld('DONO', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${users.filter((u) => u.role !== 'gm').map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`) : '';
-  const hpP = clamp(((+d.hp?.cur || 0) / D.hpMax) * 100, 0, 100);
-  return `<div class="head cprhead">
-    <div class="portrait" data-act="img" title="Clique para trocar a imagem" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : '<span>IMAGEM</span>'}</div>
-    <div class="hmain"><input type="text" class="title" data-path="name" value="${esc(a.name)}" placeholder="HANDLE">
-      <div class="grid2">${a.kind === 'cnpc'
-        ? `${fld('TIPO', `<select data-path="data.tier">${[['capanga', 'Capanga (cai em 0 HP)'], ['tenente', 'Tenente'], ['chefe', 'Chefe (Death Save)']].map(([k, n]) => `<option value="${k}" ${d.tier === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${fld('PAPEL / FUNÇÃO', txt(a, 'data.realname', 'boostergang, segurança…'))}`
-        : `${fld('PAPEL', `<select data-path="data.role">${ROLES.map(([k, n]) => `<option value="${k}" ${d.role === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${fld(`${ROLE[d.role]?.a || 'HABILIDADE DE PAPEL'} (RANK)`, num(a, 'data.rank'))}${fld('NOME REAL', txt(a, 'data.realname'))}`}</div>
-      <div class="cprvitals">
-        <div class="cprhp ${D.wound}" style="--p:${hpP}%"><span>HP</span><b>${num(a, 'data.hp.cur')}<i>/ ${D.hpMax}</i></b><em>${woundName(D.wound).toUpperCase()}</em></div>
-        <div class="cprsp"><span>SP CABEÇA</span><b>${+d.armor?.head?.cur || 0}<i>/${+d.armor?.head?.sp || 0}</i></b></div>
-        <div class="cprsp"><span>SP CORPO</span><b>${+d.armor?.body?.cur || 0}<i>/${+d.armor?.body?.sp || 0}</i></b></div>
-        ${a.kind === 'edge' ? `<div class="cprsp hum"><span>HUMANIDADE</span><b>${D.hum}<i>/${D.humMax}</i></b></div>` : ''}
+  const hp = +d.hp?.cur || 0, luckMax = +d.stats?.luck || 0, luck = +d.luck || 0;
+  const kicker = npc ? (TIERS.find((x) => x[0] === d.tier)?.[1] || 'NPC').split(' (')[0] : ROLE[d.role]?.n || 'Edgerunner';
+  return `<div class="cxh">
+    <div class="cxh-por" data-act="img" title="Clique para trocar a imagem" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : '<span>SEM<br>IMAGEM</span>'}<i class="scan"></i><em>${npc ? 'NPC' : 'EDGERUNNER'}</em></div>
+    <div class="cxh-id">
+      <small class="cxh-kick">// NIGHT CITY · ${esc(kicker.toUpperCase())}${npc ? '' : ` ${+d.rank || 0}`} · ID ${esc(a.id.slice(0, 6).toUpperCase())}</small>
+      <input type="text" class="cxh-name" data-path="name" value="${esc(a.name)}" placeholder="HANDLE">
+      <div class="cxh-meta">${npc
+        ? `${fld('TIPO', `<select data-path="data.tier">${TIERS.map(([k, n]) => `<option value="${k}" ${d.tier === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${fld('PAPEL / FUNÇÃO', txt(a, 'data.realname', 'boostergang, segurança…'))}`
+        : `${fld('PAPEL', `<select data-path="data.role">${ROLES.map(([k, n]) => `<option value="${k}" ${d.role === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}${fld(`${esc(ROLE[d.role]?.a || 'HABILIDADE DE PAPEL')} (RANK)`, num(a, 'data.rank', 'n'), 'nogrow')}${fld('NOME REAL', txt(a, 'data.realname'))}`}</div>
+      <div class="cxh-tools">${owner}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(g(a, 'data.accent', '#19f0ff'))}">`, 'nogrow')}${a.img ? '<button data-act="noimg">remover imagem</button>' : ''}<button data-act="companion" title="Importar uma ficha do app Cyberpunk RED Companion (código de exportação ou arquivo JSON)">⇩ Companion</button></div>
+    </div>
+    <div class="cxh-vit">
+      <div class="cxv-hp ${D.wound}"><div class="cxv-l"><span>HP</span><em>${esc(woundName(D.wound).toUpperCase())}</em></div><b>${num(a, 'data.hp.cur')}<i>/ ${D.hpMax}</i></b>${segBar(hp, D.hpMax, 24)}<small>FERIDO GRAVEMENTE ABAIXO DE ${D.sw}${D.woundPen ? ` · ${D.woundPen} EM TUDO` : ''}</small></div>
+      <div class="cxv-row">
+        <div class="cxv-sp" title="SP da cabeça (atual / máximo da armadura)"><span>SP CABEÇA</span><b>${D.spOf('head')}<i>/${+d.armor?.head?.sp || 0}</i></b></div>
+        <div class="cxv-sp" title="SP do corpo (atual / máximo da armadura)"><span>SP CORPO</span><b>${D.spOf('body')}<i>/${+d.armor?.body?.sp || 0}</i></b></div>
+        ${npc ? '' : `<div class="cxv-hum ${D.hum < 20 ? 'low' : ''}" title="Humanidade (detalhes na aba CYBERWARE)"><span>HUMANIDADE</span><b>${D.hum}<i>/${D.humMax}</i></b>${segBar(Math.max(0, D.hum), Math.max(1, D.humMax), 12)}</div>`}
       </div>
-      <div class="row">${owner}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(g(a, 'data.accent', '#19f0ff'))}">`)}${a.img ? '<button data-act="noimg">remover imagem</button>' : ''}<button data-act="companion" title="Importar uma ficha do app Cyberpunk RED Companion (código de exportação ou arquivo JSON)">⇩ Companion</button></div></div></div>`;
+      ${npc ? '' : `<div class="cxv-luck" title="Pontos de Sorte da sessão"><span>SORTE</span><span class="pips">${Array.from({ length: Math.max(luckMax, luck) }, (_, i) => `<i class="${i < luck ? 'on' : ''}"></i>`).join('')}</span><b>${luck}/${luckMax}</b><button data-act="luckreset" title="Início da sessão: a Sorte volta ao máximo">↺</button></div>`}
+    </div>
+  </div>`;
 }
 
-function statsBlock(a, D) {
+/** Coluna lateral: os 10 STATs em blocos grandes, leituras derivadas e as ações rápidas. */
+function sideCol(a, D) {
   const d = a.data;
-  return `<section><h3>ESTATÍSTICAS <small>clique para testar só com o STAT · total ${STATS.reduce((s, [k]) => s + (+d.stats?.[k] || 0), 0)} (Pacote Completo: 62, de 2 a 8)</small></h3>
-    <div class="cprstats">${STATS.map(([k, n, full]) => {
+  const tot = STATS.reduce((s, [k]) => s + (+d.stats?.[k] || 0), 0);
+  return `<aside class="cxs">
+    <h4>ATRIBUTOS <small title="Pacote Completo: 62 pontos, de 2 a 8">${tot} pts</small></h4>
+    <div class="cxstats">${STATS.map(([k, n, full]) => {
       const eff = D.stat(k), base = +d.stats?.[k] || 0;
-      return `<div class="cprstat" title="${full}"><button data-act="stat" data-k="${k}">${n}</button>${num(a, 'data.stats.' + k)}${eff !== base ? `<small class="warnc">efetivo ${eff}</small>` : `<small>${full}</small>`}</div>`;
-    }).join('')}</div></section>`;
+      return `<div class="cxstat ${eff !== base ? 'mod' : ''}" title="${esc(full)}${eff !== base ? ` — efetivo ${eff}` : ''} · clique no nome para testar">${num(a, 'data.stats.' + k, 'n')}<button data-act="stat" data-k="${k}">${n}</button>${eff !== base ? `<em>${eff}</em>` : ''}</div>`;
+    }).join('')}</div>
+    <h4>LEITURAS</h4>
+    <div class="cxread">
+      <div><span>INICIATIVA</span><b>REF ${D.init}</b></div>
+      <div><span>MOVE</span><b>${D.move}<i> · ${D.move * M_PER_CELL} m</i></b></div>
+      <div><span>DEATH SAVE</span><b>${D.ds}${D.dsPen ? `<i> +${D.dsPen}</i>` : ''}</b></div>
+      <div><span>SORTE</span><b>${num(a, 'data.luck', 'n')}<i>/ ${+d.stats?.luck || 0}</i></b></div>
+      ${D.pen ? `<div class="bad"><span>ARMADURA</span><b>−${D.pen}<i> REF DEX MOVE</i></b></div>` : ''}
+      ${D.iface ? `<div><span>INTERFACE</span><b>${D.iface}<i> · ${D.netActions} ações NET</i></b></div>` : ''}
+      ${a.kind === 'edge' ? `<div><span>EUROBUCKS</span><b>${(+d.eb || 0).toLocaleString('pt-BR')}<i> eb</i></b></div><div><span>REP · PM</span><b>${+d.rep || 0}<i> · ${+d.ip || 0} PM</i></b></div>` : ''}
+    </div>
+    <div class="cxs-acts"><button data-act="init" class="primary">⚡ Iniciativa</button>${D.wound === 'mortal' && !d.dead ? '<button data-act="ds" class="danger">☠ Death Save</button>' : ''}<button data-act="stabilize">✚ Estabilizar alguém</button></div>
+  </aside>`;
 }
 
+/** Estado (aba Combate): dano e cura rápidos, descanso e lesões críticas. */
 function statusBlock(a, D) {
   const d = a.data;
-  return `<section><h3>CONDIÇÃO</h3>
-    <div class="cprgrid">
-      <div class="cprcell"><span>FERIDO GRAVEMENTE</span><b>&lt; ${D.sw}</b></div>
-      <div class="cprcell"><span>DEATH SAVE</span><b>${D.ds}${D.dsPen ? ` <i>+${D.dsPen}</i>` : ''}</b></div>
-      <div class="cprcell"><span>INICIATIVA</span><b>REF ${D.init}</b></div>
-      <div class="cprcell"><span>MOVE</span><b>${D.move} <i>(${D.move * M_PER_CELL} m)</i></b></div>
-      <div class="cprcell"><span>SORTE</span><b>${num(a, 'data.luck', 'n')}<i>/${+d.stats?.luck || 0}</i></b></div>
-      ${D.pen ? `<div class="cprcell bad"><span>PENALIDADE ARMADURA</span><b>−${D.pen} REF DEX MOVE</b></div>` : ''}
-    </div>
-    <div class="row dmg"><input type="number" class="n" id="cdmg-${a.id}" placeholder="0" min="0"><button data-act="hurtbody">Dano no corpo (−SP)</button><button data-act="hurthead">Na cabeça</button><button data-act="hurtdirect">Direto no HP</button><button data-act="healn">Curar</button></div>
-    <div class="row wrap"><button data-act="init" class="primary">⚡ Iniciativa</button>${D.wound === 'mortal' && !d.dead ? '<button data-act="ds" class="danger">☠ Death Save</button>' : ''}
-      <button data-act="stabilize">✚ Estabilizar alguém</button><button data-act="rest" title="Um dia de descanso após estabilizado: recupera BODY em HP">Descanso (+${D.stat('body')} HP)</button>
-      <button data-act="luckreset" title="Início da sessão: a Sorte volta ao máximo">↺ Sorte</button>${d.dead ? '<b class="badc">MORTO</b>' : ''}</div>
+  return `<section class="cxpanel"><h3>ESTADO <small>${esc(woundName(D.wound))}${d.dead ? ' · MORTO' : ''}</small></h3>
+    <div class="row dmg cxdmg"><input type="number" class="n" id="cdmg-${a.id}" placeholder="0" min="0"><button data-act="hurtbody">Dano no corpo (−SP)</button><button data-act="hurthead">Na cabeça</button><button data-act="hurtdirect">Direto no HP</button><button data-act="healn" class="okb">Curar</button></div>
+    <div class="row wrap"><button data-act="rest" title="Um dia de descanso após estabilizado: recupera BODY em HP">Descanso (+${D.stat('body')} HP)</button><button data-act="addcrit" data-loc="body">+ Lesão no corpo (2d6)</button><button data-act="addcrit" data-loc="head">+ Lesão na cabeça (2d6)</button></div>
     ${(d.crits || []).length ? `<h4 class="cprh4">LESÕES CRÍTICAS</h4>${d.crits.map((c, i) => `<div class="card crit"><div class="row"><b class="grow">${esc(c.n)}</b><small>${c.loc === 'head' ? 'cabeça' : 'corpo'}</small>${del('data.crits', i)}</div><p class="tdesc">${esc(c.d)}</p><small class="hint">Reparo rápido: ${esc(c.qf)} · Tratamento: ${esc(c.tr)}</small></div>`).join('')}` : ''}
-    <div class="row"><button data-act="addcrit" data-loc="body">+ lesão no corpo (2d6)</button><button data-act="addcrit" data-loc="head">+ lesão na cabeça (2d6)</button></div></section>`;
+  </section>`;
 }
 
 function skillsBlock(a, D) {
@@ -722,25 +741,90 @@ function armorBlock(a, D) {
   return `<section><h3>ARMADURA <small>o SP cai 1 sempre que um ataque passa (ablação)</small><button data-act="shop" data-sec="armaduras">◈ catálogo</button></h3>${row('head', 'CABEÇA')}${row('body', 'CORPO')}${D.pen ? `<p class="hint warnc">Penalidade de armadura −${D.pen} em REF, DEX e MOVE (já aplicada).</p>` : ''}</section>`;
 }
 
-function cyberBlock(a, D) {
+// ------------------------------------------------------------- cyberware: a cadeira do ripperdoc
+/** Lado de cada implante de braço/perna (índice em data.cyber → 'R'|'L'): o que foi salvo, ou o que a ordem sugere
+ *  (1º membro cibernético = direito, 2º = esquerdo; opcionais vão para o lado que tem membro). */
+export function cyberSides(list) {
+  const out = new Map();
+  for (const cat of ['arm', 'leg']) {
+    const items = list.map((c, i) => [c, i]).filter(([c]) => CYB[c.id]?.cat === cat);
+    const found = items.filter(([c]) => CYB[c.id]?.foundation);
+    let next = 0;
+    for (const [c, i] of found) out.set(i, c.side || (next++ % 2 === 0 ? 'R' : 'L'));
+    const has = (s) => found.some(([c, i]) => c.installed !== false && out.get(i) === s);
+    for (const [c, i] of items) if (!out.has(i)) out.set(i, c.side || (has('R') || !has('L') ? 'R' : 'L'));
+  }
+  return out;
+}
+/** Zona do corpo de um implante. */
+function cyberZone(c, i, sides) {
+  const cat = CYB[c.id]?.cat;
+  if (!cat) return 'custom';
+  if (cat === 'arm' || cat === 'leg') return cat + (sides.get(i) || 'R');
+  return cat;
+}
+const slotBoxes = (used, cap) => (cap > 20 ? `<span class="czn">${used}</span>` : `<span class="czbox">${Array.from({ length: Math.max(cap, used) }, (_, k) => `<i class="${k < used ? (k >= cap ? 'over' : 'on') : ''}"></i>`).join('')}</span><span class="czn">${used}/${cap}</span>`);
+function cyberBlock(a, D, w) {
   const d = a.data;
+  const list = d.cyber || [];
+  const sides = cyberSides(list);
   const slots = cyberSlots(a);
-  const groups = Object.entries(CYBER_CATS).map(([cat, [n]]) => [cat, n, (d.cyber || []).map((c, i) => [c, i]).filter(([c]) => (CYB[c.id]?.cat || 'custom') === cat)]).filter((g) => g[2].length);
-  const custom = (d.cyber || []).map((c, i) => [c, i]).filter(([c]) => !CYB[c.id]);
-  const card = ([c, i]) => `<div class="card cybc ${c.installed === false ? 'off' : ''}"><div class="row"><b class="grow">${esc(c.name || CYB[c.id]?.name || 'Implante')}</b><small>HL ${+c.hl || 0}</small>
-      <button data-act="hl" data-i="${i}" title="Rolar a perda de Humanidade deste implante">🎲 HL</button>${c.installed === false ? `<button data-act="cybon" data-i="${i}">Reinstalar</button>` : `<button data-act="cyboff" data-i="${i}" title="Remover (fica guardado)">Remover</button>`}${del('data.cyber', i)}</div>
-      <p class="tdesc">${esc(c.desc || CYB[c.id]?.d || '')}</p></div>`;
-  const hum = D.hum, humP = clamp((hum / Math.max(1, 10 * (+d.stats?.emp || 0))) * 100, 0, 100);
-  return `<section><h3>CYBERWARE<button data-act="shop" data-sec="cyberware" class="primary">◈ Catálogo e instalação</button><button data-act="cadd" data-path="data.cyber">+ manual</button></h3>
-    <div class="humbar ${hum < 20 ? 'danger' : ''}" style="--p:${humP}%"><span>HUMANIDADE</span><b>${num(a, 'data.humanity.cur', 'n')}<i>/ ${D.humMax}</i></b><em>EMP ${D.emp}${D.emp < (+d.stats?.emp || 0) ? ` (base ${d.stats.emp})` : ''}</em></div>
-    ${hum < 0 ? '<p class="badc">CYBERPSICOSE: o personagem passa ao controle do Mestre.</p>' : ''}
-    <div class="slotgrid">${Object.entries(slots).filter(([k, s]) => k !== 'borg' && (s.bases || ['fashion', 'internal', 'external'].includes(k))).map(([k, s]) => `<div class="slot ${s.used > s.cap ? 'bad' : ''}"><span>${s.n}</span><b>${s.used}/${s.cap}</b></div>`).join('')}</div>
-    ${groups.map(([cat, n, list]) => `<h4 class="cprh4">${n.toUpperCase()}</h4>${list.map(card).join('')}`).join('')}
-    ${custom.length ? `<h4 class="cprh4">OUTROS</h4>${custom.map(([c, i]) => `<div class="card"><div class="row">${txt(a, `data.cyber.${i}.name`, 'Implante', 'grow strong')}${fld('HL', num(a, `data.cyber.${i}.hl`, 'n'), 'nogrow')}${fld('DADOS', txt(a, `data.cyber.${i}.hlDice`, '2d6'), 'nogrow')}<button data-act="hl" data-i="${i}">🎲 HL</button>${del('data.cyber', i)}</div>${area(a, `data.cyber.${i}.desc`, 'Efeito', 1)}</div>`).join('')}` : ''}
-    ${!(d.cyber || []).length ? '<p class="empty">— nenhum implante —</p>' : ''}
+  const by = {};
+  list.forEach((c, i) => { (by[cyberZone(c, i, sides)] ||= []).push([c, i]); });
+  const inst = (z) => (by[z] || []).filter(([c]) => c.installed !== false);
+  // slots por zona; braços e pernas contam por lado (cada membro cibernético dá os seus slots)
+  const zslots = (z, cat) => {
+    if (cat !== 'arm' && cat !== 'leg') { const s = slots[cat]; return s ? { used: s.used, cap: s.cap } : { used: 0, cap: 0 }; }
+    const per = CYBER_CATS[cat][1];
+    const items = inst(z);
+    const cap = items.filter(([c]) => CYB[c.id]?.foundation).length * per;
+    // pareado (um em cada perna/braço) ocupa os seus slots em cada lado, não o dobro num lado só
+    const used = items.filter(([c]) => !CYB[c.id]?.foundation && !CYB[c.id]?.chip && !CYB[c.id]?.limb).reduce((s2, [c]) => s2 + (CYB[c.id]?.slots ?? 1), 0);
+    return { used, cap };
+  };
+  const row = ([c, i], cat) => {
+    const def = CYB[c.id];
+    const desc = c.desc || def?.d || '';
+    return `<div class="cyi ${c.installed === false ? 'off' : ''} ${def?.foundation ? 'base' : ''}" title="${esc(desc)}"><b>${esc(c.name || def?.name || 'Implante')}</b><small>${def?.foundation ? 'BASE · ' : ''}${def?.paired ? 'PAR · ' : ''}HL ${+c.hl || 0}${c.installed === false ? ' · REMOVIDO' : ''}</small>
+      <span class="cyb-b">${cat === 'arm' || cat === 'leg' ? `<button data-act="cybside" data-i="${i}" title="Passar para o outro lado">⇄</button>` : ''}<button data-act="hl" data-i="${i}" title="Rolar a perda de Humanidade deste implante">🎲</button>${c.installed === false ? `<button data-act="cybon" data-i="${i}" title="Reinstalar">⏻</button>` : `<button data-act="cyboff" data-i="${i}" title="Remover (fica guardado; a Humanidade perdida não volta)">⏏</button>`}${del('data.cyber', i)}</span></div>`;
+  };
+  const panel = ([z, n, name, cat]) => {
+    const items = by[z] || [];
+    const s = zslots(z, cat);
+    const meat = (cat === 'arm' || cat === 'leg') && !s.cap;
+    const side = ZONE_SIDE[z] || '';
+    return `<div class="cz ${inst(z).length ? 'on' : ''} ${w.cz === z ? 'sel' : ''} ${s.used > s.cap && s.cap ? 'over' : ''}" data-z="${z}">
+      <header data-act="cybzone" data-z="${z}"><i>${n}</i><b>${name}</b>${meat ? '<span class="czn">ORGÂNICO</span>' : slotBoxes(s.used, s.cap)}</header>
+      <div class="czl">${items.map((x) => row(x, cat)).join('') || `<p class="cze">${meat ? '— carne e osso —' : cat === 'neural' || cat === 'eye' || cat === 'audio' ? '— sem a base instalada —' : '— slot livre —'}</p>`}</div>
+      <button class="czadd" data-act="shop" data-sec="cyberware" data-cyb="${cat}" data-side="${side}" title="Abrir o catálogo de ${esc(CYBER_CATS[cat][0])}${side ? ` para o lado ${side === 'R' ? 'direito' : 'esquerdo'}` : ''}">+ instalar</button>
+    </div>`;
+  };
+  const st = Object.fromEntries(ZONES.map(([z]) => [z, { on: inst(z).length > 0 }]));
+  const left = ['neural', 'audio', 'fashion', 'armR', 'legR'], right = ['eye', 'external', 'internal', 'armL', 'legL'];
+  const Z = (k) => ZONES.find((x) => x[0] === k);
+  const hum = D.hum, humP = clamp((Math.max(0, hum) / Math.max(1, 10 * (+d.stats?.emp || 0))) * 100, 0, 100);
+  const borg = by.borg || [], custom = by.custom || [];
+  const selZ = w.cz && ZONES.find((x) => x[0] === w.cz);
+  const detail = selZ ? `<div class="cyb-detail"><h4><i>${selZ[1]}</i> ${selZ[2]}<button data-act="cybzone" data-z="${selZ[0]}" title="Fechar">✕</button></h4>${(by[selZ[0]] || []).map(([c]) => `<div class="cyd"><b>${esc(c.name || CYB[c.id]?.name || 'Implante')}</b><p>${esc(c.desc || CYB[c.id]?.d || '')}</p><small>${CYB[c.id] ? `Instalação: ${esc(CYB[c.id].install)} · ${CYB[c.id].cost}eb · HL ${esc(String(CYB[c.id].hlDice || CYB[c.id].hl || 0))}` : ''}</small></div>`).join('') || '<p class="cze">Nada instalado aqui. Use “+ instalar” no painel da zona.</p>'}</div>` : '<p class="hint cyb-tip">Clique numa parte do corpo (ou no número) para ver os detalhes dos implantes dela.</p>';
+  return `<section class="cybdoc">
+    <div class="cyb-top">
+      <div class="cyb-hum ${hum < 20 ? 'danger' : ''}" style="--p:${humP}%"><span>HUMANIDADE</span><b>${num(a, 'data.humanity.cur', 'n')}<i>/ ${D.humMax}</i></b><em>EMP ${D.emp}${D.emp < (+d.stats?.emp || 0) ? ` (base ${d.stats.emp})` : ''}</em><div class="cyb-humbar"></div></div>
+      <div class="cyb-tools"><button data-act="shop" data-sec="cyberware" data-cyb="all" class="primary">◈ Catálogo e instalação</button><button data-act="cadd" data-path="data.cyber">+ manual</button></div>
+    </div>
+    ${hum < 0 ? '<p class="badc cyb-psy">⚠ CYBERPSICOSE — o personagem passa ao controle do Mestre.</p>' : ''}
+    <div class="cyb-stage">
+      <div class="cyb-col">${left.map((k) => panel(Z(k))).join('')}</div>
+      <div class="cyb-fig">${dollSVG(st, w.cz || '')}</div>
+      <div class="cyb-col">${right.map((k) => panel(Z(k))).join('')}</div>
+    </div>
+    <div class="cyb-bot">
+      <div class="cz wide ${borg.some(([c]) => c.installed !== false) ? 'on' : ''}"><header><i>11</i><b>BORGWARE</b><span class="czn">${borg.length}</span></header><div class="czl">${borg.map((x) => row(x, 'borg')).join('') || '<p class="cze">— nenhum —</p>'}</div><button class="czadd" data-act="shop" data-sec="cyberware" data-cyb="borg">+ instalar</button></div>
+      ${custom.length ? `<div class="cz wide on"><header><i>··</i><b>OUTROS (manuais)</b></header>${custom.map(([c, i]) => `<div class="card"><div class="row">${txt(a, `data.cyber.${i}.name`, 'Implante', 'grow strong')}${fld('HL', num(a, `data.cyber.${i}.hl`, 'n'), 'nogrow')}${fld('DADOS', txt(a, `data.cyber.${i}.hlDice`, '2d6'), 'nogrow')}<button data-act="hl" data-i="${i}">🎲 HL</button>${del('data.cyber', i)}</div>${area(a, `data.cyber.${i}.desc`, 'Efeito', 1)}</div>`).join('')}</div>` : ''}
+    </div>
+    ${detail}
     <h4 class="cprh4">TERAPIA</h4>
-    <div class="row wrap"><button data-act="therapy" data-t="std" title="Psiquiatra: Medtech/terapeuta com Persuasão... DV 15; recupera 2d6 de Humanidade (500eb)">Terapia padrão (2d6, 500eb)</button><button data-act="therapy" data-t="ext" title="DV 17; recupera 4d6 (1000eb)">Terapia extrema (4d6, 1000eb)</button><button data-act="therapy" data-t="add" title="DV 15; cura um vício (1000eb)">Terapia de vício (1000eb)</button></div>
-    <p class="hint">A EMP cai 1 a cada 10 de Humanidade perdida. O máximo cai 2 por implante com perda (4 por Borgware); terapia não passa desse máximo.</p></section>`;
+    <div class="row wrap"><button data-act="therapy" data-t="std" title="Psiquiatra: DV 15; recupera 2d6 de Humanidade (500eb)">Terapia padrão (2d6, 500eb)</button><button data-act="therapy" data-t="ext" title="DV 17; recupera 4d6 (1000eb)">Terapia extrema (4d6, 1000eb)</button><button data-act="therapy" data-t="add" title="DV 15; cura um vício (1000eb)">Terapia de vício (1000eb)</button></div>
+    <p class="hint">A EMP cai 1 a cada 10 de Humanidade perdida. O máximo cai 2 por implante com perda (4 por Borgware); terapia não passa desse máximo. Cada Cyberbraço dá 4 slots e cada Cyberperna 3, no lado em que está.</p></section>`;
 }
 
 function netBlock(a, D) {
@@ -793,19 +877,18 @@ export function cprSheetHTML(a, w) {
   if (a.kind === 'cveh') return vehSheetHTML(a, w);
   const D = derived(a);
   const defs = a.kind === 'cnpc'
-    ? [['ficha', 'FICHA'], ['hab', 'HABILIDADES'], ['armas', 'COMBATE'], ['cyber', 'CYBERWARE'], ['equip', 'EQUIP.'], ['net', 'NET']]
-    : [['ficha', 'FICHA'], ['hab', 'HABILIDADES'], ['armas', 'COMBATE'], ['cyber', 'CYBERWARE'], ['equip', 'EQUIP.'], ['papel', 'PAPEL'], ['net', 'NET'], ['vida', 'VIDA']];
-  if (!defs.some(([k]) => k === w.tab)) w.tab = 'ficha';
+    ? [['armas', 'COMBATE'], ['hab', 'HABILIDADES'], ['cyber', 'CYBERWARE'], ['equip', 'EQUIP.'], ['net', 'NET']]
+    : [['armas', 'COMBATE'], ['hab', 'HABILIDADES'], ['cyber', 'CYBERWARE'], ['equip', 'EQUIP.'], ['papel', 'PAPEL'], ['net', 'NET'], ['vida', 'VIDA']];
+  if (!defs.some(([k]) => k === w.tab)) w.tab = 'armas';
   let body = '';
-  if (w.tab === 'ficha') body = statsBlock(a, D) + statusBlock(a, D) + (a.kind === 'edge' && a.data.role === 'solo' ? soloBlock(a) : '');
+  if (w.tab === 'armas') body = statusBlock(a, D) + weaponsBlock(a) + armorBlock(a, D);
   else if (w.tab === 'hab') body = skillsBlock(a, D);
-  else if (w.tab === 'armas') body = weaponsBlock(a) + armorBlock(a, D);
-  else if (w.tab === 'cyber') body = cyberBlock(a, D);
+  else if (w.tab === 'cyber') body = cyberBlock(a, D, w);
   else if (w.tab === 'equip') body = equipBlock(a, D);
   else if (w.tab === 'papel') body = (a.data.role === 'solo' ? soloBlock(a) : '') + roleHTML(a, D);
   else if (w.tab === 'net') body = netBlock(a, D);
   else body = lifeBlock(a);
-  return `${head(a, D)}${tabs(w, defs)}<div class="tabbody">${body}</div>`;
+  return `<div class="cxsheet ${D.wound}">${head(a, D)}<div class="cxbody">${sideCol(a, D)}<div class="cxmain">${tabs(w, defs)}<div class="tabbody ${w.tab === 'cyber' ? 'cybtab' : ''}">${body}</div></div></div></div>`;
 }
 
 export const cprSheetTitle = (a) => a.kind === 'cveh' ? `VEÍCULO // ${a.name}` : `${a.kind === 'cnpc' ? 'NPC' : ROLE[a.data?.role]?.n?.toUpperCase() || 'EDGERUNNER'} // ${a.name}`;
@@ -838,8 +921,11 @@ export async function cprAct(w, a, b) {
     case 'cdel': { const x = arr(ds.path); x.splice(i, 1); return set(a, ds.path, x); }
     case 'shop': case 'ccomp': {
       const { openShop } = await import('./cpr-shop.js');
-      return openShop(ds.sec || (ds.kind === 'programs' ? 'net' : ds.kind === 'weapons' ? 'armas' : ''), a.id);
+      return openShop(ds.sec || (ds.kind === 'programs' ? 'net' : ds.kind === 'weapons' ? 'armas' : ''), a.id, { cyb: ds.cyb, side: ds.side });
     }
+    // cadeira do ripperdoc: seleciona a zona do corpo; troca o lado de um implante de braço/perna
+    case 'cybzone': w.cz = w.cz === ds.z ? '' : ds.z; return emit('actor', a.id, 'ui');
+    case 'cybside': { const cur = cyberSides(d.cyber || []).get(i) || 'R'; return set(a, `data.cyber.${i}.side`, cur === 'R' ? 'L' : 'R'); }
     case 'companion': { const { importDialog } = await import('./cpr-import.js'); return importDialog(a); }
     case 'netopen': { const n = await import('./cpr-net.js'); return n.openArchWindow?.(); }
     case 'stat': return cprCheck(a, { stat: ds.k, skill: '', vs: 'dv', dv: 13, label: `Teste de ${STAT_NAME[ds.k]}` });
@@ -1008,43 +1094,143 @@ async function stabilizeFlow(a) {
 }
 
 // ================================================================= HUD
+// ================================================================== HUD do token
+// Barra no rodapé com retrato, HP em gomos, SP/REF/MOVE e categorias (Armas, Testes, Cyberware, Ações, Condições,
+// Turno, Mais). Cada categoria abre uma lista acima da barra, como no D&D.
+const CH = { cat: null, q: '' };
+const IC = {
+  wep: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.5"/></svg>',
+  skl: '<svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 7v10M7.5 9.5l9 5M16.5 9.5l-9 5"/></svg>',
+  cyb: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10"/><path d="M10 2v5M14 2v5M10 17v5M14 17v5M2 10h5M2 14h5M17 10h5M17 14h5"/></svg>',
+  act: '<svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+  cond: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
+  turn: '<svg viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
+};
+function vehHudHTML(t, a) {
+  const vd = a.data || {}, vctl = isGM() || canControl(a), dr = S.world.actors[vd.driver];
+  return `<div class="hname" style="border-color:${esc(t.color)}">${esc(a.name)} <small>VEÍCULO</small></div>
+    <div class="hbars cprbars"><div class="hb hp"><span>PDE</span>${vctl ? '<button data-cvadj="-1">−</button>' : ''}<b>${+vd.sdp?.cur || 0}/${+vd.sdp?.max || 0}</b>${vctl ? '<button data-cvadj="1">+</button>' : ''}</div>
+    <span class="hstat">SP ${+vd.sp || 0} · MOVE ${+vd.move || 0} · ${dr ? 'motorista: ' + esc(dr.name) : 'sem motorista'}${vd.running ? ' · LIGADO' : ''}</span></div>
+    <div class="hbtns"><button data-cmd="sheet">Ficha</button><button data-cmd="target" class="${V.target === t.id ? 'on' : ''}">🎯 Alvo</button>
+    ${isGM() ? `<input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffb000'}"><button data-cmd="hide">${t.hidden ? 'Revelar' : 'Ocultar'}</button>` : ''}${vctl ? '<button data-cmd="del" class="danger">Remover</button>' : ''}</div>`;
+}
 export function cprHudHTML(t, a) {
-  if (a?.kind === 'cveh') {
-    const vd = a.data || {}, vctl = isGM() || canControl(a), dr = S.world.actors[vd.driver];
-    return `<div class="hname" style="border-color:${esc(t.color)}">${esc(a.name)} <small>VEÍCULO</small></div>
-      <div class="hbars cprbars"><div class="hb hp"><span>PDE</span>${vctl ? '<button data-cvadj="-1">−</button>' : ''}<b>${+vd.sdp?.cur || 0}/${+vd.sdp?.max || 0}</b>${vctl ? '<button data-cvadj="1">+</button>' : ''}</div>
-      <span class="hstat">SP ${+vd.sp || 0} · MOVE ${+vd.move || 0} · ${dr ? 'motorista: ' + esc(dr.name) : 'sem motorista'}${vd.running ? ' · LIGADO' : ''}</span></div>
-      <div class="hbtns"><button data-cmd="sheet">Ficha</button><button data-cmd="target" class="${V.target === t.id ? 'on' : ''}">🎯 Alvo</button>
-      ${isGM() ? `<input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffb000'}"><button data-cmd="hide">${t.hidden ? 'Revelar' : 'Ocultar'}</button>` : ''}${vctl ? '<button data-cmd="del" class="danger">Remover</button>' : ''}</div>`;
-  }
+  if (a?.kind === 'cveh') return vehHudHTML(t, a);
   const ctl = isGM() || canControl(a);
   const d = a?.data, D = a ? derived(a) : null;
-  const show = d && (isGM() || a.owner);
-  return `<div class="hname" style="border-color:${esc(t.color)}">${esc(a?.name || t.name)}${a ? ` <small>${a.kind === 'cnpc' ? 'NPC' : esc(ROLE[d.role]?.n || '')}</small>` : ''}</div>
-    ${show ? `<div class="hbars cprbars"><div class="hb hp"><span>HP</span>${ctl ? '<button data-cpadj="-1">−</button>' : ''}<b>${d.hp?.cur ?? 0}/${D.hpMax}</b>${ctl ? '<button data-cpadj="1">+</button>' : ''}</div>
-      <span class="hstat ${D.wound}">${woundName(D.wound).toUpperCase()}</span><span class="hstat">SP ${d.armor?.head?.cur ?? 0}/${d.armor?.body?.cur ?? 0} · REF ${D.ref} · MOVE ${D.move}${D.iface ? ` · INTERFACE ${D.iface}` : ''}${a.kind === 'edge' ? ` · SORTE ${d.luck ?? 0}` : ''}</span></div>` : ''}
-    <div class="hconds">${CPR_CONDS.map(([c, n, x]) => `<button data-cond="${c}" title="${esc(n + ': ' + x)}" class="${t.conds?.includes(c) ? 'on' : ''}" ${ctl ? '' : 'disabled'}>${c}</button>`).join('')}</div>
-    ${a ? `<div class="hacts">${[['mv', 'MOVIMENTO', 'Ação de Movimento: MOVE quadrados'], ['ac', 'AÇÃO', 'Uma Ação (atacar, recarregar, usar habilidade, Ações NET…)']].map(([c, n, tip]) => `<button data-actn="${c}" title="${tip}" class="${t.acts?.includes(c) ? 'on' : ''}" ${ctl ? '' : 'disabled'}>${n}</button>`).join('')}${ctl ? '<button data-actn="reset" class="ghost" title="Novo turno">↺</button>' : ''}</div>` : ''}
-    ${ctl && a ? `<div class="hweps">${(d.weapons || []).map((w, i) => `<span class="hwep"><button data-cpatk="${i}">⌖ ${esc(w.name || 'arma')}${w.kind === 'ranged' && w.mag ? ` <small>${w.ammo}/${w.mag}</small>` : ''}</button>${w.kind === 'ranged' && w.mag ? `<button data-cpreload="${i}" title="Recarregar">⟳</button>` : ''}</span>`).join('')}<span class="hwep"><button data-cpatk="-1">👊 Briga</button></span></div>` : ''}
-    <div class="hbtns">${a ? '<button data-cmd="sheet">Ficha</button>' : ''}
-      ${ctl && a ? `<button data-cptest="1">🎲 Teste</button><button data-cpinit="1">⚡ Iniciativa</button>${D.wound === 'mortal' && !d.dead ? '<button data-cpds="1" class="danger">☠ Death Save</button>' : ''}` : ''}
-      <button data-cmd="target" class="${V.target === t.id ? 'on' : ''}" title="Mirar neste token (T ou clique direito)">🎯 Alvo</button>
-      ${isGM() ? `<input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#19f0ff'}" title="Cor do token"><button data-cmd="hide">${t.hidden ? 'Revelar' : 'Ocultar'}</button><button data-cmd="combat">+ Combate</button>` : ''}
-      ${ctl ? '<button data-cmd="del" class="danger">Remover</button>' : ''}</div>`;
+  const show = !!d && (isGM() || !!a.owner);
+  const cats = [];
+  if (a && ctl) { cats.push(['wep', 'Armas'], ['skl', 'Testes']); if ((d.cyber || []).some((c) => c.installed !== false)) cats.push(['cyb', 'Cyberware']); cats.push(['act', 'Ações']); }
+  cats.push(['cond', 'Condições']);
+  if (a && ctl) cats.push(['turn', 'Turno']);
+  cats.push(['more', 'Mais']);
+  if (CH.cat && !cats.some(([k]) => k === CH.cat)) CH.cat = null;
+  const art = a?.img || t.img || '';
+  const sub = !a ? '' : a.kind === 'cnpc' ? `NPC · ${esc((TIERS.find((x) => x[0] === d.tier)?.[1] || 'Capanga').split(' (')[0])}` : `${esc(ROLE[d.role]?.n || 'Edgerunner')} ${+d.rank || 0}`;
+  const conds = (t.conds || []).filter((c) => CPR_CONDS.some((x) => x[0] === c));
+  const hp = +d?.hp?.cur || 0;
+  return `<div class="chud" style="--tc:${esc(/^#[0-9a-f]{6}$/i.test(t.color || '') ? t.color : '#19f0ff')}">
+    <div class="chud-top">
+      <div class="chud-por" style="${art ? `background-image:url('${esc(art)}')` : ''}">${art ? '' : esc((a?.name || t.name || '?').slice(0, 1).toUpperCase())}<i></i></div>
+      <div class="chud-name"><b>${esc(a?.name || t.name)}</b><small>${sub}</small>${conds.length ? `<div class="chud-conds">${conds.map((c) => `<i title="${esc(CPR_CONDS.find((x) => x[0] === c)[1])}">${c}</i>`).join('')}</div>` : ''}</div>
+      ${show ? `<div class="chud-hp ${D.wound}"><div class="chud-bar">${segBar(hp, D.hpMax, 20)}<span>${hp}<small>/${D.hpMax}</small></span></div>
+        <div class="chud-hpr"><em>${esc(woundName(D.wound).toUpperCase())}</em>${ctl ? '<button data-cpadj="-1" title="−1 HP">−</button><input type="number" class="hpq" data-cphpq="1" placeholder="±" title="Digite e Enter: negativo = dano direto no HP, positivo = cura"><button data-cpadj="1" title="+1 HP">+</button>' : ''}</div></div>
+        <div class="chud-vit"><span title="SP da cabeça / do corpo">SP <b>${D.spOf('head')}/${D.spOf('body')}</b></span><span title="Reflexos (iniciativa)">REF <b>${D.ref}</b></span><span title="Movimento">MOVE <b>${D.move}</b></span>${a.kind === 'edge' ? `<span title="Sorte">SORTE <b>${+d.luck || 0}</b></span><span title="Humanidade">HUM <b>${D.hum}</b></span>` : ''}</div>` : ''}
+    </div>
+    <div class="chud-cats">${cats.map(([k, n]) => `<button data-chcat="${k}" class="${CH.cat === k ? 'on' : ''}">${IC[k]}<span>${n}</span></button>`).join('')}</div>
+    ${CH.cat ? `<div class="chud-pop" data-cat="${CH.cat}">${chudPop(CH.cat, t, a, D, ctl)}</div>` : ''}
+  </div>`;
 }
+const crow = (attrs, name, sub, right = '', extra = '') => `<div class="crow"><button class="cmain" ${attrs}><span class="ctx"><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right ? `<span class="cr">${right}</span>` : ''}</button>${extra}</div>`;
+function chudPop(cat, t, a, D, ctl) {
+  const d = a?.data;
+  if (cat === 'wep' && a) {
+    const all = allWeapons(a);
+    const rows = (d.weapons || []).map((w, i) => {
+      const modes = w.jammed ? [] : weaponModes(w);
+      return `<div class="crow wep ${w.jammed ? 'jam' : ''}"><div class="cwtop"><b>${esc(w.name || 'Arma')}</b><small>${esc(w.dmg || '')}${w.kind === 'ranged' && w.mag ? ` · ${+w.ammo || 0}/${+w.mag} balas` : ''} · CDT ${+w.rof || 1}${w.quality === 'excelente' ? ' · EXCELENTE' : w.quality === 'ma' ? ' · MÁ' : ''}</small></div>
+        <div class="cwbtn">${w.jammed ? `<button data-cpunjam="${i}" class="danger">⚠ Desencravar</button>` : modes.map((md) => `<button data-cpatk="${i}" data-cpmode="${md}" class="${md === 'single' || md === 'melee' ? 'primary' : ''}">${MODES[md]}</button>`).join('')}${w.kind === 'ranged' && (w.mag || w.thrown) ? `<button data-cpreload="${i}" title="Recarregar (uma Ação)">⟳</button>` : ''}</div></div>`;
+    }).join('');
+    const cyb = all.map((w, gi) => [w, gi]).filter(([w]) => w._src === 'cyber').map(([w, gi]) => `<div class="crow wep cyb"><div class="cwtop"><b>${esc(w.name)}</b><small>CYBERWARE · ${esc(w.dmg)} · CDT ${w.rof}</small></div><div class="cwbtn">${weaponModes(w).slice(0, 3).map((md) => `<button data-cpatk="${gi}" data-cpmode="${md}">${MODES[md]}</button>`).join('')}</div></div>`).join('');
+    return `${rows || '<p class="cempty">Sem armas na ficha.</p>'}${cyb}${crow('data-cpatk="-1"', '👊 Briga / Agarrar', `${brawlDice(D.stat('body'), D.cyberarm)} de dano`)}<p class="chint">Mire o alvo com T (ou clique direito) antes de atacar.</p>`;
+  }
+  if (cat === 'skl' && a) {
+    const q = CH.q.toLowerCase();
+    const sk = SKILLS.map(([k, n]) => ({ k, n, b: D.base(k), lv: D.lvl(k) })).filter((s) => !q || s.n.toLowerCase().includes(q)).sort((x, y) => (y.lv > 0) - (x.lv > 0) || y.b - x.b);
+    return `<div class="cstats">${STATS.map(([k, n, full]) => `<button data-cpstat="${k}" title="${esc(full)}"><b>${D.stat(k)}</b><span>${n}</span></button>`).join('')}</div>
+      <input type="search" class="chud-q" placeholder="Filtrar habilidades…" value="${esc(CH.q)}">
+      <div class="cskl">${sk.slice(0, q ? 60 : 24).map((s) => `<button data-cpskill="${s.k}" class="${s.lv ? '' : 'zero'}"><span>${esc(s.n)}</span><b>+${s.b}</b></button>`).join('')}</div>
+      <p class="chint">STAT + habilidade + 1d10 contra o DV. ${q ? '' : 'Mostrando as melhores; filtre para ver todas.'}</p>`;
+  }
+  if (cat === 'cyb' && a) {
+    const list = (d.cyber || []).map((c, i) => [c, i]).filter(([c]) => c.installed !== false);
+    const sides = cyberSides(d.cyber || []);
+    const zoneName = (c, i) => { const z = cyberZone(c, i, sides); return ZONES.find((x) => x[0] === z)?.[2] || (z === 'borg' ? 'BORGWARE' : 'OUTROS'); };
+    const sandy = D.ids.has('sandevistan');
+    return `${sandy ? `<div class="crow"><button class="cmain ${d.sandevistan ? 'on' : ''}" data-cpsandy="1"><span class="ctx"><b>⚡ Sandevistan ${d.sandevistan ? 'ATIVO' : 'desligado'}</b><small>+3 na iniciativa enquanto ativo (1 minuto, depois 1 hora para recarregar)</small></span></button></div>` : ''}
+      ${list.map(([c, i]) => crow(`data-cpcyb="${i}"`, esc(c.name || CYB[c.id]?.name || 'Implante'), `${esc(zoneName(c, i))} · HL ${+c.hl || 0}`, '', '')).join('')}
+      <p class="chint">Clique para mostrar o efeito no chat. A cadeira do ripperdoc fica na ficha, aba CYBERWARE.</p>`;
+  }
+  if (cat === 'act' && a) {
+    return [
+      crow('data-cpinit="1"', '⚡ Iniciativa', `REF ${D.init} + 1d10`),
+      crow('data-cptest="1"', '🎲 Teste livre', 'escolha STAT, habilidade e DV'),
+      D.wound === 'mortal' && !d.dead ? crow('data-cpds="1"', '☠ Death Save', `rolar abaixo de ${D.ds}${D.dsPen ? ` (−${D.dsPen})` : ''}`) : '',
+      crow('data-cpstab="1"', '✚ Estabilizar alguém', 'Primeiros Socorros / Medicina'),
+      crow('data-cpface="1"', '😠 Encarada', `COOL + Reputação (${D.stat('cool') + (+d.rep || 0)})`),
+      a.kind === 'edge' ? crow('data-cpluck="1"', '↺ Recuperar a Sorte', `volta a ${+d.stats?.luck || 0} (início de sessão)`) : '',
+    ].join('');
+  }
+  if (cat === 'cond') return `<div class="ccond">${CPR_CONDS.map(([c, n, x]) => `<button data-cond="${c}" title="${esc(x)}" class="${t.conds?.includes(c) ? 'on' : ''}" ${ctl ? '' : 'disabled'}><b>${c}</b><span>${esc(n)}</span></button>`).join('')}</div>`;
+  if (cat === 'turn' && a) return `<div class="cturn">${[['mv', 'MOVIMENTO', `até ${D.move} quadrados (${D.move * M_PER_CELL} m)`], ['ac', 'AÇÃO', 'atacar, recarregar, usar habilidade, Ações NET…']].map(([c, n, tip]) => `<button data-actn="${c}" class="${t.acts?.includes(c) ? 'on' : ''}" title="${esc(tip)}"><b>${n}</b><small>${t.acts?.includes(c) ? 'USADA' : 'disponível'}</small></button>`).join('')}<button data-actn="reset" class="ghost" title="Novo turno">↺ Novo turno</button></div>`;
+  return `<div class="cmore">${a ? '<button data-cmd="sheet">▤ Ficha</button>' : ''}<button data-cmd="target" class="${V.target === t.id ? 'on' : ''}" title="Mirar neste token (T ou clique direito)">🎯 ${V.target === t.id ? 'Mirado' : 'Mirar'}</button>
+    ${isGM() ? `<label class="ccolor" title="Cor do token"><input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#19f0ff'}"></label><button data-cmd="hide">${t.hidden ? '👁 Revelar' : '🕶 Ocultar'}</button><button data-cmd="combat">+ Combate</button>` : ''}
+    ${ctl ? '<button data-cmd="del" class="danger">✕ Remover</button>' : ''}</div>`;
+}
+function redrawHud(t, a) { const el = document.getElementById('hud'); if (el && t) el.innerHTML = cprHudHTML(t, a); }
 export function cprHudClick(e, t, a) {
   const b = e.target.closest('button');
   if (!b || !a) return false;
   const d = b.dataset;
+  if (d.chcat) { CH.cat = CH.cat === d.chcat ? null : d.chcat; redrawHud(t, a); return true; }
   if (d.cpadj) { set(a, 'data.hp.cur', (+a.data.hp?.cur || 0) + +d.cpadj); return true; }
   if (d.cvadj) { set(a, 'data.sdp.cur', Math.max(0, (+a.data.sdp?.cur || 0) + +d.cvadj)); return true; }
-  if (d.cpatk !== undefined) { cprAttack(a, +d.cpatk); return true; }
+  if (d.cpatk !== undefined) { cprAttack(a, +d.cpatk, d.cpmode); return true; }
+  if (d.cpunjam !== undefined) { set(a, `data.weapons.${d.cpunjam}.jammed`, false); say(a, `desencrava ${a.data.weapons[+d.cpunjam]?.name || 'a arma'} (uma Ação).`); return true; }
   if (d.cpreload !== undefined) { cprAct({ el: document }, a, { dataset: { act: 'reload', i: d.cpreload } }); return true; }
+  if (d.cpstat) { cprAct({ el: document }, a, { dataset: { act: 'stat', k: d.cpstat } }); return true; }
+  if (d.cpskill) { cprAct({ el: document }, a, { dataset: { act: 'skill', k: d.cpskill } }); return true; }
   if (d.cptest) { cprCheck(a, { vs: 'dv', dv: 13, label: 'Teste' }); return true; }
   if (d.cpinit) { cprInit(a); return true; }
   if (d.cpds) { deathSave(a); return true; }
+  if (d.cpstab) { cprAct({ el: document }, a, { dataset: { act: 'stabilize' } }); return true; }
+  if (d.cpface) { cprAct({ el: document }, a, { dataset: { act: 'facedown' } }); return true; }
+  if (d.cpluck) { set(a, 'data.luck', +a.data.stats?.luck || 0); return true; }
+  if (d.cpsandy) { const on2 = !a.data.sandevistan; set(a, 'data.sandevistan', on2); say(a, on2 ? 'ativa o Sandevistan: +3 na iniciativa por 1 minuto.' : 'desliga o Sandevistan.'); return true; }
+  if (d.cpcyb !== undefined) { const c = a.data.cyber?.[+d.cpcyb]; if (c) say(a, `${c.name || CYB[c.id]?.name}: ${c.desc || CYB[c.id]?.d || ''}`); return true; }
   return false;
 }
+/** Enter no campo de HP do HUD: negativo = dano direto, positivo = cura. */
+export function cprHudKey(e, t, a) {
+  if (e.key !== 'Enter' || !e.target.dataset?.cphpq || !a) return false;
+  const v = parseInt(e.target.value, 10);
+  if (v < 0) directDamage(a, -v, 'ajuste no HUD'); else if (v > 0) heal(a, v, 'ajuste no HUD');
+  e.target.value = '';
+  return true;
+}
+/** Filtro de habilidades do HUD (redesenha só a lista, sem perder o foco). */
+document.addEventListener('input', (e) => {
+  if (!e.target.classList?.contains('chud-q')) return;
+  CH.q = e.target.value;
+  const sc = viewScene(), t = sc?.tokens[V.sel], a = t && S.world.actors[t.actor];
+  if (!a) return;
+  const pop = document.querySelector('#hud .chud-pop');
+  if (!pop) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = chudPop('skl', t, a, derived(a), true);
+  pop.querySelector('.cskl').replaceWith(tmp.querySelector('.cskl'));
+});
 
 // ================================================================= CHAT
 const canAct = (actorId) => { const x = S.world.actors[actorId]; return isGM() || (x && canControl(x)); };

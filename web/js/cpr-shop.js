@@ -28,8 +28,11 @@ const cur = () => S.world.actors[st.actor];
 const priceOfWeapon = (cost, q) => (q === 'padrao' ? cost : (QUALITY_COST[cost] || [cost, cost])[q === 'ma' ? 0 : 1]);
 
 /** Abre o catálogo (opcionalmente numa seção e para um personagem). */
-export function openShop(sec, actorId) {
+export function openShop(sec, actorId, o = {}) {
   if (sec) st.sec = sec;
+  // aberto por uma zona do corpo (cadeira do ripperdoc): já filtra a categoria e lembra o lado do membro
+  if (o.cyb) st.cyb = o.cyb;
+  st.side = o.side || '';
   if (actorId) st.actor = actorId;
   if (!cur() || !mine().includes(cur())) st.actor = mine()[0]?.id || '';
   const w = cwin('cpr-shop', 'CATÁLOGO // LISTA MESTRA', 'cprshop');
@@ -171,7 +174,7 @@ async function installCyber(a, x) {
   const cost = ans.how === 'buy' ? x.cost : ans.how === 'found' ? INSTALL_COST[x.install] : 0;
   if (cost && (+a.data.eb || 0) < cost) return toast(`Faltam ${eb(cost - (+a.data.eb || 0))}`, 'err');
   if (cost) set(a, 'data.eb', (+a.data.eb || 0) - cost);
-  const item = { id: x.id, name: x.name, hl: ans.hl === 'avg' ? x.hl : 0, installed: true, desc: x.d, ...(ans.skill ? { skill: ans.skill, name: `${x.name}: ${SKILL[ans.skill].n}` } : {}), ...(ans.wtype ? { wtype: ans.wtype, name: `${x.name} (${WEAPONS.find((w) => w.id === ans.wtype).name})` } : {}) };
+  const item = { id: x.id, name: x.name, hl: ans.hl === 'avg' ? x.hl : 0, installed: true, desc: x.d, ...(st.side && ['arm', 'leg'].includes(x.cat) ? { side: st.side } : {}), ...(ans.skill ? { skill: ans.skill, name: `${x.name}: ${SKILL[ans.skill].n}` } : {}), ...(ans.wtype ? { wtype: ans.wtype, name: `${x.name} (${WEAPONS.find((w) => w.id === ans.wtype).name})` } : {}) };
   const list = [...(a.data.cyber || []), item];
   set(a, 'data.cyber', list);
   if (x.sp) set(a, 'data.subSP', { head: x.sp, body: x.sp });
