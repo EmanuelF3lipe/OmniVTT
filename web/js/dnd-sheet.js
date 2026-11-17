@@ -502,7 +502,8 @@ async function useFeature(a, D, key, fxk) {
   const f = (D.feats || []).find((x) => x.key === key);
   if (!f) return;
   // Golpe Psíquico depende do ataque que acertou: vai para o último ataque deste personagem
-  if (key === 'psionicstrike' && D.psiStrike) return (await import('./dnd.js')).psiStrikeLast(a);
+  const RIDER = { psionicstrike: 'psi', stunningstrike: 'stun', colossusslayer: 'colossus', dreadfulstrike: 'dreadful', cunningstrike: 'cunning', brutalstrike: 'brutal', divinefury: 'divinefury', arcanejolt: 'jolt', bladeflourish: 'flourish', arcaneshot: 'arcaneshot', giantsmight: 'giantsmight', frenzy: 'frenzy' };
+  if (RIDER[key] && !(key === 'giantsmight' || key === 'frenzy')) return (await import('./dnd.js')).riderLast(a, RIDER[key], f.n);
   let paid = false;
   if (f.cost) {
     const cr = D.res.find((x) => x.id === f.cost.res);
@@ -522,6 +523,7 @@ async function useFeature(a, D, key, fxk) {
       paid = true;
     }
   }
+  if (f.poolId && !spendRes(a, D, f.poolId, 1)) return;
   // uso limitado: gastar o recurso opcional (ex.: um Dado Psiônico no Movimento Telecinético) devolve o uso esgotado
   if (f.max) {
     const ur = D.res.find((x) => x.id === 'f_' + f.key);

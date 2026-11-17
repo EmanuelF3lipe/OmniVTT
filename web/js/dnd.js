@@ -8,6 +8,7 @@ import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, get, spellByName } from './dnd-data.js';
 import { V } from './iso.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
+import { subclassRes, hitRiders, riderButtons, runRider, turnKey } from './dnd-riders.js';
 
 export const isDND = () => S.world?.system === 'dnd';
 export const DND_KINDS = ['dchar', 'dmon'];
@@ -146,9 +147,15 @@ export function derive(a) {
   if (hasFeat(d, 'inspiring-leader') && ed === '2014') res.push({ id: 'leader', n: 'Líder Inspirador', max: 1, reset: 'short' });
   const psi = psiDice(d, ed, pb);
   if (psi) res.push({ id: 'psi', n: `Dados de Energia Psiônica (d${psi.die})`, max: psi.n, reset: 'long', shortPlus1: true });
+  // recursos de subclasse (Dados de Superioridade, Disparo Arcano, Poder de Gigante, Proteção Arcana…)
+  const sr = subclassRes(d, ed, pb, m);
+  for (const r of sr.res) if (!res.some((x) => x.id === r.id)) res.push(r);
   for (const r of d.customRes || []) res.push({ id: 'c_' + r.id, n: r.n, max: +r.max || 0, reset: r.reset || 'long', custom: true });
   // características ativáveis lidas do texto (Flurry of Blows, Darkflight…): as de usos limitados viram recurso
   const feats = featureDefs(d, ed, pb, m);
+  // características cujo contador já é um recurso de subclasse (não cria um segundo contador)
+  const POOL = { giantsmight: 'giantsmight', dreadfulstrike: 'dreadful', arcanejolt: 'jolt', arcaneshot: 'arcaneshot' };
+  for (const f of feats) if (POOL[f.key] && res.some((x) => x.id === POOL[f.key])) { f.max = 0; f.poolId = POOL[f.key]; }
   for (const f of feats) if (f.max && !res.some((x) => x.id === 'f_' + f.key)) res.push({ id: 'f_' + f.key, n: f.n, max: f.max, reset: f.reset });
   for (const r of res) r.used = Math.min(r.max, +d.resUsed?.[r.id] || 0);
   // dados de vida
@@ -156,7 +163,7 @@ export function derive(a) {
   for (const c of cls) { const s = R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
   const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
-    psiDie: psi?.die || 0, psiStrike: !!psi && hasSub(d, 'fighter', /psi/i),
+    psiDie: psi?.die || 0, psiStrike: !!psi && hasSub(d, 'fighter', /psi/i), ...sr.info,
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
     martial: clsLvl(d, 'monk') ? R.classDef('monk', ed).cols.martialDie(clsLvl(d, 'monk')) : 0,
@@ -375,9 +382,11 @@ export function rollAttack(a, atk, ev, o = {}) {
   const weapon = atk.src === 'arma';
   const sneak = D0?.sneak && weapon && (atk.props?.includes('finesse') || atk.kind === 'ranged') ? D0.sneak : 0;
   const smite = D0?.smite && weapon && atk.kind === 'melee';
-  const psi = D0?.psiStrike && weapon ? `1d${D0.psiDie}${D0.m.int ? sg(D0.m.int) : ''}` : '';
+  // golpes ao acertar desta classe/subclasse (Golpe Divino, Manobras, Golpe Psíquico, Golpe Atordoante…)
+  const ctx = { weapon, kind: atk.kind, unarmed: atk.id === 'unarmed', spell: !!atk.spell, gtype: atk.dmg?.[0]?.t || '', raging: !!me?.conds?.includes('raging'), sneak: !!sneak };
+  const riders = D0 ? hitRiders(a, D0, ctx).map((x) => ({ id: x.id, n: x.n, sub: x.sub || '', once: x.once })) : [];
   const meta = { dnd: { k: 'atk', atk: atk.id, n: atk.n, crit: atk.crit || 20, to: tg?.token, scene: tg?.scene, tname: tg?.name, ac: tD?.ac, why: f.why, mastery: atk.mastery || '', vers: !!o.vers, graze, gtype: atk.dmg?.[0]?.t,
-    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite, psi, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
+    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite: riders.length ? false : smite, riders, ctx, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
   roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus), f.mode, meta);
 }
 /** Dano: cada parte com o seu tipo; o crítico dobra os dados. */
@@ -392,7 +401,7 @@ export function rollDamage(a, atk, o = {}) {
   const tg = o.targets || (o.to ? [{ scene: o.scene, token: o.to, name: o.tname }] : (myTarget() ? [tgRef(myTarget())] : []));
   const heal = !!(o.heal || atk.heal);
   const lbl = heal ? (atk.temp || o.spell?.temp ? 'PV temporários' : 'cura') : `dano${crit ? ' (CRÍTICO)' : ''}`;
-  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined } });
+  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined, ...(o.tag || {}) } });
 }
 function diceCount(expr) {
   let nd = 0, flat = 0;
@@ -890,7 +899,7 @@ export function classActions(a, D) {
   for (const f of D.feats || []) {
     const cr = f.cost ? r(f.cost.res) : null;
     const sub = [f.cost ? `${f.cost.alt ? 'opcional: ' : ''}${f.cost.n} ${{ ki: D.ed === '2024' ? 'Foco' : 'Ki', sorcery: 'Feitiçaria', channel: 'Canalizar', inspiration: 'Inspiração', psi: `Dado Psiônico d${D.psiDie}` }[f.cost.res]}${cr ? ` (${cr.max - cr.used})` : ''}` : '', f.temp ? `+${f.temp} PV temp.` : '', f.from].filter(Boolean).join(' · ');
-    out.push({ id: 'feat:' + f.key, n: f.n, ic: FIC[f.act], act: f.act, res: f.max ? r('f_' + f.key) : null, sub, feat: f, noCost: f.cost && !f.cost.alt && cr && cr.max - cr.used < f.cost.n });
+    out.push({ id: 'feat:' + f.key, n: f.n, ic: FIC[f.act], act: f.act, res: f.max ? r('f_' + f.key) : f.poolId ? r(f.poolId) : null, sub, feat: f, noCost: f.cost && !f.cost.alt && cr && cr.max - cr.used < f.cost.n });
   }
   return out;
 }
@@ -970,7 +979,7 @@ export function dndMsgExtra(m) {
     const canDmg = own && (hit || k.ac == null) && (k.dmg?.length || !('dmg' in k));
     return `${res ? `<div class="tbl ${hit ? 'crit' : 'miss'}"><b>${res}${k.tname ? ` — ${esc(k.tname)}` : ''}</b>${isGM() && k.ac != null ? `CA ${k.ac}` : ''}</div>` : ''}${why}
       ${own && !hit && k.graze && k.to ? `<div class="tbl dact"><button data-dgraze="${m.id}" title="Maestria Raspão: no erro, causa dano igual ao modificador de atributo">Raspão: ${k.graze} de dano</button></div>` : ''}
-      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.psi && (hit || k.ac == null) ? (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id) ? `<small class="ok">Golpe Psíquico usado</small>` : `<button data-dpsi="${m.id}" title="Golpe Psíquico (uma vez por turno): gaste um Dado de Energia Psiônica para causar dano de energia extra = dado + INT">${I.aura} Golpe Psíquico <small>${esc(k.psi)}</small></button>`) : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
+      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.psi && (hit || k.ac == null) ? (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id) ? `<small class="ok">Golpe Psíquico usado</small>` : `<button data-dpsi="${m.id}" title="Golpe Psíquico (uma vez por turno): gaste um Dado de Energia Psiônica para causar dano de energia extra = dado + INT">${I.aura} Golpe Psíquico <small>${esc(k.psi)}</small></button>`) : ''}${k.riders?.length && (hit || k.ac == null) ? riderButtons(m, k) : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
   }
   if (k.k === 'dmg') {
     const parts = splitDamage(m);
@@ -1020,6 +1029,7 @@ export function dndChatClick(e) {
   }
   if (ds.dsmite) { smite(msg(ds.dsmite)); return true; }
   if (ds.dpsi) { b.disabled = true; psiStrike(msg(ds.dpsi)); return true; }
+  if (ds.drider) { b.disabled = true; if (ds.rid === 'smite') smite(msg(ds.drider)); else runRider(msg(ds.drider), ds.rid); return true; }
   if (ds.dgraze) {
     const m = msg(ds.dgraze), k = m?.meta?.dnd;
     const a = k && tokActor(k.scene, k.to);
@@ -1089,7 +1099,7 @@ async function smite(m) {
   const lv = +r.v;
   setA(a, `data.slotsUsed.${lv}`, (+d.slotsUsed?.[lv] || 0) + 1);
   const crit = (m.roll.nat || 0) >= (k.crit || 20);
-  rollDamage(a, { n: 'Golpe Divino', dmg: [{ d: `${Math.min(5, lv + 1) + (fiend ? 1 : 0)}d8`, t: 'radiant' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname });
+  rollDamage(a, { n: 'Golpe Divino', dmg: [{ d: `${Math.min(5, lv + 1) + (fiend ? 1 : 0)}d8`, t: 'radiant' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname, tag: { rider: 'smite', riderFor: m.id, turn: turnKey() } });
 }
 
 /** Golpe Psíquico (Guerreiro Psíquico): gasta um Dado de Energia Psiônica e rola dado + INT de dano de energia no alvo do ataque. */
@@ -1109,12 +1119,16 @@ function psiStrike(m) {
 }
 
 /** Golpe Psíquico a partir do HUD/ficha: no ataque mais recente deste personagem que acertou e ainda não usou. */
-export function psiStrikeLast(a) {
-  const m = S.world.chat.slice(-15).reverse().find((x) => x.meta?.dnd?.k === 'atk' && x.meta.dnd.actor === a.id && x.meta.dnd.psi && x.roll);
-  if (!m) return toast('Ataque com a arma primeiro: o Golpe Psíquico vem depois de acertar', 'err');
+export function psiStrikeLast(a) { return riderLast(a, 'psi', 'Golpe Psíquico'); }
+/** Golpe ao acertar a partir do HUD/ficha: aplica no ataque mais recente deste personagem que acertou. */
+export function riderLast(a, rid, name) {
+  const m = S.world.chat.slice(-15).reverse().find((x) => x.meta?.dnd?.k === 'atk' && x.meta.dnd.actor === a.id && (x.meta.dnd.riders?.some((r) => r.id === rid) || (rid === 'psi' && x.meta.dnd.psi)) && x.roll);
+  if (!m) return toast(`Ataque primeiro: ${name} vem depois de acertar`, 'err');
   const k = m.meta.dnd, nat = m.roll.nat || 0;
   if (!(nat >= (k.crit || 20) || (nat !== 1 && (k.ac == null || m.roll.total >= k.ac)))) return toast('O último ataque errou', 'err');
-  psiStrike(m);
+  if (rid === 'smite') smite(m);
+  else if (k.riders) runRider(m, rid);
+  else psiStrike(m);
 }
 
 /** Registra resultados que chegam pelo chat (iniciativa, testes contra a morte, recarga, concentração). */

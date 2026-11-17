@@ -52,6 +52,18 @@ Dados de Energia Psiônica (Guerreiro Psíquico / Lâmina da Alma): recurso `psi
 descanso curto). Ataque com arma do Guerreiro Psíquico leva `meta.dnd.psi` e o cartão mostra "Golpe Psíquico" (`psiStrike`);
 o dano sai com `psiFor` = id do ataque (uma vez por ataque). No HUD, Psionic Strike usa o último ataque que acertou (`psiStrikeLast`).
 
+### Golpes ao acertar e recursos de subclasse (`dnd-riders.js`)
+
+`subclassRes` cria os recursos próprios (Dados de Superioridade, Disparo Arcano, Poder de Gigante, Golpe Pavoroso, Choque
+Arcano, Proteção Arcana). `hitRiders(a, D, ctx)` lista os golpes que um ataque permite (ctx: arma/desarmado/magia,
+corpo a corpo/distância, tipo de dano, em Fúria, Furtivo): Golpe Divino (2014 e 2024) e Golpes Radiantes, Golpe Psíquico,
+Manobras, Disparos Arcanos, Poder de Gigante, Fúria Divina/Frenesi/Golpe Brutal, Golpe Abençoado, Matador de Colossos,
+Golpe Pavoroso, Marca do Caçador/Hex em concentração, Golpe Atordoante, Golpe Astuto, Golpe Místico (invocação anotada
+em características personalizadas) e Floreio de Lâmina. `rollAttack` guarda `meta.dnd.riders` + `ctx`; o cartão mostra
+os botões (`riderButtons`) e `runRider` gasta, pede a opção, rola o dano (`rollDamage` com `tag`) e abre o cartão de
+salvaguarda separado (o efeito; o dano extra vale sempre). "Uma vez por turno" usa `turnKey()` (rodada + vez no combate).
+No HUD, as características equivalentes vão para o último ataque que acertou (`riderLast`).
+
 ## Dados que ficam fora do git (`data/`)
 
 `data/` guarda a mesa salva, logins, uploads e conteúdo com direitos autorais — por isso está no `.gitignore`.
