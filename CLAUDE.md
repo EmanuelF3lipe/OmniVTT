@@ -48,6 +48,9 @@ Sub-entradas "Nome. texto" viram botões próprios (Flurry of Blows dentro de Mo
 (`SKIP_FEAT`) ficam de fora, menos Canalizar Divindade e Foco (`SUB_OK`). Usos limitados viram recurso `f_<chave>` em
 `D.res` (os descansos já zeram). `classActions` junta tudo; o clique vai para `useFeature` (`dnd-sheet.js`), que gasta,
 aplica e manda o cartão `meta.dnd.featCard` (só a chave — o texto é montado em cada cliente).
+Dados de Energia Psiônica (Guerreiro Psíquico / Lâmina da Alma): recurso `psi` (`psiDice`, tabela fixa por nível; recupera 1 no
+descanso curto). Ataque com arma do Guerreiro Psíquico leva `meta.dnd.psi` e o cartão mostra "Golpe Psíquico" (`psiStrike`);
+o dano sai com `psiFor` = id do ataque (uma vez por ataque). No HUD, Psionic Strike usa o último ataque que acertou (`psiStrikeLast`).
 
 ## Dados que ficam fora do git (`data/`)
 

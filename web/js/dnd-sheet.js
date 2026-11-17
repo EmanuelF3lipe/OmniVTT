@@ -496,11 +496,13 @@ export async function dndAct(w, a, b, ev) {
     case 'long': return longRest(a, D);
   }
 }
-const COST_PT = (ed) => ({ ki: ed === '2024' ? 'Ponto(s) de Foco' : 'Ponto(s) de Ki', sorcery: 'Ponto(s) de Feitiçaria', channel: 'uso(s) de Canalizar Divindade', inspiration: 'uso(s) de Inspiração de Bardo' });
+const COST_PT = (ed) => ({ psi: 'Dado(s) de Energia Psiônica', ki: ed === '2024' ? 'Ponto(s) de Foco' : 'Ponto(s) de Ki', sorcery: 'Ponto(s) de Feitiçaria', channel: 'uso(s) de Canalizar Divindade', inspiration: 'uso(s) de Inspiração de Bardo' });
 /** Usa uma característica lida do texto (Flurry of Blows, Darkflight…): custo, usos, PV temporários, golpes e cartão no chat. */
 async function useFeature(a, D, key, fxk) {
   const f = (D.feats || []).find((x) => x.key === key);
   if (!f) return;
+  // Golpe Psíquico depende do ataque que acertou: vai para o último ataque deste personagem
+  if (key === 'psionicstrike' && D.psiStrike) return (await import('./dnd.js')).psiStrikeLast(a);
   let paid = false;
   if (f.cost) {
     const cr = D.res.find((x) => x.id === f.cost.res);
@@ -520,13 +522,25 @@ async function useFeature(a, D, key, fxk) {
       paid = true;
     }
   }
-  if (f.max && !spendRes(a, D, 'f_' + f.key, 1)) return;
+  // uso limitado: gastar o recurso opcional (ex.: um Dado Psiônico no Movimento Telecinético) devolve o uso esgotado
+  if (f.max) {
+    const ur = D.res.find((x) => x.id === 'f_' + f.key);
+    const out = ur && ur.used >= ur.max;
+    if (!(out && paid && f.cost?.alt) && !spendRes(a, D, 'f_' + f.key, 1)) return;
+  }
   if (f.temp) {
     const hp = a.data.hp || {};
     if (f.temp > (+hp.temp || 0)) setA(a, 'data.hp', { ...hp, temp: f.temp });
   }
   fxk('feat');
   send('chat', { actor: a.name, img: a.img || '', text: `${a.name} usa ${f.n}${paid ? ` (gasta ${f.cost.n} ${COST_PT(D.ed)[f.cost.res]})` : ''}.`, meta: { dnd: { featCard: { actor: a.id, key: f.key, n: f.n, paid, temp: f.temp || 0 } } } });
+  // dado psiônico pago: rola o dano (dado + mod.) ou o valor (Campo Protetor: redução = dado + INT)
+  if (paid && f.cost.res === 'psi' && (f.rollAb || f.dmgT)) {
+    const mv = f.rollAb ? +D.m[f.rollAb] || 0 : 0;
+    const ex = `1d${D.psiDie || 6}${mv ? (mv > 0 ? '+' : '') + mv : ''}`;
+    if (f.dmgT) rollDamage(a, { n: f.n, dmg: [{ d: ex, t: f.dmgT }] }, {});
+    else send('roll', { actor: a.name, img: a.img || '', label: `${f.n} — dado psiônico${f.rollAb ? ` + ${R.ABS[f.rollAb] || f.rollAb.toUpperCase()}` : ''}`, expr: ex });
+  }
   // golpes desarmados da característica (ex.: Rajada de Golpes: dois golpes)
   if (f.strikes && (!f.cost || paid)) {
     const un = D.attacks?.find((x) => x.id === 'unarmed');

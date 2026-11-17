@@ -30,6 +30,14 @@ export function dndDefaults(kind) {
 // ================================================================ derivados
 const hasFeat = (d, id) => (d.feats || []).some((f) => f.id === id || f.id?.startsWith(id + '-'));
 export const clsLvl = (d, cls) => (d.classes || []).filter((c) => c.cls === cls).reduce((s, c) => s + (+c.lvl || 0), 0);
+/** Dados de Energia Psiônica: Guerreiro Psíquico (Psi Warrior) e Lâmina da Alma (Soulknife), a partir do 3º nível. */
+function psiDice(d, ed, pb) {
+  const lv = hasSub(d, 'fighter', /psi/i) ? clsLvl(d, 'fighter') : hasSub(d, 'rogue', /soul/i) ? clsLvl(d, 'rogue') : 0;
+  if (lv < 3) return null;
+  const die = lv >= 17 ? 12 : lv >= 11 ? 10 : lv >= 5 ? 8 : 6;
+  const n = ed === '2014' ? 2 * pb : lv >= 17 ? 12 : lv >= 13 ? 10 : lv >= 9 ? 8 : lv >= 5 ? 6 : 4;
+  return { die, n };
+}
 const hasSub = (d, cls, re) => (d.classes || []).some((c) => c.cls === cls && re.test(c.sub || ''));
 
 export function derive(a) {
@@ -136,6 +144,8 @@ export function derive(a) {
   if ((d.species?.id === 'orc' && ed === '2024') || d.species?.id === 'half-orc') res.push({ id: 'relentless', n: 'Resistência Implacável', max: 1, reset: 'long' });
   if (d.species?.id === 'goliath' && ed === '2024') res.push({ id: 'giant', n: 'Ancestralidade Gigante', max: pb, reset: 'long' });
   if (hasFeat(d, 'inspiring-leader') && ed === '2014') res.push({ id: 'leader', n: 'Líder Inspirador', max: 1, reset: 'short' });
+  const psi = psiDice(d, ed, pb);
+  if (psi) res.push({ id: 'psi', n: `Dados de Energia Psiônica (d${psi.die})`, max: psi.n, reset: 'long', shortPlus1: true });
   for (const r of d.customRes || []) res.push({ id: 'c_' + r.id, n: r.n, max: +r.max || 0, reset: r.reset || 'long', custom: true });
   // características ativáveis lidas do texto (Flurry of Blows, Darkflight…): as de usos limitados viram recurso
   const feats = featureDefs(d, ed, pb, m);
@@ -146,6 +156,7 @@ export function derive(a) {
   for (const c of cls) { const s = R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
   const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
+    psiDie: psi?.die || 0, psiStrike: !!psi && hasSub(d, 'fighter', /psi/i),
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
     martial: clsLvl(d, 'monk') ? R.classDef('monk', ed).cols.martialDie(clsLvl(d, 'monk')) : 0,
@@ -364,8 +375,9 @@ export function rollAttack(a, atk, ev, o = {}) {
   const weapon = atk.src === 'arma';
   const sneak = D0?.sneak && weapon && (atk.props?.includes('finesse') || atk.kind === 'ranged') ? D0.sneak : 0;
   const smite = D0?.smite && weapon && atk.kind === 'melee';
+  const psi = D0?.psiStrike && weapon ? `1d${D0.psiDie}${D0.m.int ? sg(D0.m.int) : ''}` : '';
   const meta = { dnd: { k: 'atk', atk: atk.id, n: atk.n, crit: atk.crit || 20, to: tg?.token, scene: tg?.scene, tname: tg?.name, ac: tD?.ac, why: f.why, mastery: atk.mastery || '', vers: !!o.vers, graze, gtype: atk.dmg?.[0]?.t,
-    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
+    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite, psi, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
   roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus), f.mode, meta);
 }
 /** Dano: cada parte com o seu tipo; o crítico dobra os dados. */
@@ -380,7 +392,7 @@ export function rollDamage(a, atk, o = {}) {
   const tg = o.targets || (o.to ? [{ scene: o.scene, token: o.to, name: o.tname }] : (myTarget() ? [tgRef(myTarget())] : []));
   const heal = !!(o.heal || atk.heal);
   const lbl = heal ? (atk.temp || o.spell?.temp ? 'PV temporários' : 'cura') : `dano${crit ? ' (CRÍTICO)' : ''}`;
-  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null } });
+  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined } });
 }
 function diceCount(expr) {
   let nd = 0, flat = 0;
@@ -770,7 +782,7 @@ const SKIP_FEAT = new Set(['rage', 'secondwind', 'actionsurge', 'indomitable', '
 // opções da Ancestralidade Gigante do golias (já viram "Ancestralidade Gigante")
 const SKIP_PREFIX = ['cloudsjaunt', 'firesburn', 'frostschill', 'hillstumble', 'stonesendurance', 'stormsthunder'];
 // características cujas opções entram como botões, com o custo do recurso do pai
-const SUB_OK = { channeldivinity: { res: 'channel', n: 1, alt: false }, monksfocus: null, ki: null };
+const SUB_OK = { channeldivinity: { res: 'channel', n: 1, alt: false }, monksfocus: null, ki: null, psionicpower: null };
 const fkey = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3 };
 /** Lê um texto de característica: tipo de ativação, custo, usos e efeitos. Devolve null se for passiva. */
@@ -779,12 +791,13 @@ function parseFeat(n, t, pb, m) {
   const act = /\b(?:as a|take a|use a|using a|use your) Bonus Action\b/i.test(s) ? 'bonus'
     : /\b(?:take a|as a|use a|use your) Reaction\b/i.test(s) ? 'reaction'
     : /\b(?:as an? (?:Magic )?action|take the Magic action|use (?:an|your) action|as an Action)\b/i.test(s) ? 'action' : '';
-  const cm = s.match(/\bexpend (\d+|one|a|two) (Focus Points?|Ki Points?|ki points?|Sorcery Points?|uses? of (?:your |this class's )?Channel Divinity|uses? of (?:your |this class's )?Bardic Inspiration)/i);
-  const cost = cm ? { res: /focus|ki/i.test(cm[2]) ? 'ki' : /sorcery/i.test(cm[2]) ? 'sorcery' : /channel/i.test(cm[2]) ? 'channel' : 'inspiration', n: NUM[cm[1].toLowerCase()] || +cm[1] || 1, alt: /\bAlternatively\b/i.test(s) || !/^[^.]*\bexpend\b/i.test(s) } : null;
+  const cm = s.match(/\bexpend (\d+|one|a|two) (Focus Points?|Ki Points?|ki points?|Sorcery Points?|uses? of (?:your |this class's )?Channel Divinity|uses? of (?:your |this class's )?Bardic Inspiration|Psionic Energy Di\w*)/i);
+  // custo opcional: "Alternatively…" ou condicional depois de outra forma de ativar (Deflect Attacks); sem outra ativação, é obrigatório
+  const cost = cm ? { res: /psionic/i.test(cm[2]) ? 'psi' : /focus|ki/i.test(cm[2]) ? 'ki' : /sorcery/i.test(cm[2]) ? 'sorcery' : /channel/i.test(cm[2]) ? 'channel' : 'inspiration', n: NUM[cm[1].toLowerCase()] || +cm[1] || 1, alt: /\bAlternatively\b/i.test(s) || (!!act && !/^[^.]*\bexpend\b/i.test(s)) } : null;
   let max = 0;
   if (/number of times equal to your Proficiency Bonus/i.test(s)) max = pb;
   else if (/number of times equal to your (\w+) modifier/i.test(s)) max = Math.max(1, m[(s.match(/number of times equal to your (\w+) modifier/i)[1] || '').slice(0, 3).toLowerCase()] || 1);
-  else if (/\bOnce you use this (?:trait|feature|benefit|ability)|\bOnce you do so, you can'?t (?:do so|use (?:it|this))/i.test(s)) max = 1;
+  else if (/\bOnce you use this (?:trait|feature|benefit|ability)|\bOnce you take this (?:action|Bonus Action|Magic action)|\bOnce you do so, you can'?t (?:do so|use (?:it|this))/i.test(s)) max = 1;
   else if (/\btwice\b[^.]*\b(?:Long|Short) Rest/i.test(s)) max = 2;
   if (!act && !max && !cost) return null;
   // magias e ataques comuns já aparecem nas outras abas
@@ -793,7 +806,10 @@ function parseFeat(n, t, pb, m) {
   const tm = s.match(/Temporary Hit Points equal to (?:(\d+) times )?your (Proficiency Bonus|\w+ level|level)/i);
   const temp = tm ? (/Proficiency/i.test(tm[2]) ? pb : 0) * (+tm[1] || 1) || null : null;
   const strikes = (s.match(/\bmake (two|three|an|one) Unarmed Strikes?\b/i) || [])[1];
-  return { act: act || 'free', cost, max, reset: /Short or Long Rest|Short Rest/i.test(s) ? 'short' : 'long', temp, strikes: strikes ? NUM[strikes.toLowerCase()] : 0 };
+  // "o número rolado mais o seu modificador de X" (Campo Protetor, Golpe Psíquico)
+  const rollAb = ((s.match(/number rolled plus your (\w+) modifier/i) || [])[1] || '').slice(0, 3).toLowerCase();
+  const dm = s.match(/dealing (\w+) damage to the target equal to the number rolled|deals? (\w+) damage equal to the number rolled/i);
+  return { act: act || 'free', cost, max, reset: /Short or Long Rest|Short Rest/i.test(s) ? 'short' : 'long', temp, strikes: strikes ? NUM[strikes.toLowerCase()] : 0, rollAb, dmgT: dm ? (dm[1] || dm[2]).toLowerCase() : '' };
 }
 /** Sub-entradas "Nome. texto" de um texto de classe (ex.: Flurry of Blows dentro de Monk's Focus). */
 function subEntries(t) {
@@ -873,7 +889,7 @@ export function classActions(a, D) {
   for (const x of D.res.filter((y) => y.custom)) out.push({ id: 'useres:' + x.id, n: x.n, ic: 'star', act: 'free', res: x });
   for (const f of D.feats || []) {
     const cr = f.cost ? r(f.cost.res) : null;
-    const sub = [f.cost ? `${f.cost.alt ? 'opcional: ' : ''}${f.cost.n} ${{ ki: D.ed === '2024' ? 'Foco' : 'Ki', sorcery: 'Feitiçaria', channel: 'Canalizar', inspiration: 'Inspiração' }[f.cost.res]}${cr ? ` (${cr.max - cr.used})` : ''}` : '', f.temp ? `+${f.temp} PV temp.` : '', f.from].filter(Boolean).join(' · ');
+    const sub = [f.cost ? `${f.cost.alt ? 'opcional: ' : ''}${f.cost.n} ${{ ki: D.ed === '2024' ? 'Foco' : 'Ki', sorcery: 'Feitiçaria', channel: 'Canalizar', inspiration: 'Inspiração', psi: `Dado Psiônico d${D.psiDie}` }[f.cost.res]}${cr ? ` (${cr.max - cr.used})` : ''}` : '', f.temp ? `+${f.temp} PV temp.` : '', f.from].filter(Boolean).join(' · ');
     out.push({ id: 'feat:' + f.key, n: f.n, ic: FIC[f.act], act: f.act, res: f.max ? r('f_' + f.key) : null, sub, feat: f, noCost: f.cost && !f.cost.alt && cr && cr.max - cr.used < f.cost.n });
   }
   return out;
@@ -954,7 +970,7 @@ export function dndMsgExtra(m) {
     const canDmg = own && (hit || k.ac == null) && (k.dmg?.length || !('dmg' in k));
     return `${res ? `<div class="tbl ${hit ? 'crit' : 'miss'}"><b>${res}${k.tname ? ` — ${esc(k.tname)}` : ''}</b>${isGM() && k.ac != null ? `CA ${k.ac}` : ''}</div>` : ''}${why}
       ${own && !hit && k.graze && k.to ? `<div class="tbl dact"><button data-dgraze="${m.id}" title="Maestria Raspão: no erro, causa dano igual ao modificador de atributo">Raspão: ${k.graze} de dano</button></div>` : ''}
-      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
+      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.psi && (hit || k.ac == null) ? (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id) ? `<small class="ok">Golpe Psíquico usado</small>` : `<button data-dpsi="${m.id}" title="Golpe Psíquico (uma vez por turno): gaste um Dado de Energia Psiônica para causar dano de energia extra = dado + INT">${I.aura} Golpe Psíquico <small>${esc(k.psi)}</small></button>`) : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
   }
   if (k.k === 'dmg') {
     const parts = splitDamage(m);
@@ -1003,6 +1019,7 @@ export function dndChatClick(e) {
     return true;
   }
   if (ds.dsmite) { smite(msg(ds.dsmite)); return true; }
+  if (ds.dpsi) { b.disabled = true; psiStrike(msg(ds.dpsi)); return true; }
   if (ds.dgraze) {
     const m = msg(ds.dgraze), k = m?.meta?.dnd;
     const a = k && tokActor(k.scene, k.to);
@@ -1073,6 +1090,31 @@ async function smite(m) {
   setA(a, `data.slotsUsed.${lv}`, (+d.slotsUsed?.[lv] || 0) + 1);
   const crit = (m.roll.nat || 0) >= (k.crit || 20);
   rollDamage(a, { n: 'Golpe Divino', dmg: [{ d: `${Math.min(5, lv + 1) + (fiend ? 1 : 0)}d8`, t: 'radiant' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname });
+}
+
+/** Golpe Psíquico (Guerreiro Psíquico): gasta um Dado de Energia Psiônica e rola dado + INT de dano de energia no alvo do ataque. */
+function psiStrike(m) {
+  const k = m?.meta?.dnd;
+  const a = S.world.actors[k?.actor];
+  if (!a || !(isGM() || canControl(a))) return;
+  if (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id)) return toast('Golpe Psíquico já usado neste ataque', 'err');
+  const D = derive(a);
+  const r = D.res.find((x) => x.id === 'psi');
+  if (!r || r.used >= r.max) return toast('Sem Dados de Energia Psiônica (recupera 1 no descanso curto, todos no longo)', 'err');
+  setA(a, 'data.resUsed.psi', r.used + 1);
+  const crit = (m.roll.nat || 0) >= (k.crit || 20);
+  rollDamage(a, { n: 'Golpe Psíquico', dmg: [{ d: `1d${D.psiDie}${D.m.int ? sg(D.m.int) : ''}`, t: 'force' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname, psiFor: m.id });
+  const me = tokenOf(a);
+  if (me) send('fx', { scene: k.scene || viewSceneId(), from: me.id, to: k.to || me.id, kind: 'dnd:psi' });
+}
+
+/** Golpe Psíquico a partir do HUD/ficha: no ataque mais recente deste personagem que acertou e ainda não usou. */
+export function psiStrikeLast(a) {
+  const m = S.world.chat.slice(-15).reverse().find((x) => x.meta?.dnd?.k === 'atk' && x.meta.dnd.actor === a.id && x.meta.dnd.psi && x.roll);
+  if (!m) return toast('Ataque com a arma primeiro: o Golpe Psíquico vem depois de acertar', 'err');
+  const k = m.meta.dnd, nat = m.roll.nat || 0;
+  if (!(nat >= (k.crit || 20) || (nat !== 1 && (k.ac == null || m.roll.total >= k.ac)))) return toast('O último ataque errou', 'err');
+  psiStrike(m);
 }
 
 /** Registra resultados que chegam pelo chat (iniciativa, testes contra a morte, recarga, concentração). */
