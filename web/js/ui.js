@@ -1,7 +1,7 @@
 // Interface: login, barra de ferramentas, editor de mapa, HUD do token e painel lateral.
 import { S, on, emit, send, connect, isGM, viewScene, viewSceneId, canControl, canViewActor } from './net.js';
 import { cask } from './cpr-ui.js';
-import { $, $$, esc, toast, randomId, pickFile, CONDS, clamp } from './util.js';
+import { $, $$, esc, toast, randomId, pickFile, clamp } from './util.js';
 import { V, TERRAINS, DECOS, setTool, rotateCamera, centerCamera, fitCamera, zoomBy, zoomTo, focusMine, redraw, undoEdit, focusToken } from './iso.js';
 import { defaults, openSheet, applyDamage, quickAct } from './sheets.js';
 import { MODULES, modOn } from './modules.js';

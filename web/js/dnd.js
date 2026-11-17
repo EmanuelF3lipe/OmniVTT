@@ -137,12 +137,15 @@ export function derive(a) {
   if (d.species?.id === 'goliath' && ed === '2024') res.push({ id: 'giant', n: 'Ancestralidade Gigante', max: pb, reset: 'long' });
   if (hasFeat(d, 'inspiring-leader') && ed === '2014') res.push({ id: 'leader', n: 'Líder Inspirador', max: 1, reset: 'short' });
   for (const r of d.customRes || []) res.push({ id: 'c_' + r.id, n: r.n, max: +r.max || 0, reset: r.reset || 'long', custom: true });
+  // características ativáveis lidas do texto (Flurry of Blows, Darkflight…): as de usos limitados viram recurso
+  const feats = featureDefs(d, ed, pb, m);
+  for (const f of feats) if (f.max && !res.some((x) => x.id === 'f_' + f.key)) res.push({ id: 'f_' + f.key, n: f.n, max: f.max, reset: f.reset });
   for (const r of res) r.used = Math.min(r.max, +d.resUsed?.[r.id] || 0);
   // dados de vida
   const hd = {};
   for (const c of cls) { const s = R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
-  const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls,
+  const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
     martial: clsLvl(d, 'monk') ? R.classDef('monk', ed).cols.martialDie(clsLvl(d, 'monk')) : 0,
@@ -755,6 +758,90 @@ export function spellRows(a, D = derive(a)) {
   });
 }
 
+// ------------------------------------------------- características ativáveis lidas do texto das regras
+// Todo traço de classe, subclasse e espécie que se USA (ação, ação bônus, reação ou com usos limitados) vira um
+// botão no HUD e na ficha, com custo (Foco/Ki, Feitiçaria, Canalizar Divindade), usos (bônus de proficiência,
+// uma vez por descanso) e efeitos simples (PV temporários, golpes desarmados). Os que o programa já trata com
+// regra própria (Fúria, Retomar o Fôlego…) ficam de fora para não duplicar.
+const SKIP_FEAT = new Set(['rage', 'secondwind', 'actionsurge', 'indomitable', 'layonhands', 'bardicinspiration', 'channeldivinity', 'divinesense', 'wildshape', 'fontofmagic', 'innatesorcery',
+  'magicalcunning', 'arcanerecovery', 'favoredenemy', 'flashofgenius', 'breathweapon', 'giantancestry', 'adrenalinerush', 'lucky', 'inspiringleader', 'sneakattack', 'relentlessendurance',
+  'monksfocus', 'ki', 'spellcasting', 'pactmagic', 'abilityscoreimprovement', 'epicboon', 'weaponmastery', 'fightingstyle', 'extraattack', 'unarmoreddefense', 'expertise', 'renown',
+  'darkvision', 'bonusunarmedstrike', 'martialartsdie', 'dexterousattacks', 'stonesendurance', 'cloudsjaunt', 'firesburn', 'frostschill', 'hillstumble', 'stormsthunder']);
+// opções da Ancestralidade Gigante do golias (já viram "Ancestralidade Gigante")
+const SKIP_PREFIX = ['cloudsjaunt', 'firesburn', 'frostschill', 'hillstumble', 'stonesendurance', 'stormsthunder'];
+// características cujas opções entram como botões, com o custo do recurso do pai
+const SUB_OK = { channeldivinity: { res: 'channel', n: 1, alt: false }, monksfocus: null, ki: null };
+const fkey = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+/** Lê um texto de característica: tipo de ativação, custo, usos e efeitos. Devolve null se for passiva. */
+function parseFeat(n, t, pb, m) {
+  const s = String(t || '').replace(/\s+/g, ' ');
+  const act = /\b(?:as a|take a|use a|using a|use your) Bonus Action\b/i.test(s) ? 'bonus'
+    : /\b(?:take a|as a|use a|use your) Reaction\b/i.test(s) ? 'reaction'
+    : /\b(?:as an? (?:Magic )?action|take the Magic action|use (?:an|your) action|as an Action)\b/i.test(s) ? 'action' : '';
+  const cm = s.match(/\bexpend (\d+|one|a|two) (Focus Points?|Ki Points?|ki points?|Sorcery Points?|uses? of (?:your |this class's )?Channel Divinity|uses? of (?:your |this class's )?Bardic Inspiration)/i);
+  const cost = cm ? { res: /focus|ki/i.test(cm[2]) ? 'ki' : /sorcery/i.test(cm[2]) ? 'sorcery' : /channel/i.test(cm[2]) ? 'channel' : 'inspiration', n: NUM[cm[1].toLowerCase()] || +cm[1] || 1, alt: /\bAlternatively\b/i.test(s) || !/^[^.]*\bexpend\b/i.test(s) } : null;
+  let max = 0;
+  if (/number of times equal to your Proficiency Bonus/i.test(s)) max = pb;
+  else if (/number of times equal to your (\w+) modifier/i.test(s)) max = Math.max(1, m[(s.match(/number of times equal to your (\w+) modifier/i)[1] || '').slice(0, 3).toLowerCase()] || 1);
+  else if (/\bOnce you use this (?:trait|feature|benefit|ability)|\bOnce you do so, you can'?t (?:do so|use (?:it|this))/i.test(s)) max = 1;
+  else if (/\btwice\b[^.]*\b(?:Long|Short) Rest/i.test(s)) max = 2;
+  if (!act && !max && !cost) return null;
+  // magias e ataques comuns já aparecem nas outras abas
+  if (!cost && /\b(?:cast|cantrip|spell slot)\b/i.test(s) && !/\b(?:shape-?shift|transform)/i.test(s)) return null;
+  if (!cost && /\bmake (?:an?|one) (?:Unarmed Strike|attack)\b/i.test(s) && s.length < 160) return null;
+  const tm = s.match(/Temporary Hit Points equal to (?:(\d+) times )?your (Proficiency Bonus|\w+ level|level)/i);
+  const temp = tm ? (/Proficiency/i.test(tm[2]) ? pb : 0) * (+tm[1] || 1) || null : null;
+  const strikes = (s.match(/\bmake (two|three|an|one) Unarmed Strikes?\b/i) || [])[1];
+  return { act: act || 'free', cost, max, reset: /Short or Long Rest|Short Rest/i.test(s) ? 'short' : 'long', temp, strikes: strikes ? NUM[strikes.toLowerCase()] : 0 };
+}
+/** Sub-entradas "Nome. texto" de um texto de classe (ex.: Flurry of Blows dentro de Monk's Focus). */
+function subEntries(t) {
+  return String(t || '').split(/\n(?=[A-Z][\w'’ -]{2,40}\. )/).slice(1).map((p) => { const m = p.match(/^([A-Z][\w'’ -]{2,40})\. ([^]*)$/); return m ? { n: m[1].trim(), t: m[2].replace(/\n/g, ' ').trim() } : null; }).filter(Boolean);
+}
+const featCache = new Map();
+/** Características ativáveis do personagem (classe até o nível, subclasse e espécie). */
+export function featureDefs(d, ed, pb, m) {
+  if (!DD.ready) return [];
+  const key = JSON.stringify([ed, pb, m, (d.classes || []).map((c) => [c.cls, c.lvl, c.sub]), d.species?.id, d.species?.ed, d.spOpt]);
+  if (featCache.has(key)) return featCache.get(key);
+  const src = [];
+  for (const c of (d.classes || []).filter((x) => x.cls && +x.lvl > 0)) {
+    const txt = DD.classText[ed]?.[c.cls] || DD.classText[ed === '2014' ? '2024' : '2014']?.[c.cls] || [];
+    for (const f of txt.filter((f) => f.lvl <= +c.lvl)) src.push({ n: f.n, t: f.t, from: R.CLASS_PT[c.cls] });
+    const sub = c.sub ? DD.subclasses.find((s) => s.cls === c.cls && s.id === c.sub) : null;
+    for (const f of (sub?.feats || []).filter((f) => f.lvl <= +c.lvl)) src.push({ n: f.n, t: f.t, from: sub.name });
+  }
+  const sp = d.species?.id ? get('species', d.species.id, d.species.ed || ed) || get('species', d.species.id, ed) : null;
+  for (const t of sp?.traits || []) src.push({ n: t.n, t: t.t + (t.sub || []).map((x) => `\n${x.n}. ${x.t}`).join(''), from: sp.name, species: true });
+  const out = [];
+  for (const f of src) {
+    // texto de classe com sub-entradas próprias: cada uma é uma característica (a principal só se ativar algo).
+    // Opções de algo que o programa já trata (Fonte de Magia, Inspiração de Bardo) ficam de fora; as de Canalizar
+    // Divindade e do Foco do monge entram (com o custo do recurso do pai).
+    const pk = fkey(f.n);
+    const parts = f.species || (SKIP_FEAT.has(pk) && !(pk in SUB_OK)) ? [] : subEntries(f.t);
+    const main = parts.length ? f.t.split(/\n(?=[A-Z][\w'’ -]{2,40}\. )/)[0] : f.t;
+    for (const x of [{ n: f.n, t: main }, ...parts]) {
+      const isSub = x.n !== f.n;
+      const k0 = fkey(x.n);
+      if ((!isSub && SKIP_FEAT.has(k0)) || SKIP_PREFIX.some((p) => k0.startsWith(p))) continue;
+      if (isSub && SKIP_FEAT.has(k0)) continue;
+      const p = parseFeat(x.n, x.t, pb, m);
+      if (!p) continue;
+      if (isSub && SUB_OK[pk] && !p.cost) p.cost = { ...SUB_OK[pk] };
+      // sub-entrada que o texto principal não apresenta como característica própria: "Pai: Sub"
+      const n = isSub && !(pk in SUB_OK) && !new RegExp(`\\b${x.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(main) ? `${f.n}: ${x.n}` : x.n;
+      const key = fkey(n);
+      if (out.some((o) => o.key === key)) continue;
+      out.push({ key, n, t: isSub ? x.t : f.t, from: f.from, ...p });
+    }
+  }
+  featCache.set(key, out);
+  return out;
+}
+const FIC = { bonus: 'bolt', reaction: 'shield', action: 'star', free: 'sparkle' };
+
 /** Ações de classe/espécie que a ficha e o HUD oferecem como botões. */
 export function classActions(a, D) {
   const out = [];
@@ -784,6 +871,11 @@ export function classActions(a, D) {
   add('luck', 'Golpe de Sorte', 'star', 'free', 'luck');
   if (D.sneak) add('sneak', `Ataque Furtivo (${D.sneak}d6)`, 'sword', 'free', null, 'uma vez por turno');
   for (const x of D.res.filter((y) => y.custom)) out.push({ id: 'useres:' + x.id, n: x.n, ic: 'star', act: 'free', res: x });
+  for (const f of D.feats || []) {
+    const cr = f.cost ? r(f.cost.res) : null;
+    const sub = [f.cost ? `${f.cost.alt ? 'opcional: ' : ''}${f.cost.n} ${{ ki: D.ed === '2024' ? 'Foco' : 'Ki', sorcery: 'Feitiçaria', channel: 'Canalizar', inspiration: 'Inspiração' }[f.cost.res]}${cr ? ` (${cr.max - cr.used})` : ''}` : '', f.temp ? `+${f.temp} PV temp.` : '', f.from].filter(Boolean).join(' · ');
+    out.push({ id: 'feat:' + f.key, n: f.n, ic: FIC[f.act], act: f.act, res: f.max ? r('f_' + f.key) : null, sub, feat: f, noCost: f.cost && !f.cost.alt && cr && cr.max - cr.used < f.cost.n });
+  }
   return out;
 }
 
@@ -827,6 +919,16 @@ function spellCardHTML(sc) {
     <details><summary>Descrição</summary><div class="ftext">${fmtText(sp.text)}${sp.higher ? `<p><b>${sp.lvl ? 'Em círculos superiores.' : 'Melhoria de truque.'}</b> ${esc(sp.higher)}</p>` : ''}</div></details></div>`;
 }
 
+/** Cartão de uma característica usada (o texto vem da ficha de cada cliente, não da mensagem). */
+function featCardHTML(fc) {
+  const a = S.world.actors[fc.actor];
+  const f = a && isDNDActor(a) && DD.ready ? (derive(a).feats || []).find((x) => x.key === fc.key) : null;
+  const act = f ? (f.act === 'free' ? 'Sem ação' : R.ACT_PT[f.act]) : '';
+  return `<div class="spcard featc"><div class="sph"><span class="sci">${I[FIC[f?.act]] || I.star}</span><div><b>${esc(fc.n)}</b><small>${esc([act, f?.from].filter(Boolean).join(' · '))}</small></div></div>
+    ${fc.temp ? `<div class="spsave">${I.heart} Ganha <b>${fc.temp}</b> PV temporários</div>` : ''}
+    ${f ? `<details><summary>Descrição</summary><div class="ftext">${fmtText(f.t)}</div></details>` : ''}</div>`;
+}
+
 export function dndMsgExtra(m) {
   const k = m.meta?.dnd;
   if (!k) return '';
@@ -835,6 +937,7 @@ export function dndMsgExtra(m) {
   if (m.kind !== 'roll') {
     if (k.concCheck) { const a = S.world.actors[k.concCheck.actor]; return a && canApplyTo(a) ? `<div class="tbl"><button data-dconc="${a.id}" data-dc="${k.concCheck.dc}">${I.aura} Rolar Concentração (CON CD ${k.concCheck.dc})</button></div>` : ''; }
     if (k.spellCard) return spellCardHTML(k.spellCard);
+    if (k.featCard) return featCardHTML(k.featCard);
     if (k.k === 'savecard' && k.save) {
       const L = laterFor(m.id);
       return `<div class="tbl dmgcard"><small>Salvaguarda de ${R.ABN[k.save.ab]} CD ${k.save.dc}</small>${targetRows(m, k, L, false) || '<small>Sem alvo: mire um token (T) e use “+ alvo selecionado”.</small>'}
@@ -1089,7 +1192,10 @@ function hudPop(cat, t, a, D, ctl) {
       }).join('')}`).join('') || '<p class="hint">Nenhuma magia preparada. Marque as preparadas na ficha (aba Magias).</p>');
   }
   if (cat === 'feat' && D) {
-    return classActions(a, D).map((x) => hrow(`data-hfeat="${esc(x.id)}" ${x.res && x.res.used >= x.res.max && x.id !== 'sorcery' ? 'disabled' : ''}`, I[x.ic] || I.star, esc(x.n), `${esc(R.ACT_PT[x.act] || (x.act === 'free' ? 'Sem ação' : ''))}${x.sub ? ` · ${esc(x.sub)}` : ''}`, x.res ? `<span class="hpips">${x.res.max <= 12 ? Array.from({ length: x.res.max }, (_, k) => `<i class="${k < x.res.used ? 'used' : ''}"></i>`).join('') : ''}</span><small>${x.res.max - x.res.used}/${x.res.max}</small>` : '')).join('')
+    // agrupadas pelo tipo de ação, como na ficha
+    const L = classActions(a, D);
+    const row = (x) => hrow(`data-hfeat="${esc(x.id)}" ${(x.res && x.res.used >= x.res.max && x.id !== 'sorcery') || x.noCost ? 'disabled' : ''}`, I[x.ic] || I.star, esc(x.n), esc(x.sub || ''), x.res ? `<span class="hpips">${x.res.max <= 12 ? Array.from({ length: x.res.max }, (_, k) => `<i class="${k < x.res.used ? 'used' : ''}"></i>`).join('') : ''}</span><small>${x.res.max - x.res.used}/${x.res.max}</small>` : '');
+    return [['action', 'Ação'], ['bonus', 'Ação Bônus'], ['reaction', 'Reação'], ['free', 'Sem ação / especial']].map(([k, h]) => { const g = L.filter((x) => (x.act in { action: 1, bonus: 1, reaction: 1 } ? x.act : 'free') === k); return g.length ? `<h6>${h}</h6>${g.map(row).join('')}` : ''; }).join('')
       + '<p class="hint">Recursos voltam nos descansos (aba Turno ou botões da ficha).</p>';
   }
   if (cat === 'chk' && D) {

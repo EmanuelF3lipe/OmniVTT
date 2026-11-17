@@ -39,6 +39,16 @@ Ops: `combat.set` (Mestre), `combat.acted`, `combat.init {id, init, dex}` (Mestr
 `combat.turn` (Mestre: `{dir:±1}` ou `{cur, round}`; jogador: só `{from: cur}` quando é o dono de quem está na vez).
 Mortos (condição `dead`) são pulados. Efeitos de início de turno rodam no cliente do Mestre (`onCombatTurn` em `dnd.js`).
 
+### Características ativáveis (HUD → Recursos e ficha → Habilidades)
+
+`featureDefs` (`dnd.js`) lê o texto das características de classe (até o nível), subclasse e espécie e guarda as que se
+**usam**: ação, ação bônus, reação ou usos limitados (bônus de proficiência, uma vez por descanso). Detecta custo
+(Foco/Ki, Feitiçaria, Canalizar Divindade, Inspiração; `alt` = custo opcional), PV temporários e golpes desarmados.
+Sub-entradas "Nome. texto" viram botões próprios (Flurry of Blows dentro de Monk's Focus); as de algo já tratado
+(`SKIP_FEAT`) ficam de fora, menos Canalizar Divindade e Foco (`SUB_OK`). Usos limitados viram recurso `f_<chave>` em
+`D.res` (os descansos já zeram). `classActions` junta tudo; o clique vai para `useFeature` (`dnd-sheet.js`), que gasta,
+aplica e manda o cartão `meta.dnd.featCard` (só a chave — o texto é montado em cada cliente).
+
 ## Dados que ficam fora do git (`data/`)
 
 `data/` guarda a mesa salva, logins, uploads e conteúdo com direitos autorais — por isso está no `.gitignore`.

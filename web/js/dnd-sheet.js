@@ -170,7 +170,7 @@ function combatTab(a, D) {
   const acts = classActions(a, D);
   const groups = { action: [], bonus: [], reaction: [], free: [] };
   for (const x of acts) (groups[x.act] || groups.free).push(x);
-  const actBtn = (x) => `<button class="fact" data-act="cact" data-id="${esc(x.id)}" ${x.res && x.res.used >= x.res.max && x.id !== 'sorcery' ? 'disabled' : ''}>${I[x.ic] || I.star}<span><b>${esc(x.n)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.res ? `<em>${x.res.max - x.res.used}/${x.res.max}</em>` : ''}</button>`;
+  const actBtn = (x) => `<button class="fact" data-act="cact" data-id="${esc(x.id)}" ${(x.res && x.res.used >= x.res.max && x.id !== 'sorcery') || x.noCost ? 'disabled' : ''}>${I[x.ic] || I.star}<span><b>${esc(x.n)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.res ? `<em>${x.res.max - x.res.used}/${x.res.max}</em>` : ''}</button>`;
   const res = D.res.map((r) => `<div class="resc"><div class="rn"><b>${esc(r.n)}</b><small>${r.reset === 'short' ? 'descanso curto' : 'descanso longo'}${r.shortPlus1 ? ' · +1 no curto' : ''}</small></div>
       ${r.pool ? `<div class="pool"><input type="number" value="${r.max - r.used}" min="0" max="${r.max}" data-respool="${r.id}" data-max="${r.max}" title="Pontos restantes"><span>/ ${r.max}</span></div>` : r.max > 20 ? `<div class="pool"><b>${r.max - r.used}</b><span>/ ${r.max}</span><button data-act="useres" data-id="${r.id}">−1</button></div>` : `<div class="pips">${Array.from({ length: r.max }, (_, i) => `<i class="${i < r.used ? 'used' : ''}" data-act="respip" data-id="${r.id}" data-i="${i}" title="${i < r.used ? 'Usado' : 'Disponível'}"></i>`).join('')}</div>`}
       ${r.custom ? `<button class="x" data-act="resdel" data-id="${r.id.slice(2)}" title="Remover">${I.x}</button>` : ''}</div>`).join('');
@@ -496,6 +496,43 @@ export async function dndAct(w, a, b, ev) {
     case 'long': return longRest(a, D);
   }
 }
+const COST_PT = (ed) => ({ ki: ed === '2024' ? 'Ponto(s) de Foco' : 'Ponto(s) de Ki', sorcery: 'Ponto(s) de Feitiçaria', channel: 'uso(s) de Canalizar Divindade', inspiration: 'uso(s) de Inspiração de Bardo' });
+/** Usa uma característica lida do texto (Flurry of Blows, Darkflight…): custo, usos, PV temporários, golpes e cartão no chat. */
+async function useFeature(a, D, key, fxk) {
+  const f = (D.feats || []).find((x) => x.key === key);
+  if (!f) return;
+  let paid = false;
+  if (f.cost) {
+    const cr = D.res.find((x) => x.id === f.cost.res);
+    const left = cr ? cr.max - cr.used : 0;
+    const lbl = `${f.cost.n} ${COST_PT(D.ed)[f.cost.res]}`;
+    let pay = !f.cost.alt;
+    if (f.cost.alt) {
+      const ans = await cask(`<h3>${I.star} ${esc(f.n.toUpperCase())}</h3><div class="ftext">${fmtText(f.t)}</div>
+        <div class="slotpick"><button data-v="free"><b>Versão básica</b><small>sem custo</small></button><button data-v="pay" ${left >= f.cost.n ? '' : 'disabled'}><b>Gastar ${esc(lbl)}</b><small>restam ${left}</small></button></div>
+        <div class="row"><span class="grow"></span><button data-x="1">Cancelar</button></div>`, 'castdlg');
+      if (!ans) return;
+      pay = ans.v === 'pay';
+    }
+    if (pay) {
+      if (!cr) return toast(`Sem ${COST_PT(D.ed)[f.cost.res]} na ficha`, 'err');
+      if (!spendRes(a, D, f.cost.res, f.cost.n)) return;
+      paid = true;
+    }
+  }
+  if (f.max && !spendRes(a, D, 'f_' + f.key, 1)) return;
+  if (f.temp) {
+    const hp = a.data.hp || {};
+    if (f.temp > (+hp.temp || 0)) setA(a, 'data.hp', { ...hp, temp: f.temp });
+  }
+  fxk('feat');
+  send('chat', { actor: a.name, img: a.img || '', text: `${a.name} usa ${f.n}${paid ? ` (gasta ${f.cost.n} ${COST_PT(D.ed)[f.cost.res]})` : ''}.`, meta: { dnd: { featCard: { actor: a.id, key: f.key, n: f.n, paid, temp: f.temp || 0 } } } });
+  // golpes desarmados da característica (ex.: Rajada de Golpes: dois golpes)
+  if (f.strikes && (!f.cost || paid)) {
+    const un = D.attacks?.find((x) => x.id === 'unarmed');
+    if (un) for (let i = 0; i < f.strikes; i++) setTimeout(() => rollAttack(a, un, null), 350 * (i + 1));
+  }
+}
 function spendRes(a, D, id, n = 1, announce = false) {
   const r = D.res.find((x) => x.id === id);
   if (!r) return false;
@@ -532,6 +569,7 @@ export async function doClassAction(a, id, ev) {
   // efeito (animação e som) da característica para todos na mesa
   const fxk = (k) => { const me = tokenOf(a); if (me) send('fx', { scene: viewSceneId(), from: me.id, to: myTarget()?.token || me.id, kind: `dnd:${k}` }); };
   if (id.startsWith('useres:')) { if (spendRes(a, D, id.slice(7), 1, true)) fxk('res'); return; }
+  if (id.startsWith('feat:')) return useFeature(a, D, id.slice(5), fxk);
   switch (id) {
     case 'rage': {
       if (!spendRes(a, D, 'rage', 1)) return;
