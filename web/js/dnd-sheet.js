@@ -5,7 +5,7 @@ import { S, on, send, isGM, canControl, viewSceneId } from './net.js';
 import { $, esc, toast, randomId } from './util.js';
 import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN } from './dnd-data.js';
-import { derive, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur } from './dnd.js';
+import { derive, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
 import { cask } from './cpr-ui.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
 
@@ -303,8 +303,8 @@ function featsTab(a, D, w) {
     out.push(`<div class="dsec"><h4 class="dh"><span>${I.book}${R.CLASS_PT[c.cls]} ${c.lvl}${c.subName ? ` — ${esc(c.subName)}` : c.plannedSub ? ' <small>(subclasse reservada)</small>' : ''}</span></h4>${cards || '<p class="empty">—</p>'}</div>`);
   }
   if (d.species) {
-    const spc = d.species.id ? get('species', d.species.id, ed) : null;
-    const tr = (spc?.traits || []).map((t) => card(`sp:${t.n}`, t.n, '', t.t)).join('') || card('sp:all', d.species.name, badge('traços'), spc?.text || d.species.text || '');
+    const spc = d.species.id ? get('species', d.species.id, d.species.ed || ed) || get('species', d.species.id, ed) : null;
+    const tr = (spc?.traits || []).map((t) => card(`sp:${t.n}`, traitName(t.n), '', traitFull(t))).join('') || card('sp:all', d.species.name, badge('traços'), spc?.text || d.species.text || '');
     out.push(`<div class="dsec"><h4 class="dh"><span>${I.user}${esc(d.species.name)}${d.sub?.name ? ` (${esc(d.sub.name)})` : ''}</span><small>espécie</small></h4>${tr}</div>`);
   }
   if (d.background) {

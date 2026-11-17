@@ -1729,3 +1729,16 @@ body.sys-lancer:not(.theme-cosmic) #login .lbox { box-shadow: 0 0 60px #e8413b1c
 .lhcond button { font: 700 9.5px var(--mono); padding: 2px 6px; } .lhcond button.on { background: #6a1a18; border-color: #e8413b; color: #fff; }
 .lhgm { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding-top: 5px; border-top: 1px solid #1a2638; }
 .lhgm button, .lhgm select { font-size: 11px; padding: 2px 7px; }
+
+/* ---- D&D: espécies (criador, compêndio, ficha) ---- */
+.bsph { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; } .bsph h4 { margin: 0 !important; font-size: 20px !important; } .bsph small { color: var(--dim); font-size: 11px; }
+.dchips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 10px; }
+.dchip { display: inline-flex; flex-direction: column; padding: 3px 9px 4px; border: 1px solid #4a3a28; border-radius: 6px; background: linear-gradient(180deg, #221a12, #17110c); font-size: 12px; color: var(--parch, #f1e6c8); line-height: 1.25; }
+.dchip small { font: 700 8.5px var(--mono); letter-spacing: .12em; color: var(--gold, #c9a227); }
+.bdesc { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--gold, #c9a227); background: #120d09; border-radius: 0 6px 6px 0; font-family: var(--serif, Georgia); font-size: 13px; color: #e6dcc3; }
+.bdesc p { margin: 4px 0; } .bdesc summary { cursor: pointer; font: 600 11px var(--ui); color: var(--gold, #c9a227); margin-top: 4px; }
+.btrait { margin: 0 0 6px; padding: 6px 10px 7px; border: 1px solid #3a2e20; border-radius: 6px; background: #15100c; }
+.btrait > b { display: block; font: 700 13.5px var(--serif, Georgia); color: var(--parch, #f1e6c8); margin-bottom: 2px; }
+.btrait p { margin: 3px 0; } .btrait.minor { background: transparent; border-style: dashed; opacity: .85; }
+.dsub { margin: 5px 0 2px; padding: 0 0 0 4px; list-style: none; border-left: 2px solid #5a4630; }
+.dsub li { margin: 3px 0; padding-left: 8px; } .dsub li b { color: var(--gold, #c9a227); }

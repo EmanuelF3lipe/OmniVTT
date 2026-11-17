@@ -5,7 +5,7 @@ import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, forEd } from './dnd-data.js';
 import { cwin, cwinClose } from './cpr-ui.js';
 import { fmtText, showSpell } from './dnd-sheet.js';
-import { ptTime, ptRange, ptDur, spellTags, compTxt } from './dnd.js';
+import { ptTime, ptRange, ptDur, spellTags, compTxt, speciesChips, traitHTML, traitName } from './dnd.js';
 
 const { sg } = R;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -66,7 +66,7 @@ export function initDndComp() {
       rows = L.map((f) => row(`f:${f.id}:${f.ed}`, f.name, `${esc(f.cat || '')}${f.pre ? ' · ' + esc(f.pre) : ''} · ${esc(f.src)} ${f.ed}`, () => fmtText(f.text))).join('');
     } else if (st.cat === 'species') {
       const L = pick(DD.species).filter((f) => !q || norm(f.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-      rows = L.map((s) => row(`p:${s.id}:${s.ed}`, s.name, `${esc(s.size || '')} · ${s.speed || 30} ft · ${esc(s.src)} ${s.ed}`, () => (s.traits || []).map((t) => `<p><b>${esc(t.n)}.</b> ${esc(t.t)}</p>`).join('') || fmtText(s.text))).join('');
+      rows = L.map((s) => row(`p:${s.id}:${s.ed}`, s.name, `${esc(s.size || '')} · ${s.speed || 30} ft · ${esc(s.src)} ${s.ed}`, () => `<div class="dchips">${speciesChips(s)}</div>${s.desc ? `<details class="bdesc"><summary>Descrição</summary>${fmtText(s.desc)}</details>` : ''}${(s.traits || []).map((t) => `<div class="btrait"><b>${esc(traitName(t.n))}</b>${traitHTML(t)}</div>`).join('') || fmtText(s.text)}`)).join('');
     } else if (st.cat === 'backgrounds') {
       const L = pick(DD.backgrounds).filter((f) => !q || norm(f.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
       rows = L.map((b) => row(`b:${b.id}:${b.ed}`, b.name, `${(b.skills || []).map((k) => R.SKILLS[k]?.[0] || k).join(', ')} · ${esc(b.src)} ${b.ed}`, () => `${b.abil ? `<p><b>Atributos:</b> ${b.abil.map((k) => R.ABN[k]).join(', ')}</p>` : ''}${b.feat ? `<p><b>Talento:</b> ${esc(b.feat)}</p>` : ''}${b.tool ? `<p><b>Ferramenta:</b> ${esc(b.tool)}</p>` : ''}${b.equip ? `<p><b>Equipamento:</b> ${esc(b.equip)}</p>` : ''}${fmtText(b.text || '')}`)).join('');

@@ -503,6 +503,39 @@ export function fmtText(t) {
   return String(t || '').replace(/-\n(?=[a-z])/g, '').split(/\n{2,}|(?<=[.:!?”"])\n(?=[A-Z•(“"])|\n(?=[•●▪])/).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean)
     .map((p) => esc(p).replace(/^([A-Z][^.:]{1,60}?[.:])\s/, '<b>$1</b> ')).map((p) => `<p>${p}</p>`).join('');
 }
+// ------------------------------------------------------------ espécies (raças): texto dos livros arrumado
+const TYPE_PT = { Humanoid: 'Humanoide', Construct: 'Constructo', Fey: 'Fada', Undead: 'Morto-vivo', Monstrosity: 'Monstruosidade', Plant: 'Planta', Elemental: 'Elemental', Dragon: 'Dragão', Celestial: 'Celestial', Fiend: 'Corruptor', Aberration: 'Aberração', Beast: 'Fera', Ooze: 'Limo' };
+const SIZE_PT = { Tiny: 'Miúdo', Small: 'Pequeno', Medium: 'Médio', Large: 'Grande', 'Small or Medium': 'Pequeno ou Médio' };
+const m1 = (ft) => (Math.round(+ft * 0.3048 * 10) / 10).toLocaleString('pt-BR');
+/** "Medium (4–7 feet tall)" → "Médio (1,2–2,1 m de altura)". */
+export function ptSize(size, text) {
+  const base = SIZE_PT[size] || size || 'Médio';
+  const h = String(text || '').match(/\(([^)]*?)(\d+(?:\.\d+)?)\s*(?:[–-]\s*(\d+(?:\.\d+)?))?\s*feet tall\)/i);
+  if (!h) return base;
+  const pre = /about/i.test(h[1]) ? 'cerca de ' : /over/i.test(h[1]) ? 'mais de ' : /under/i.test(h[1]) ? 'menos de ' : '';
+  return `${base} (${pre}${m1(h[2])}${h[3] ? `–${m1(h[3])}` : ''} m de altura)`;
+}
+const TRAIT_PT = { Renown: 'Renome' };
+/** Texto completo de um traço com os subitens (para fichas e cartões de texto corrido). */
+export const traitFull = (t) => [t.t, ...(t.sub || []).map((x) => `• ${x.n}. ${x.t}`)].join('\n');
+/** HTML de um traço: texto e os subitens numa lista ("Na forma bestial: • Increased Speed …"). */
+export function traitHTML(t) {
+  return `${fmtText(t.t)}${t.sub?.length ? `<ul class="dsub">${t.sub.map((x) => `<li><b>${esc(x.n)}.</b> ${esc(x.t)}</li>`).join('')}</ul>` : ''}`;
+}
+export const traitName = (n) => TRAIT_PT[n] || n;
+/** Etiquetas de uma espécie: tipo, tamanho, deslocamento, visão no escuro, resistências. */
+export function speciesChips(sp, speed) {
+  const all = (sp.traits || []).flatMap((t) => [t, ...(t.sub || [])]);
+  const txt = all.map((t) => `${t.n}. ${t.t}`).join(' ');
+  const dv = (txt.match(/Darkvision[^.]*?(\d+) feet/i) || [])[1];
+  const res = [...new Set([...txt.matchAll(/Resistance to (\w+)(?: damage)?(?: and (\w+) damage)?/gi)].flatMap((m) => [m[1], m[2]]).filter((x) => x && DTYPE_PT[x.toLowerCase()]).map((x) => DTYPE_PT[x.toLowerCase()]))];
+  const ft = speed || sp.speed || 30;
+  const chip = (k, v) => `<span class="dchip"><small>${k}</small>${v}</span>`;
+  const m = (f) => `${(f / 5 * 1.5).toLocaleString('pt-BR')} m`; // 1 quadrado = 5 pés = 1,5 m, como nos livros em português
+  return [chip('TIPO', esc(TYPE_PT[sp.type] || sp.type || 'Humanoide')), chip('TAMANHO', esc(ptSize(sp.size, sp.sizeText))), chip('DESLOCAMENTO', `${ft} ft · ${m(ft)}`),
+    dv ? chip('VISÃO NO ESCURO', `${dv} ft · ${m(+dv)}`) : '', res.length ? chip('RESISTÊNCIA', esc(res.join(', '))) : ''].join('');
+}
+const DTYPE_PT = { acid: 'ácido', cold: 'frio', fire: 'fogo', force: 'energia', lightning: 'elétrico', necrotic: 'necrótico', poison: 'veneno', psychic: 'psíquico', radiant: 'radiante', thunder: 'trovejante', bludgeoning: 'concussão', piercing: 'perfurante', slashing: 'cortante' };
 const LV = (l) => (l ? `${l}º círculo` : 'Truque');
 export const compTxt = (sp) => [sp.comp?.v && 'V', sp.comp?.s && 'S', sp.comp?.m && `M (${sp.comp.m})`].filter(Boolean).join(', ');
 // tempo, alcance e duração vêm dos livros em inglês: a parte fixa ganha tradução

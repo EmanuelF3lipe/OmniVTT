@@ -16,7 +16,8 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - `web/js/`
   - `main.js` (entrada), `net.js` (WebSocket, `send`, `on`, estado global `S`), `ui.js` (painéis, combate, barra de turno),
     `iso.js` (mapa isométrico, câmera, zoom, toque/pinça), `sheets.js`, `extras.js`, `fx.js`, `voice.js`.
-  - D&D: `dnd.js` (HUD do token, combate, turno), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
+  - D&D: `dnd.js` (HUD do token, combate, turno; `speciesChips`/`traitHTML` para exibir espécies), `dnd-pt.js`
+    (nomes de armas/armaduras/ferramentas/equipamento em português só na tela — as regras guardam o nome em inglês), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
     `dnd-rules.js` (regras derivadas), `dnd-data.js`, `dnd-comp.js` (compêndio), `dnd-icons.js`.
   - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
     implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`.
@@ -44,6 +45,11 @@ Mortos (condição `dead`) são pulados. Efeitos de início de turno rodam no cl
 Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendrive/nuvem) a pasta `data/` inteira, ou pelo menos:
 
 - `data/dnd/books.json` — conteúdo dos livros de D&D (PHB/MM/DMG) importado pelos scripts de `tools/dnd-import`.
+  Depois de importar (ou ao copiar um `books.json` antigo de outro PC), rode os consertos: `node tools/dnd-import/feat-fix.js`
+  e `node tools/dnd-import/species-fix.js` — este remonta as espécies (raças) a partir das janelas sobrepostas do
+  extrator antigo: descrição (`desc`), tipo/tamanho/deslocamento, traços separados e sublistas em `traits[].sub`
+  (ex.: Darkflight do Worgen). Ele guarda os originais em `books.antes-species-fix.json` e sempre parte deles
+  (rodar de novo dá o mesmo resultado). `--dry` só mostra o relatório; `--show=nome` imprime o texto de uma espécie.
 - `data/assets/` — mapas, tokens e PDFs enviados (Cyberpunk etc.).
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 
