@@ -11,6 +11,7 @@ import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
 import { drawLwfx, initLwfx, lwfxLock } from './lwfx.js';
 import { derived as cprDerived } from './cpr.js';
 import { derive as dndDerive, isDNDActor } from './dnd.js';
+import { derive as daDerive, isDAActor } from './da.js';
 const isCPRKind = (k) => k === 'edge' || k === 'cnpc';
 const cprMove = (a, t) => ((t?.conds || []).includes('CAI') || (t?.conds || []).includes('AGR') ? 0 : cprDerived(a).move);
 
@@ -64,7 +65,7 @@ export const V = {
 export function unitInfo() {
   const sys = S.world?.system;
   if (sys === 'dnd') return { per: 5, u: 'ft' };
-  if (sys === 'cyberpunk') return { per: 2, u: 'm' };
+  if (sys === 'cyberpunk' || sys === 'dragonage') return { per: 2, u: 'm' };
   if (sys === 'shadowops') return { per: M_PER_CELL, u: 'm' };
   return { per: 1, u: 'esp.' };
 }
@@ -1348,6 +1349,7 @@ function onDown(ev) {
         speed: isCPRKind(actor?.kind) ? cprMove(actor, t) : actor?.kind === 'cveh' ? +d?.move || 0 : isSOKind(actor?.kind) ? soMoveCells(actor, t) : Number(d?.speed) || 0,
         so: S.world.system === 'shadowops', cpr: S.world.system === 'cyberpunk', dnd: S.world.system === 'dnd',
       };
+      if (S.world.system === 'dragonage' && actor && isDAActor(actor)) { try { V.drag.speed = Math.floor(daDerive(actor).speed / 2); } catch { /* ficha incompleta */ } }
       if (V.drag.dnd && actor && isDNDActor(actor)) { try { const D = dndDerive(actor); V.drag.speedFt = D.speed; V.drag.speed = Math.floor(D.speed / 5); } catch { /* ficha incompleta */ } }
     }
   } else {
@@ -1630,7 +1632,7 @@ async function onDrop(ev) {
   let actorId = a.id, name = a.name;
   const proto = a.data?._proto || a.id;
   const placed = Object.values(S.world.scenes).some((x) => Object.values(x.tokens).some((t) => t.actor === a.id));
-  const many = a.kind === 'npc' || a.kind === 'fig' || a.kind === 'cnpc' || a.kind === 'dmon';
+  const many = a.kind === 'npc' || a.kind === 'fig' || a.kind === 'cnpc' || a.kind === 'dmon' || a.kind === 'aadv';
   if (many || placed) {
     const n = Object.values(S.world.actors).filter((x) => x.data?._proto === proto).length + (many ? 1 : 2);
     name = `${S.world.actors[proto]?.name || a.name} ${n}`;
@@ -1640,7 +1642,7 @@ async function onDrop(ev) {
     scene: sc.id,
     token: {
       actor: actorId, name, x: cell.x, y: cell.y,
-      size: a.kind === 'pilot' ? 0.5 : a.kind === 'dmon' ? ({ tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 }[a.data?.mon?.size] || 1) : a.kind === 'dchar' ? (a.data?.size === 'large' ? 2 : 1) : Number(a.data?.size) || 1,
+      size: a.kind === 'pilot' ? 0.5 : a.kind === 'dmon' ? ({ tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4 }[a.data?.mon?.size] || 1) : a.kind === 'dchar' ? (a.data?.size === 'large' ? 2 : 1) : isDAActor(a) ? Number(a.data?.size) || 1 : Number(a.data?.size) || 1,
       color: a.data?.accent || (many ? '#e0483a' : '#4aa3ff'),
       hidden: false, elev: 0, conds: [],
     },
@@ -1770,7 +1772,7 @@ export function initIso() {
     if (!was || !sc || !fxOn('weapon-fx')) return;
     for (const t of Object.values(sc.tokens)) {
       if (t.actor !== id) continue;
-      if (now.dead && !was.dead && S.world.system === 'dnd') floatText(t.id, a.kind === 'dchar' ? 'CAIU' : 'DERROTADO', '#ff4a36', true);
+      if (now.dead && !was.dead && (S.world.system === 'dnd' || S.world.system === 'dragonage')) floatText(t.id, a.kind === 'dchar' || a.kind === 'achar' ? 'CAIU' : 'DERROTADO', '#ff4a36', true);
       else if (now.dead && !was.dead) {
         if (!lancerBoom(t.id)) { boomFx(t.id, 1.5); sfx('boom'); }
         floatText(t.id, 'DESTRUÍDO', '#ff4a36', true);

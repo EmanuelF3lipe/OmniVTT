@@ -10,6 +10,8 @@ import { isSOActor, soSheetHTML, soSheetTitle, soAct, soOnChange } from './shado
 import { isCPRActor, cprSheetHTML, cprSheetTitle, cprAct, cprOnChange, cprSheetChange } from './cpr.js';
 import { isDNDActor } from './dnd.js';
 import { dndSheetHTML, dndSheetTitle, dndAct, dndOnChange, dndSheetChange } from './dnd-sheet.js';
+import { isDAActor } from './da.js';
+import { daSheetHTML, daSheetTitle, daAct, daOnChange, daSheetChange } from './da-sheet.js';
 import { weaponClass } from './lancer-jb2a.js';
 
 const wins = new Map();
@@ -536,6 +538,7 @@ async function act(w, a, b, ev) {
   if (isSOActor(a) && !['close', 'tab', 'open', 'img', 'noimg'].includes(ds.act)) return soAct(w, a, b);
   if (isCPRActor(a) && !['close', 'tab', 'open', 'img', 'noimg'].includes(ds.act)) return cprAct(w, a, b);
   if (isDNDActor(a) && !['close', 'tab', 'open', 'img', 'noimg'].includes(ds.act)) return dndAct(w, a, b, ev);
+  if (isDAActor(a) && !['close', 'tab', 'open', 'img', 'noimg'].includes(ds.act)) return daAct(w, a, b, ev);
   switch (ds.act) {
     case 'close': return closeSheet(a.id);
     case 'tab': w.tab = ds.tab; return renderSheet(w);
@@ -653,14 +656,15 @@ function renderSheet(w) {
   const act0 = document.activeElement;
   const focus = w.el.contains(act0) && act0.dataset?.path ? { path: act0.dataset.path, value: act0.value, s: act0.selectionStart } : null;
 
-  $('.ttl', w.el).textContent = isDNDActor(a) ? dndSheetTitle(a) : isCPRActor(a) ? cprSheetTitle(a) : isSOActor(a) ? soSheetTitle(a) : `${a.kind === 'pilot' ? 'PILOTO' : a.kind === 'npc' ? 'NPC' : 'MECH'} // ${a.name}`;
+  $('.ttl', w.el).textContent = isDAActor(a) ? daSheetTitle(a) : isDNDActor(a) ? dndSheetTitle(a) : isCPRActor(a) ? cprSheetTitle(a) : isSOActor(a) ? soSheetTitle(a) : `${a.kind === 'pilot' ? 'PILOTO' : a.kind === 'npc' ? 'NPC' : 'MECH'} // ${a.name}`;
   w.el.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(a.data?.accent || '') ? a.data.accent : '#4aa3ff');
   w.el.style.setProperty('--mf', mfOf(a).color || (/^#[0-9a-f]{6}$/i.test(a.data?.accent || '') ? a.data.accent : '#4aa3ff'));
   w.el.classList.toggle('so', isSOActor(a));
   w.el.classList.toggle('cpr', isCPRActor(a));
   w.el.classList.toggle('dnd', isDNDActor(a));
-  w.el.classList.toggle('lx', !isDNDActor(a) && !isCPRActor(a) && !isSOActor(a));
-  body.innerHTML = isDNDActor(a) ? dndSheetHTML(a, w) : isCPRActor(a) ? cprSheetHTML(a, w) : isSOActor(a) ? soSheetHTML(a, w) : a.kind === 'pilot' ? pilotHTML(a, w) : mechHTML(a, w);
+  w.el.classList.toggle('da', isDAActor(a));
+  w.el.classList.toggle('lx', !isDNDActor(a) && !isCPRActor(a) && !isSOActor(a) && !isDAActor(a));
+  body.innerHTML = isDAActor(a) ? daSheetHTML(a, w) : isDNDActor(a) ? dndSheetHTML(a, w) : isCPRActor(a) ? cprSheetHTML(a, w) : isSOActor(a) ? soSheetHTML(a, w) : a.kind === 'pilot' ? pilotHTML(a, w) : mechHTML(a, w);
   if (!canControl(a)) {
     w.el.classList.add('readonly');
     for (const el of $$('input,textarea,select,button', body)) if (el.dataset.act !== 'tab' && el.dataset.act !== 'open') el.disabled = true;
@@ -710,7 +714,7 @@ export function openSheet(id) {
   el.style.top = 56 + (n % 6) * 26 + 'px';
   el.style.zIndex = topZ();
   $('#windows').append(el);
-  w = { el, id, tab: isSOActor(a) || isCPRActor(a) || isDNDActor(a) ? (a.kind === 'dmon' ? 'bloco' : 'ficha') : a.kind === 'pilot' ? 'perfil' : 'status' };
+  w = { el, id, tab: isSOActor(a) || isCPRActor(a) || isDNDActor(a) || isDAActor(a) ? (a.kind === 'dmon' ? 'bloco' : 'ficha') : a.kind === 'pilot' ? 'perfil' : 'status' };
   el.dataset.actor = id;
   wins.set(id, w);
 
@@ -736,6 +740,7 @@ export function openSheet(id) {
     const actor = S.world.actors[id];
     if (actor && isCPRActor(actor) && cprSheetChange(actor, t)) return;
     if (actor && isDNDActor(actor) && dndSheetChange(actor, t)) return;
+    if (actor && isDAActor(actor) && daSheetChange(actor, t)) return;
     if (!path || !actor) return;
     let v;
     if (t.type === 'checkbox') v = t.checked;
@@ -746,6 +751,7 @@ export function openSheet(id) {
     if (isSOActor(actor)) { setPath(actor, path, v); soOnChange(actor, path); }
     if (isCPRActor(actor)) { setPath(actor, path, v); cprOnChange(actor, path); }
     if (isDNDActor(actor)) { setPath(actor, path, v); dndOnChange(actor, path); }
+    if (isDAActor(actor)) { setPath(actor, path, v); daOnChange(actor, path); }
   });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');

@@ -134,7 +134,7 @@ pub struct World {
     /// Módulos ligados/desligados: { id: bool }.
     #[serde(default = "empty_obj")]
     pub modules: Value,
-    /// Sistema de jogo da mesa: "lancer", "shadowops" ou "cyberpunk".
+    /// Sistema de jogo da mesa: "lancer", "shadowops", "cyberpunk", "dnd" ou "dragonage".
     #[serde(default = "default_system")]
     pub system: String,
     /// Estado de operação (Shadow Ops): Alerta, Rastreio, Distância, recursos da célula.
@@ -145,7 +145,7 @@ pub struct World {
     pub folders: BTreeMap<String, Value>,
 }
 
-pub const SYSTEMS: [&str; 4] = ["lancer", "shadowops", "cyberpunk", "dnd"];
+pub const SYSTEMS: [&str; 5] = ["lancer", "shadowops", "cyberpunk", "dnd", "dragonage"];
 
 fn default_system() -> String {
     "lancer".into()
@@ -360,6 +360,83 @@ fn dnd_scene() -> Scene {
     }
 }
 
+/// Cena inicial do Dragon Age: ruínas de uma fortaleza tevinter nos Ermos Korcari — pântano, pedra velha e mata.
+fn da_scene() -> Scene {
+    // terrenos: 2 terra, 3 grama, 5 rocha, 6 água · objetos: 1 árvore, 2 pedra, 3 caixote, 7 terreno difícil, 9 torre, 11 arbusto
+    let (w, h) = (28usize, 22usize);
+    let mut cells = vec![Cell(0, 3, 0); w * h];
+    {
+        let mut set = |x: usize, y: usize, c: Cell| {
+            if x < w && y < h {
+                cells[y * w + x] = c;
+            }
+        };
+        // trilha de terra que atravessa o mapa
+        for x in 0..w {
+            let y = 12 + (x % 7) / 3;
+            set(x, y, Cell(0, 2, 0));
+            set(x, y + 1, Cell(0, 2, 0));
+        }
+        // pântano a sudoeste (água rasa e terreno difícil)
+        for y in 15..22 {
+            for x in 0..9 {
+                if (x + y) % 3 != 0 {
+                    set(x, y, Cell(0, 6, 0));
+                } else {
+                    set(x, y, Cell(0, 3, 7));
+                }
+            }
+        }
+        // ruínas: muralha de pedra quebrada, pátio e a torre caída
+        for x in 15..25 {
+            if x != 19 && x != 20 {
+                set(x, 2, Cell(2, 5, 0));
+                set(x, 9, Cell(2, 5, 0));
+            }
+        }
+        for y in 2..10 {
+            if y != 5 {
+                set(15, y, Cell(2, 5, 0));
+                set(24, y, Cell(2, 5, 0));
+            }
+        }
+        for y in 3..9 {
+            for x in 16..24 {
+                set(x, y, Cell(0, 5, 0));
+            }
+        }
+        set(22, 4, Cell(0, 5, 9));
+        for (x, y) in [(17, 4), (18, 7), (21, 6)] {
+            set(x, y, Cell(0, 5, 2));
+        }
+        for (x, y) in [(16, 8), (23, 7)] {
+            set(x, y, Cell(0, 5, 3));
+        }
+        // mata
+        for (x, y) in [(1, 1), (3, 3), (6, 1), (2, 7), (5, 6), (9, 3), (11, 7), (12, 1), (26, 1), (27, 6), (26, 11), (25, 18), (21, 20), (14, 18), (11, 20), (17, 16), (10, 16)] {
+            set(x, y, Cell(0, 3, 1));
+        }
+        for (x, y) in [(4, 9), (8, 9), (13, 5), (19, 17), (23, 15), (27, 15)] {
+            set(x, y, Cell(0, 3, 11));
+        }
+        for (x, y) in [(7, 4), (13, 16), (24, 12)] {
+            set(x, y, Cell(0, 3, 2));
+        }
+    }
+    Scene {
+        id: new_id(),
+        name: "Ruínas nos Ermos".into(),
+        w,
+        h,
+        cells,
+        tokens: BTreeMap::new(),
+        bg: "#0d0a08".into(),
+        templates: BTreeMap::new(),
+        view: "2d".into(),
+        img: Value::Null,
+    }
+}
+
 fn demo_scene() -> Scene {
     let (w, h) = (24usize, 24usize);
     let mut cells = vec![Cell(0, 3, 0); w * h];
@@ -445,6 +522,9 @@ impl World {
         }
         if system == "dnd" {
             s = dnd_scene();
+        }
+        if system == "dragonage" {
+            s = da_scene();
         }
         let id = s.id.clone();
         let mut scenes = BTreeMap::new();
@@ -572,10 +652,10 @@ impl World {
             "actor.create" => {
                 let kind = s("kind");
                 // pilot/mech/npc: LANCER · agent/fig: Shadow Ops (agente e figurante)
-                if !["pilot", "mech", "npc", "agent", "fig", "edge", "cnpc", "cveh", "dchar", "dmon"].contains(&kind.as_str()) {
+                if !["pilot", "mech", "npc", "agent", "fig", "edge", "cnpc", "cveh", "dchar", "dmon", "achar", "aadv"].contains(&kind.as_str()) {
                     return Err("Tipo de ator inválido".into());
                 }
-                if kind == "npc" || kind == "fig" || kind == "cnpc" || kind == "dmon" {
+                if kind == "npc" || kind == "fig" || kind == "cnpc" || kind == "dmon" || kind == "aadv" {
                     need_gm()?;
                 }
                 let name = trunc(&s("name"), 80);

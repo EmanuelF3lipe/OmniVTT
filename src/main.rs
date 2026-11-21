@@ -305,6 +305,7 @@ async fn main() {
         .route("/api/library/delete", post(library_del))
         .route("/assets/:name", get(asset))
         .route("/api/dnd/:name", get(dnd_data))
+        .route("/api/da/:name", get(da_data))
         .route("/api/pack/:name", get(pack_status).post(pack_start))
         .route("/packs/:name/*path", get(pack_file))
         .fallback(static_file)
@@ -627,11 +628,20 @@ async fn asset(State(app): State<Arc<App>>, Path(name): Path<String>) -> Respons
 /// D&D 5e: conteúdo extraído dos livros do anfitrião (data/dnd/*.json). Fica só no computador dele
 /// e é entregue aos jogadores da mesa; não vai embutido no programa.
 async fn dnd_data(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
+    sys_data(&app, "dnd", name).await
+}
+
+/// Dragon Age RPG: idem, em data/dragonage (core.json com as regras, books.json com o texto dos livros).
+async fn da_data(State(app): State<Arc<App>>, Path(name): Path<String>) -> Response {
+    sys_data(&app, "dragonage", name).await
+}
+
+async fn sys_data(app: &App, dir: &str, name: String) -> Response {
     let ok = !name.is_empty() && !name.contains("..") && name.ends_with(".json") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
     if !ok {
         return (StatusCode::BAD_REQUEST, "nome inválido").into_response();
     }
-    match tokio::fs::read(app.data_dir.join("dnd").join(&name)).await {
+    match tokio::fs::read(app.data_dir.join(dir).join(&name)).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, "application/json".to_string()), (header::CACHE_CONTROL, "no-cache".to_string())], bytes).into_response(),
         Err(_) => (StatusCode::NOT_FOUND, "404").into_response(),
     }

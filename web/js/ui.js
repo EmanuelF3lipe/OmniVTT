@@ -18,6 +18,7 @@ import { lancerHudHTML, lancerHudClick, initLancer } from './lancer-hud.js';
 import { isCPR, isCPRActor, cprDefaults, cprHudHTML, cprHudClick, cprHudKey, cprMsgExtra, cprChatClick, cprCombatHTML, cprCombatClick, cprCombatChange, initCPR } from './cpr.js';
 import { netMsgExtra } from './cpr-net.js';
 import { isDND, isDNDActor, dndDefaults, dndHudHTML, dndHudClick, dndHudKey, dndMsgExtra, dndChatClick, dndCombatHTML, dndCombatClick, dndCombatChange, dndTurnBarHTML, dndTurnBarClick, initDND } from './dnd.js';
+import { isDA, isDAActor, daDefaults, daHudHTML, daHudClick, daHudKey, daWrap, daChatClick, daCombatHTML, daCombatClick, daCombatChange, daTurnBarHTML, daTurnBarClick, initDA } from './da.js';
 
 const LS = (k, v) => (v === undefined ? localStorage.getItem('lvtt.' + k) : localStorage.setItem('lvtt.' + k, v));
 
@@ -26,7 +27,7 @@ const isHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostn
 function modulesHTML(state, sys = S.world?.system || 'lancer') {
   const on = (m) => (typeof state?.[m.id] === 'boolean' ? state[m.id] : m.def);
   return `<h4>MÓDULOS</h4>${MODULES.filter((m) => !m.sys || m.sys === sys).map((m) => `<label class="mod ${on(m) ? 'on' : ''}" title="${esc(m.desc)}"><input type="checkbox" data-mod="${m.id}" ${on(m) ? 'checked' : ''} ${isHost() ? '' : 'disabled'}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('')}
-    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk', 'lancer'].includes(sys) ? jb2aBoxHTML(sys) : ''}`;
+    ${isHost() ? '' : '<p class="hint">Só o computador anfitrião liga ou desliga módulos.</p>'}${['dnd', 'cyberpunk', 'lancer', 'dragonage'].includes(sys) ? jb2aBoxHTML(sys) : ''}`;
 }
 // ---------------------------------------------- pacotes de animações e sons (D&D)
 // Ficam em data/fx/jb2a e data/sfx/psfx, fora do programa: o anfitrião baixa uma vez e o servidor entrega aos jogadores.
@@ -186,6 +187,7 @@ function initLogin() {
     document.body.classList.toggle('sys-so', (LS('system') || 'lancer') === 'shadowops');
     document.body.classList.toggle('sys-cpr', (LS('system') || 'lancer') === 'cyberpunk');
     document.body.classList.toggle('sys-dnd', (LS('system') || 'lancer') === 'dnd');
+    document.body.classList.toggle('sys-da', (LS('system') || 'lancer') === 'dragonage');
     document.body.classList.toggle('sys-lancer', (LS('system') || 'lancer') === 'lancer');
     drawEnter(); drawTables();
     ml.innerHTML = modulesHTML(info.modules || {}, info.mesa?.system || 'lancer') + '<p class="hint">Os módulos valem para a mesa aberta.</p>';
@@ -213,12 +215,12 @@ function initLogin() {
 // ------------------------------------------------------------ nova cena
 function openSceneDialog() {
   const m = $('#modal');
-  let file = null, dims = null, view = isSO() || isCPR() ? '2d' : 'iso';
+  let file = null, dims = null, view = isSO() || isCPR() || isDA() ? '2d' : 'iso';
   m.innerHTML = `<div class="dlg scdlg"><h3>NOVA CENA</h3>
     <label class="fld"><span>NOME</span><input type="text" id="scname" style="font-family:var(--ui)" placeholder="Nova cena"></label>
     <h4>VISÃO</h4>
     <div class="row"><button data-view="iso" class="${view === 'iso' ? 'on' : ''}">◆ Isométrica</button><button data-view="2d" class="${view === '2d' ? 'on' : ''}">▦ 2D (vista de cima)</button></div>
-    ${isSO() ? '<p class="hint">Shadow Ops: cada quadrado vale 1,5 m (mover 6 m = 4 quadrados; correr 12 m = 8).</p>' : ''}${isCPR() ? '<p class="hint">Cyberpunk RED: cada quadrado vale 2 m; a Ação de Movimento anda MOVE quadrados.</p>' : ''}
+    ${isSO() ? '<p class="hint">Shadow Ops: cada quadrado vale 1,5 m (mover 6 m = 4 quadrados; correr 12 m = 8).</p>' : ''}${isCPR() ? '<p class="hint">Cyberpunk RED: cada quadrado vale 2 m; a Ação de Movimento anda MOVE quadrados.</p>' : ''}${isDA() ? '<p class="hint">Dragon Age: cada quadrado vale 2 metros (Velocidade 10 = 5 quadrados).</p>' : ''}
     <h4>TAMANHO DA GRADE (em células)</h4>
     <div class="row"><label class="fld"><span>LARGURA</span><input type="number" id="scw" min="4" max="64" value="24"></label><label class="fld"><span>ALTURA</span><input type="number" id="sch" min="4" max="64" value="24"></label></div>
     <h4>MAPA (opcional)</h4>
@@ -403,6 +405,7 @@ function initHud() {
     if (isSO()) return void (el.innerHTML = soHudHTML(t, a));
     if (isCPR()) return void (el.innerHTML = cprHudHTML(t, a));
     if (isDND()) return void (el.innerHTML = dndHudHTML(t, a));
+    if (isDA()) return void (el.innerHTML = daHudHTML(t, a));
     el.innerHTML = lancerHudHTML(t, a);
   };
   const upd = (patch) => send('token.update', { scene: viewSceneId(), id: V.sel, patch });
@@ -415,7 +418,8 @@ function initHud() {
     if (isSO() && soHudClick(e, t, a)) return;
     if (isCPR() && cprHudClick(e, t, a)) return;
     if (isDND() && dndHudClick(e, t, a)) return;
-    if (!isSO() && !isCPR() && !isDND() && lancerHudClick(e, t, a, draw)) return;
+    if (isDA() && daHudClick(e, t, a)) return;
+    if (!isSO() && !isCPR() && !isDND() && !isDA() && lancerHudClick(e, t, a, draw)) return;
     if (d.adj) {
       const [, k] = d.adj.split('.');
       send('actor.set', { id: a.id, path: d.adj, value: clamp((+a.data[k].cur || 0) + +d.d, 0, 999) });
@@ -465,6 +469,7 @@ function initHud() {
     const t = viewScene()?.tokens[V.sel];
     const a = t && S.world.actors[t.actor];
     if (isDND() && a && dndHudKey(e, t, a)) e.preventDefault();
+    if (isDA() && a && daHudKey(e, t, a)) e.preventDefault();
     if (isCPR() && a && cprHudKey(e, t, a)) e.preventDefault();
   });
   for (const ev of ['sel', 'tokens', 'actor', 'reset', 'scenes']) on(ev, draw);
@@ -490,6 +495,7 @@ function msgHTML(m) {
   // uma mensagem com dados inesperados não pode apagar o chat inteiro
   try {
     if (isDND()) return dndWrap(m, msgHTML0(m));
+    if (isDA()) return daWrap(m, msgHTML0(m));
     return msgHTML0(m);
   } catch (e) {
     console.error('Mensagem do chat ilegível', m, e);
@@ -509,7 +515,7 @@ function msgHTML0(m) {
   const acc = r.acc ? `<span class="acc ${r.acc > 0 ? 'pos' : 'neg'}">${r.acc > 0 ? 'Precisão' : 'Dificuldade'} ${Math.abs(r.acc)}: [${r.accDice.join(', ')}] → ${r.accVal > 0 ? '+' : ''}${r.accVal}</span>` : '';
   const isAtk = r.dice.length === 1 && r.dice[0].s === 20;
   let extra = isCPR() ? cprMsgExtra(m) + netMsgExtra(m) : isSO() ? soMsgExtra(m) : '';
-  if (isDND()) extra = ' ';
+  if (isDND() || isDA()) extra = ' ';
   if (extra) {
     // Shadow Ops: resultado pela margem
   } else if (m.meta?.table) {
@@ -547,6 +553,7 @@ function initChat() {
     if (isSO() && soChatClick(e)) return;
     if (isCPR() && cprChatClick(e)) return;
     if (isDND() && dndChatClick(e)) return;
+    if (isDA() && daChatClick(e)) return;
     const b = e.target.closest('[data-applydmg]');
     if (!b) return;
     const m = S.world.chat.find((x) => x.id === b.dataset.applydmg);
@@ -590,7 +597,7 @@ function addCombatants(tokens) {
 function initCombat() {
   const el = $('#tab-combat');
   const draw = () => {
-    if (isSO() || isCPR() || isDND()) { if (!el.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') el.innerHTML = isDND() ? dndCombatHTML() : isCPR() ? cprCombatHTML() : soCombatHTML(); return; }
+    if (isSO() || isCPR() || isDND() || isDA()) { if (!el.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') el.innerHTML = isDND() ? dndCombatHTML() : isDA() ? daCombatHTML() : isCPR() ? cprCombatHTML() : soCombatHTML(); return; }
     const cb = S.world.combat;
     const rows = cb.list.map((c) => {
       const t = S.world.scenes[c.scene]?.tokens[c.token];
@@ -610,7 +617,7 @@ function initCombat() {
       ${cb.active ? side(false, 'JOGADORES') + side(true, 'OPOSIÇÃO') : '<p class="hint">O Mestre adiciona tokens ao combate (selecione um token e clique em “+ Combate”, ou use “+ Todos da cena”).</p>'}
       <p class="hint">LANCER não usa iniciativa numérica: os lados alternam turnos. Um jogador age, depois um NPC, até todos terem agido — então começa a próxima rodada.</p>`;
   };
-  el.onchange = (e) => { if (isSO()) soCombatChange(e); if (isCPR()) cprCombatChange(e); if (isDND()) dndCombatChange(e); };
+  el.onchange = (e) => { if (isSO()) soCombatChange(e); if (isCPR()) cprCombatChange(e); if (isDND()) dndCombatChange(e); if (isDA()) daCombatChange(e); };
   el.onclick = (e) => {
     const b = e.target.closest('button');
     const row = e.target.closest('.cbt');
@@ -618,6 +625,7 @@ function initCombat() {
     if (isSO() && soCombatClick(e)) return;
     if (isCPR() && cprCombatClick(e)) return;
     if (isDND() && dndCombatClick(e)) return;
+    if (isDA() && daCombatClick(e)) return;
     if (e.target.tagName === 'INPUT') return;
     if (b?.dataset.acted) {
       const c = cb.list.find((x) => x.id === b.dataset.acted);
@@ -655,6 +663,7 @@ const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'pt');
 const nrm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function actorSections() {
   if (isDND()) return [['dchar', 'PERSONAGENS', true], ['dmon', 'MONSTROS E NPCs', isGM()]];
+  if (isDA()) return [['achar', 'PERSONAGENS', true], ['aadv', 'ADVERSÁRIOS', isGM()]];
   if (isCPR()) return [['edge', 'EDGERUNNERS', true], ['cnpc', 'NPCs', isGM()], ['cveh', 'VEÍCULOS', true]];
   if (isSO()) return [['agent', 'AGENTES', true], ['fig', 'FIGURANTES', isGM()]];
   return [['pilot', 'PILOTOS', true], ['mech', 'MECHS', true], ['npc', 'NPCs', isGM()]];
@@ -756,6 +765,8 @@ function initActors() {
   const foot = () => {
     if (isDND()) return `<div class="row wrap"><button data-cmd="dbuild" class="primary">🧙 Criar personagem (assistente)</button>${isGM() ? '<button data-cmd="dbest">🐉 Bestiário</button>' : ''}<button data-cmd="dcomp">📖 Compêndio</button></div>
         <p class="hint">Clique para abrir a ficha. Arraste para o mapa para criar o token (cada monstro ganha a sua cópia). O assistente monta o personagem pelos livros da mesa: espécie, classe, antecedente, atributos, perícias, equipamento e magias.</p>`;
+    if (isDA()) return `<div class="row wrap"><button data-cmd="dabuild" class="primary">🐉 Criar personagem (assistente)</button>${isGM() ? '<button data-cmd="daadv">☠ Adversários do livro</button>' : ''}<button data-cmd="dacomp">📖 Compêndio e livros</button></div>
+        <p class="hint">Clique para abrir a ficha. Arraste para o mapa para criar o token (cada adversário ganha a sua cópia). O assistente segue o Livro Básico: habilidades em 3d6, histórico com a tabela de benefícios, classe, focos, talentos, feitiços e equipamento.</p>`;
     if (isCPR()) return `<div class="row wrap"><button data-cmd="cprimport" class="primary">⇩ Importar do Cyberpunk RED Companion</button><button data-cmd="cprshop">◈ Catálogo (Lista Mestra)</button>${isGM() ? '<button data-cmd="cprnpcs">☠ NPCs prontos do livro</button>' : ''}</div>
         <p class="hint">Clique para abrir a ficha. Arraste para o mapa para criar o token (cada NPC ganha a sua cópia). Criação rápida: Pacote Completo, 62 pontos de STAT (2 a 8) e 86 pontos de habilidade; as 13 habilidades básicas começam em 2.</p>`;
     if (isSO()) return `<div class="row"><button data-cmd="pregens" class="primary">⧉ Agentes prontos (Bruma, Lastro, Pulso, Vértice)</button></div>
@@ -831,6 +842,8 @@ function initActors() {
     if (b?.dataset.cmd === 'dbuild') return (await import('./dnd-builder.js')).openBuilder(null);
     if (b?.dataset.cmd === 'dbest') return (await import('./dnd-comp.js')).openBestiary();
     if (b?.dataset.cmd === 'dcomp') { $('[data-tab="dcomp"]')?.click(); return; }
+    if (b?.dataset.cmd === 'dabuild') return (await import('./da-builder.js')).openDaBuilder(null);
+    if (b?.dataset.cmd === 'dacomp' || b?.dataset.cmd === 'daadv') { if (b.dataset.cmd === 'daadv') emit('daCompCat', 'adv'); $('[data-tab="acomp"]')?.click(); return; }
     if (b?.dataset.cmd === 'cprimport') return (await import('./cpr-import.js')).importDialog(null);
     if (b?.dataset.cmd === 'cprshop') return (await import('./cpr-shop.js')).openShop();
     if (b?.dataset.cmd === 'cprnpcs') return (await import('./cpr-comp.js')).openNpcs();
@@ -883,7 +896,8 @@ function initActors() {
     if (b?.dataset.new) {
       const k = b.dataset.new;
       if (k === 'dchar') return (await import('./dnd-builder.js')).openBuilder(null);
-      return send('actor.create', { kind: k, name: { pilot: 'Novo Piloto', mech: 'Novo Mech', npc: 'Novo NPC', agent: 'Novo Agente', fig: 'Novo Figurante', edge: 'Novo Edgerunner', cnpc: 'Novo NPC', dmon: 'Novo Monstro' }[k], data: isDNDActor({ kind: k }) ? dndDefaults(k) : isCPRActor({ kind: k }) ? cprDefaults(k) : isSOActor({ kind: k }) ? soDefaults(k) : defaults(k) });
+      if (k === 'achar') return (await import('./da-builder.js')).openDaBuilder(null);
+      return send('actor.create', { kind: k, name: { pilot: 'Novo Piloto', mech: 'Novo Mech', npc: 'Novo NPC', agent: 'Novo Agente', fig: 'Novo Figurante', edge: 'Novo Edgerunner', cnpc: 'Novo NPC', dmon: 'Novo Monstro', aadv: 'Novo Adversário' }[k], data: isDAActor({ kind: k }) ? daDefaults(k) : isDNDActor({ kind: k }) ? dndDefaults(k) : isCPRActor({ kind: k }) ? cprDefaults(k) : isSOActor({ kind: k }) ? soDefaults(k) : defaults(k) });
     }
     if (b?.dataset.dup) {
       const a = S.world.actors[b.dataset.dup];
@@ -1020,7 +1034,7 @@ function initTable() {
           <div class="row"><input type="password" id="accpw" placeholder="Senha (mín. 4)" class="grow" autocomplete="new-password"><input type="color" id="acccolor" value="#4aa3ff" title="Cor"><button data-cmd="addacc" class="primary">Criar login</button></div>
           ${accs.length ? '<p class="hint">Cada login entra sempre no papel definido aqui. Depois de criar um jogador, escolha-o como DONO na ficha dele. Esqueceu a senha do Mestre? Inicie o programa com <code>--reset-logins</code>.</p>' : ''}`;
       })() : ''}
-      ${isGM() && ['lancer', 'dnd', 'cyberpunk'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
+      ${isGM() && ['lancer', 'dnd', 'cyberpunk', 'dragonage'].includes(S.world.system || 'lancer') ? modulesHTML(S.world.modules) : ''}
       <h4>VISUAL E SOM</h4>
       <div class="row lancer-only"><label class="fld"><span>ESTILO DO MAPA</span><select id="optpx">${[[1, 'Suave (sem pixel)'], [2, 'Pixel art'], [3, 'Pixel art — grosso'], [4, 'Pixel art — retrô']].map(([v, n]) => `<option value="${v}" ${OPT.px === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       <div class="row"><label class="chk"><input type="checkbox" id="optsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos (armas, magias, condições)</span></label>
@@ -1037,7 +1051,7 @@ function initTable() {
         <li>Arraste um token para movê-lo (mostra distância e alcance pela Velocidade)</li><li>Duplo clique no token: abre a ficha · <kbd>Del</kbd>: remove</li>
         ${(S.world.system || 'lancer') === 'lancer' ? `<li>Tokens em pixel art: Retrograde Minis (os que acompanham o sistema Lancer do Foundry)</li>
         <li>Animações de ataque: JB2A — Jules&amp;Ben’s Animated Assets (CC BY-NC-SA 4.0)</li>
-        <li>Chat: <code>/r 2d6+3</code> · <code>/r 1d20+2 acc 1</code> · <code>/r 1d20 acc -2 # motivo</code></li>` : `<li>Chat: <code>/r 1d10+12</code> · <code>/r 3d6 # dano</code></li>${S.world.system === 'dnd' ? '<li>Animações: JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0)</li>' : ''}`}</ul>`;
+        <li>Chat: <code>/r 2d6+3</code> · <code>/r 1d20+2 acc 1</code> · <code>/r 1d20 acc -2 # motivo</code></li>` : `<li>Chat: <code>/r 1d10+12</code> · <code>/r 3d6 # dano</code></li>${['dnd', 'dragonage'].includes(S.world.system) ? '<li>Animações: JB2A — Jules&amp;Ben’s Animated Assets, pacote gratuito (CC BY-NC-SA 4.0)</li>' : ''}${S.world.system === 'dragonage' ? '<li>Testes: 3d6 — o dado vermelho é o Dado do Dragão; números duplos num sucesso dão pontos de façanha</li>' : ''}`}</ul>`;
   };
   el.onchange = (e) => {
     if (e.target.dataset?.mod) return void toggleModule(e);
@@ -1099,9 +1113,10 @@ const SYSTEMS = [
   { id: 'lancer', name: 'LANCER', tag: 'MECHS · LICENÇAS · COMBATE TÁTICO', desc: 'Pilotos e mechs, compêndio completo, criador de inimigos, mapa isométrico ou 2D.', art: 'tokens/Retrograde-Minis-GMS.png', ready: true },
   { id: 'shadowops', name: 'SHADOW OPS', tag: 'ESPIONAGEM · INFILTRAÇÃO · CONSEQUÊNCIAS', desc: 'Agentes, testes d12 com margem, Alerta e Tensão, mapa 2D, compêndio e o guia de playtest em PDF.', glyph: '◢◤', ready: true },
   { id: 'dnd', name: 'D&D 5E', tag: 'MASMORRAS · MAGIA · REGRAS 2014 E 2024', desc: 'Fichas automáticas, assistente de criação pelos seus livros, bestiário, magias, ataques contra a CA, áreas e régua em pés.', glyph: 'd20', ready: true },
+  { id: 'dragonage', name: 'DRAGON AGE', tag: 'THEDAS · O FLAGELO · O DADO DO DRAGÃO', desc: 'Sistema AGE: 3d6 com o Dado do Dragão e façanhas, históricos, classes e especializações, feitiços das escolas, adversários e os livros na mesa.', glyph: '🐉', ready: true },
   { id: 'cyberpunk', name: 'CYBERPUNK RED', tag: 'NIGHT CITY · 2045 · O TEMPO DO VERMELHO', desc: 'Edgerunners, combate com alcance, SP e lesões críticas, netrunning com Black ICE, animações neon e o livro em PDF.', glyph: 'RED', ready: true },
 ];
-const SYSNAME = { lancer: 'LANCER', shadowops: 'SHADOW OPS', cyberpunk: 'CYBERPUNK RED', dnd: 'D&D 5E' };
+const SYSNAME = { lancer: 'LANCER', shadowops: 'SHADOW OPS', cyberpunk: 'CYBERPUNK RED', dnd: 'D&D 5E', dragonage: 'DRAGON AGE' };
 function initHome() {
   const home = $('#home');
   $('#syscards').innerHTML = SYSTEMS.map((x, i) => `<button class="syscard ${x.ready ? '' : 'soon'}" data-sys="${x.id}" style="animation-delay:${i * 0.12}s" ${x.ready ? '' : 'disabled'}>
@@ -1261,7 +1276,7 @@ function initTurnBar() {
   el.className = 'hidden';
   document.body.append(el);
   const draw = () => {
-    const html = S.world && isDND() ? dndTurnBarHTML() : '';
+    const html = S.world && isDND() ? dndTurnBarHTML() : S.world && isDA() ? daTurnBarHTML() : '';
     el.innerHTML = html;
     el.classList.toggle('hidden', !html);
     // mantém a vez à vista quando a fila é maior que a tela
@@ -1269,6 +1284,7 @@ function initTurnBar() {
   };
   el.onclick = (e) => {
     if (isDND() && dndTurnBarClick(e)) return;
+    if (isDA() && daTurnBarClick(e)) return;
     const b = e.target.closest('[data-tbtok]');
     if (b) focusToken(b.dataset.tbtok);
   };
@@ -1279,6 +1295,7 @@ export function initUI() {
   initShadowOps();
   initCPR();
   initDND();
+  initDA();
   initLancer();
   initHome(); initJournal(); initLogin(); initTools(); initEditor(); initTpl(); initExtras(); initHud(); initTabs(); initChat(); initCombat(); initActors(); initScenes(); initTable();
   initCamCtl(); initSideToggle(); initTurnBar();

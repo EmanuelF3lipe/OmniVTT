@@ -1,5 +1,5 @@
 // Módulos: recursos opcionais que o anfitrião liga ou desliga para a mesa inteira.
-// Quase todos são do LANCER; D&D e Cyberpunk RED têm o das animações JB2A + sons PSFX.
+// Quase todos são do LANCER; D&D, Cyberpunk RED e Dragon Age têm o das animações JB2A + sons PSFX.
 // Os demais efeitos de Shadow Ops e Cyberpunk fazem parte do próprio sistema (veja fxOn).
 import { S } from './net.js';
 
@@ -16,6 +16,7 @@ export const MODULES = [
   { id: 'clocks', sys: 'lancer', name: 'Relógios de progresso', def: true, desc: 'Relógios narrativos no topo do mapa.' },
   { id: 'jb2a-dnd', sys: 'dnd', name: 'Animações JB2A e sons PSFX', def: true, desc: 'Magias, ataques, curas, áreas e condições com as animações do JB2A e os sons do PSFX (os mesmos do Foundry). O anfitrião baixa os pacotes uma vez; eles ficam fora do programa.' },
   { id: 'jb2a-cpr', sys: 'cyberpunk', name: 'Animações JB2A e sons PSFX', def: true, desc: 'Tiros, rajadas, chumbo, sniper, granadas, foguetes, lâminas, socos, netrunning, lesões, flatline e cura com as animações do JB2A e os sons do PSFX. Sem os pacotes (ou desligado), usa os efeitos neon desenhados pelo programa.' },
+  { id: 'jb2a-da', sys: 'dragonage', name: 'Animações JB2A e sons PSFX', def: true, desc: 'Feitiços de cada escola (Bola de Fogo, Garra do Inverno, Relâmpago, Cura, Drenar Vida, Punho do Criador…), a Lança Arcana, golpes de cada grupo de armas, flechas e virotes, garras e mordidas das crias das trevas, cura e condições com as animações do JB2A e os sons do PSFX. O anfitrião baixa os pacotes uma vez; eles ficam fora do programa.' },
   { id: 'communicator', sys: 'lancer', name: 'Comunicador', def: true, desc: 'Mensagens com retrato transmitidas para todos.' },
 ];
 

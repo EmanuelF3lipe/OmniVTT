@@ -36,6 +36,7 @@
     <button data-tab="cnet" class="cpr-only" title="NET: arquiteturas, Black ICE e o seu netrunner"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="5" rx="1"/><rect x="4" y="10" width="16" height="5" rx="1"/><rect x="4" y="17" width="16" height="4" rx="1"/><path d="M8 5.5h.01M8 12.5h.01"/></svg><span>NET</span></button>
     <button data-tab="ccomp" class="cpr-only" title="Compêndio: regras, tabelas, programas, Black ICE e o livro em PDF"><svg viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5z"/><path d="M12 6v14"/></svg><span>REGRAS</span></button>
     <button data-tab="dcomp" class="dnd-only" title="Compêndio de D&D: magias, monstros, itens, talentos, condições e regras"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9"/></svg><span>COMPÊNDIO</span></button>
+    <button data-tab="acomp" class="da-only" title="Compêndio de Dragon Age: feitiços, talentos, históricos, façanhas, adversários e os livros"><svg viewBox="0 0 24 24"><path d="M12 2c-1 3-4 4-6 4 0 6 2 11 6 16 4-5 6-10 6-16-2 0-5-1-6-4z"/><path d="M12 7v9M9 10l3 2 3-2"/></svg><span>THEDAS</span></button>
     <button data-tab="journal" title="Diário: notas"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-10 10H5v-5z"/><path d="M13 6l5 5"/></svg><span>DIÁRIO</span></button>
     <button data-tab="table" title="Mesa: jogadores, logins, módulos e opções"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>MESA</span></button>
   </nav>
@@ -43,7 +44,7 @@
   <section id="tab-chat" class="on">
     <div id="chatlog"></div>
     <div id="quick">
-      <button data-x="1d20" class="lancer-only">d20</button><button data-x="1d20" class="dnd-only">d20</button><button data-x="1d4" class="dnd-only">d4</button><button data-x="1d8" class="dnd-only">d8</button><button data-x="1d12" class="dnd-only">d12</button><button data-x="1d100" class="dnd-only">d100</button><button data-x="1d12" class="so-only">d12</button><button data-x="1d10" class="cpr-only">d10</button><button data-x="1d6">d6</button><button data-x="2d6">2d6</button><button data-x="3d6" class="so-only">3d6</button><button data-x="1d3" class="lancer-only">d3</button>
+      <button data-x="1d20" class="lancer-only">d20</button><button data-x="1d20" class="dnd-only">d20</button><button data-x="1d4" class="dnd-only">d4</button><button data-x="1d8" class="dnd-only">d8</button><button data-x="1d12" class="dnd-only">d12</button><button data-x="1d100" class="dnd-only">d100</button><button data-x="1d12" class="so-only">d12</button><button data-x="1d10" class="cpr-only">d10</button><button data-x="2d6+1d6" class="da-only" title="Teste do Dragon Age: 3d6 (o terceiro é o Dado do Dragão)">3d6</button><button data-x="1d6">d6</button><button data-x="2d6">2d6</button><button data-x="3d6" class="so-only">3d6</button><button data-x="1d3" class="lancer-only">d3</button>
       <label class="lancer-only" title="Precisão (+) / Dificuldade (−) para as rolagens rápidas">±<input type="number" id="qacc" value="0" min="-6" max="6"></label>
       <button data-comm="1" title="Comunicador: transmite uma mensagem com retrato para todos">📡</button>
       <button data-clear="1" class="gmonly ghost" title="Limpar chat">🗑</button>
@@ -58,6 +59,7 @@
   <section id="tab-cnet"></section>
   <section id="tab-ccomp"></section>
   <section id="tab-dcomp"></section>
+  <section id="tab-acomp"></section>
   <section id="tab-journal"></section>
   <section id="tab-table"></section>
 </aside>

@@ -2,7 +2,7 @@
 
 Mesa virtual (VTT) para jogar pela rede local ou internet. Um servidor Rust (axum) serve o front-end
 estático e mantém o estado da mesa; o front-end é JavaScript puro (módulos ES, sem bundler).
-Sistemas suportados: **LANCER**, **Shadow Ops**, **Cyberpunk RED** e **D&D 5e (2024)**.
+Sistemas suportados: **LANCER**, **Shadow Ops**, **Cyberpunk RED**, **D&D 5e (2024)** e **Dragon Age RPG** (sistema AGE).
 
 O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem ser em **português do Brasil**.
 
@@ -19,6 +19,9 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   - D&D: `dnd.js` (HUD do token, combate, turno; `speciesChips`/`traitHTML` para exibir espécies), `dnd-pt.js`
     (nomes de armas/armaduras/ferramentas/equipamento em português só na tela — as regras guardam o nome em inglês), `dnd-sheet.js` (ficha), `dnd-builder.js` (criação),
     `dnd-rules.js` (regras derivadas), `dnd-data.js`, `dnd-comp.js` (compêndio), `dnd-icons.js`.
+  - Dragon Age: `da.js` (derivados, testes 3d6 com o Dado do Dragão, façanhas no cartão do chat, ataques, feitiços, HUD, combate,
+    barra de turnos), `da-data.js` (constantes e carga de `/api/da/*.json`), `da-sheet.js` (ficha, adversário, subida de nível),
+    `da-builder.js` (assistente de criação), `da-comp.js` (compêndio, bestiário e leitor dos livros), `da-fx.js` (JB2A/PSFX por feitiço e arma).
   - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
     implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`.
   - LANCER: `sheets.js` (fichas de piloto/mech/NPC; cor do fabricante em `mfOf`: GMS, IPS-N, SSC, HORUS, HA), `lancer-hud.js`
@@ -26,7 +29,8 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
     (macros do Lancer Weapon FX), `compendium.js`, `npcbuilder.js`.
 - `web/dnd/srd.json` — SRD 5.2 (CC-BY) usado pelo D&D. `web/fx/` — animações JB2A (ver `ATTRIBUTION.txt`).
 - `tools/` — `release.sh` (gera os .exe), `make-ico.js`, `build-compendium.js`,
-  `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR).
+  `dnd-import/` (scripts Node que geram `web/dnd/srd.json` e `data/dnd/books.json` a partir de PDFs/OCR; `ocr.ps1 -Lang pt-BR`),
+  `da-import/build.js` (Dragon Age: gera `data/dragonage/core.json` e `books.json`).
 - `installer/` — pacote Rust separado: `OmniVTT-Setup` (instalador que embute `target/release/OmniVTT.exe`)
   e `seticon` (põe o ícone `branding/omni.ico` nos .exe).
 - `data/` — **não vai para o git** (ver abaixo).
@@ -80,6 +84,11 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
   rodapés de página e lixo de tabela. Ordem: feat-fix → species-fix → text-fix (o species-fix refaz as espécies a partir
   dos originais, então o text-fix vem depois). A exibição (`fmtText` em `dnd.js`) segue o 5etools: nome da entrada em
   negrito itálico, listas, títulos em caixa alta e "Rótulo:" em negrito.
+- `data/dragonage/` — Dragon Age RPG. `txt/` tem o texto de cada livro (pdftotext -layout não; `pdftotext -enc UTF-8`, uma página
+  por ``), e `node tools/da-import/build.js [--report]` gera `core.json` (históricos com a tabela de benefícios, classes e
+  poderes por nível, focos, talentos, especializações, feitiços, façanhas, armas, armaduras, adversários) e `books.json`
+  (os 7 livros página a página, para o leitor). Servidos em `/api/da/<nome>.json` (`sys_data` em `main.rs`). `--report` mostra
+  o que foi extraído de cada parte para conferir.
 - `data/assets/` — mapas, tokens e PDFs enviados (Cyberpunk etc.).
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 
@@ -90,6 +99,18 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
   IA): nunca coloque esses arquivos no git, no exe nem no instalador — cada anfitrião baixa a sua cópia.
 
 Sem `data/`, o servidor cria uma mesa vazia e o D&D usa só o SRD.
+
+### Dragon Age RPG (sistema AGE)
+
+Atores `achar` (personagem) e `aadv` (adversário; cada token ganha a sua cópia). Testes: `2d6+1d6+mod` — o servidor mantém a
+ordem, então o 3º d6 é o Dado do Dragão (`ageDice`). Duplo num sucesso = PF iguais ao Dado do Dragão; a escolha vira outra
+mensagem do chat `meta.da.k = "stunts"` apontando `for` para o cartão (`stuntsOf`), que redesenha (Golpe Poderoso/Letal
+somam dados ao dano, Penetrar Armadura corta a armadura, Derrubar/Postura/Escudo de Mana viram condição, Tomar a Iniciativa
+muda a iniciativa). Dano: dados + Força (Percepção nos arcos), metade sem treino no grupo, menos a Armadura (penetrante
+ignora; Treinamento com Armaduras mestre ainda reduz à metade). Feitiço: gasta mana, 3d6 + Magia + foco da escola contra o NA;
+resistência do alvo contra o poder de feitiço (`k.resist`). Condições do token em `CONDITIONS` (`da-data.js`); Defesa,
+Postura e Ataque total acabam no início do turno do dono (`onCombatTurn`). Combate usa as mesmas ops do D&D (`combat.init`,
+`combat.turn`). O CSS do HUD/combate do D&D vale para os dois (`body:is(.sys-dnd, .sys-da)`); o tema próprio é `body.sys-da`.
 
 ### Animações JB2A e sons PSFX (D&D)
 

@@ -17,8 +17,9 @@ const letters = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const isDND = () => S.world?.system === 'dnd';
 const isCPR = () => S.world?.system === 'cyberpunk';
 const isLancer = () => (S.world?.system || 'lancer') === 'lancer';
-/** Os pacotes valem no D&D, no Cyberpunk RED e no LANCER (cada um com o seu módulo). */
-const enabled = () => ((isDND() && modOn('jb2a-dnd')) || (isCPR() && modOn('jb2a-cpr')) || (isLancer() && modOn('jb2a'))) && (LIB.list.length > 0 || LIB.snd.length > 0);
+const isDA = () => S.world?.system === 'dragonage';
+/** Os pacotes valem no D&D, no Cyberpunk RED, no LANCER e no Dragon Age (cada um com o seu módulo). */
+const enabled = () => ((isDND() && modOn('jb2a-dnd')) || (isCPR() && modOn('jb2a-cpr')) || (isLancer() && modOn('jb2a')) || (isDA() && modOn('jb2a-da'))) && (LIB.list.length > 0 || LIB.snd.length > 0);
 
 function parse(p) {
   const f = p.slice(p.lastIndexOf('/') + 1);
@@ -461,6 +462,8 @@ async function onChat(m) {
   }
 }
 
+// condições do Dragon Age com o mesmo efeito das do D&D
+const COND_ALIAS = { derrubado: 'prone', atordoado: 'stunned', paralisado: 'paralyzed', morto: 'dead', envenenado: 'poisoned', cego: 'blinded', amedrontado: 'frightened', adormecido: 'unconscious', inconsciente: 'unconscious', imobilizado: 'restrained', oculto: 'hidden', defesa: 'dodging', postura: 'dodging' };
 const prevConds = new Map();
 function onTokens() {
   const sc = viewScene();
@@ -471,8 +474,9 @@ function onTokens() {
     const now = new Set(t.conds || []);
     prevConds.set(t.id, now);
     if (!was || !live) continue;
-    for (const c of now) {
-      if (was.has(c) || !COND[c]) continue;
+    for (const c0 of now) {
+      const c = COND_ALIAS[c0] || c0;
+      if (was.has(c0) || !COND[c]) continue;
       const [vf, sf] = COND[c];
       const snd = sf?.();
       if (vf) play(pick(vf), { mode: 'at', to: t.id, scale: c === 'prone' ? 0.5 : 0.45, snd });
@@ -488,13 +492,13 @@ function onFx(m) {
 }
 
 /** Peças do motor para outros sistemas (Cyberpunk: cpr-jb2a.js). */
-export const packFx = { ready: () => enabled() && LIB.list.length > 0, pick, sPick, play, sound, sOf, sHit, sSwoosh, sImpact, impactFor };
+export const packFx = { ready: () => enabled() && LIB.list.length > 0, on: () => enabled(), pick, sPick, play, sound, sOf, sHit, sSwoosh, sImpact, impactFor, spellAttack, spellOnTarget, spellArea, weaponAttack, healOn, castCircle, schoolMark, spellDir };
 
 export function initDndFx(redraw) {
   redrawFn = redraw;
   on('chat', (m) => { if (isDND()) onChat(m).catch(() => {}); });
   on('fx', onFx);
   on('tokens', onTokens);
-  on('reset', () => { prevConds.clear(); onTokens(); if (isDND() || isCPR() || isLancer()) loadJb2a(true); });
+  on('reset', () => { prevConds.clear(); onTokens(); if (isDND() || isCPR() || isLancer() || isDA()) loadJb2a(true); });
   on('scenes', () => { prevConds.clear(); onTokens(); });
 }
