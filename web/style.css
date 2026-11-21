@@ -1742,3 +1742,9 @@ body.sys-lancer:not(.theme-cosmic) #login .lbox { box-shadow: 0 0 60px #e8413b1c
 .btrait p { margin: 3px 0; } .btrait.minor { background: transparent; border-style: dashed; opacity: .85; }
 .dsub { margin: 5px 0 2px; padding: 0 0 0 4px; list-style: none; border-left: 2px solid #5a4630; }
 .dsub li { margin: 3px 0; padding-left: 8px; } .dsub li b { color: var(--gold, #c9a227); }
+
+/* ---- D&D: texto das regras no estilo do 5etools ---- */
+.ent-n { font-weight: 700; font-style: italic; color: var(--parch, #f1e6c8); }
+.ent-ul { margin: 4px 0 6px; padding-left: 18px; } .ent-ul li { margin: 2px 0; line-height: 1.45; } .ent-ul li::marker { color: var(--gold, #c9a227); }
+.ent-h { margin: 10px 0 4px !important; font: 700 11px var(--ui) !important; letter-spacing: .1em; text-transform: uppercase; color: var(--gold, #c9a227) !important; border-bottom: 1px solid #3a2e20; padding-bottom: 2px; }
+.ftext p, .bdetail p, .btrait p, .bdesc p, .spcard .ftext p { margin: 0 0 6px; line-height: 1.5; text-align: left; }

@@ -75,6 +75,11 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
   extrator antigo: descrição (`desc`), tipo/tamanho/deslocamento, traços separados e sublistas em `traits[].sub`
   (ex.: Darkflight do Worgen). Ele guarda os originais em `books.antes-species-fix.json` e sempre parte deles
   (rodar de novo dá o mesmo resultado). `--dry` só mostra o relatório; `--show=nome` imprime o texto de uma espécie.
+  Por último, `node tools/dnd-import/text-fix.js`: refaz os parágrafos (quebras do OCR, hifenização), corrige palavras
+  contra o vocabulário do SRD (acentos no lugar de letras, números, apóstrofos, maiúsculas, palavras coladas), tira
+  rodapés de página e lixo de tabela. Ordem: feat-fix → species-fix → text-fix (o species-fix refaz as espécies a partir
+  dos originais, então o text-fix vem depois). A exibição (`fmtText` em `dnd.js`) segue o 5etools: nome da entrada em
+  negrito itálico, listas, títulos em caixa alta e "Rótulo:" em negrito.
 - `data/assets/` — mapas, tokens e PDFs enviados (Cyberpunk etc.).
 - `data/tables/`, `data/tables.json`, `data/library.json` — mesas salvas e biblioteca.
 

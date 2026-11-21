@@ -522,10 +522,32 @@ export function endConc(a) {
 
 // ================================================================ texto e magias
 /** Texto de regras: parágrafos e negrito nos títulos ("Nome. texto"). */
+const FT_LABEL = /^(Skill Proficiencies|Tool Proficienc(?:y|ies)|Languages|Equipment|Feature|Prerequisites?|Ability Scores|Feat|Armor Training|Weapon Proficiencies|Saving Throw Proficiencies|Hit Point Die|Hit Points at Level 1|Primary Ability|Casting Time|Range|Components|Duration|Repeatable|Using a Higher-Level Spell Slot|At Higher Levels|Cantrip Upgrade|Creature Type|Size|Speed)\s*:\s*/i;
+const ftTitle = (s) => s.toLowerCase().replace(/(^|[\s\-(])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|And|In|On|A|An|To|With|From|For|Or)\b/g, (w, x, i) => (i ? w.toLowerCase() : w));
+/**
+ * Texto das regras no estilo do 5etools: parágrafos (linha em branco; nos textos antigos do OCR, ponto final + maiúscula),
+ * nome da entrada em negrito itálico ("Nome." no começo), listas com marcador, títulos em caixa alta e "Rótulo:" em negrito.
+ */
 export function fmtText(t) {
-  // quebras de linha do OCR viram espaço; parágrafo novo só depois de ponto final + maiúscula, linha em branco ou marcador
-  return String(t || '').replace(/-\n(?=[a-z])/g, '').split(/\n{2,}|(?<=[.:!?”"])\n(?=[A-Z•(“"])|\n(?=[•●▪])/).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean)
-    .map((p) => esc(p).replace(/^([A-Z][^.:]{1,60}?[.:])\s/, '<b>$1</b> ')).map((p) => `<p>${p}</p>`).join('');
+  const s = String(t || '').replace(/\r/g, '').replace(/-\n(?=[a-z])/g, '');
+  const paras = (s.includes('\n\n') ? s.split(/\n{2,}|\n(?=[•●▪◦‣])/) : s.split(/(?<=[.:!?”"])\n(?=[A-Z•(“"])|\n(?=[•●▪◦‣])/)).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean);
+  let html = '', list = [];
+  const flush = () => { if (list.length) { html += `<ul class="ent-ul">${list.map((x) => `<li>${x}</li>`).join('')}</ul>`; list = []; } };
+  for (const p of paras) {
+    if (/^[•●▪◦‣]/.test(p)) { list.push(entry(p.replace(/^[•●▪◦‣]\s*/, ''))); continue; }
+    flush();
+    if (p.length <= 48 && /[A-Z]{3}/.test(p) && !/[a-z]{2}/.test(p)) { html += `<h6 class="ent-h">${esc(ftTitle(p))}</h6>`; continue; }
+    html += `<p>${entry(p)}</p>`;
+  }
+  flush();
+  return html;
+}
+function entry(p) {
+  const lm = p.match(FT_LABEL);
+  if (lm) return `<b>${esc(lm[0].trim())}</b> ${esc(p.slice(lm[0].length))}`;
+  // "Nome da Entrada. texto" → nome em negrito itálico (como no 5etools)
+  const m = p.match(/^([A-Z][A-Za-z'’\-]*(?: (?:[A-Z][A-Za-z'’\-]*|of|the|and|to|in|from|with|a|an|or|\([^)]{1,25}\))){0,6}[.:])\s(?=\S)/);
+  return m ? `<b class="ent-n">${esc(m[1])}</b> ${esc(p.slice(m[0].length))}` : esc(p);
 }
 // ------------------------------------------------------------ espécies (raças): texto dos livros arrumado
 const TYPE_PT = { Humanoid: 'Humanoide', Construct: 'Constructo', Fey: 'Fada', Undead: 'Morto-vivo', Monstrosity: 'Monstruosidade', Plant: 'Planta', Elemental: 'Elemental', Dragon: 'Dragão', Celestial: 'Celestial', Fiend: 'Corruptor', Aberration: 'Aberração', Beast: 'Fera', Ooze: 'Limo' };
