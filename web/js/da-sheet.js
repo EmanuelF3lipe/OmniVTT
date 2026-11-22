@@ -23,34 +23,49 @@ export function daSheetTitle(a) {
 // ------------------------------------------------------------------ personagem
 function abilBox(a, D, k) {
   const fs = (a.data.focus || []).filter((f) => f.ab === k);
-  return `<div class="ash-ab" title="${esc(ABD[k])}">
-    <button class="ash-abv" data-act="dtest" data-ab="${k}" title="Teste de ${ABN[k]}">${sg(D.ab[k])}</button>
-    <div class="ash-abn"><b>${ABN[k]}</b>${a.data.adv?.[k] ? `<small title="Avanços gastos para a próxima graduação">${a.data.adv[k]}/${advCost(D.ab[k] + 1)} avanço</small>` : ''}</div>
-    <input type="number" class="ash-abin" data-path="data.abil.${k}" value="${num(a.data.abil?.[k])}" title="Valor de ${ABN[k]}">
-    <div class="ash-fs">${fs.map((f) => `<span class="ash-f"><button data-act="dtest" data-ab="${k}" data-f="${esc(f.f)}" title="Teste de ${ABN[k]} (${esc(f.f)})">${esc(f.f)} <b>${sg(D.ab[k] + (f.lvl >= 2 ? 3 : 2))}</b></button><button class="x" data-act="dfocusdel" data-i="${(a.data.focus || []).indexOf(f)}" title="Tirar o foco">×</button></span>`).join('')}</div>
-  </div>`;
+  const adv = a.data.adv?.[k] ? `<small class="padv" title="Avanços gastos para a próxima graduação">${a.data.adv[k]}/${advCost(D.ab[k] + 1)} avanço</small>` : '';
+  return abilRow(k, D, `data.abil.${k}`, num(a.data.abil?.[k]), fs.map((f) => `<span class="ash-f"><button data-act="dtest" data-ab="${k}" data-f="${esc(f.f)}" title="Teste de ${ABN[k]} (${esc(f.f)})">${esc(f.f)} <b>${sg(D.ab[k] + (f.lvl >= 2 ? 3 : 2))}</b></button><button class="x" data-act="dfocusdel" data-i="${(a.data.focus || []).indexOf(f)}" title="Tirar o foco">×</button></span>`).join('') + adv);
 }
-function statPanel(a, D) {
+// ícones das habilidades (como na ficha de papel: punho, livro, coração, olho…)
+const AB_IC = { ast: 'book', com: 'chat', con: 'heart', des: 'boot', for: 'fist', mag: 'sparkle', per: 'eye', von: 'brain' };
+function abilRow(k, D, path, raw, chips) {
+  return `<div class="prow" title="${esc(ABD[k])}"><i class="pico">${I[AB_IC[k]] || ''}</i>
+    <div class="pname"><b>${ABN[k]}</b>${chips ? `<div class="pfs">${chips}</div>` : ''}</div>
+    <input type="number" class="pabin" data-path="${path}" value="${raw}" title="Valor de ${ABN[k]}">
+    <button class="hexv" data-act="dtest" data-ab="${k}" title="Teste de ${ABN[k]}"><b>${sg(D.ab[k])}</b></button></div>`;
+}
+/** Quadro com a faixa vermelha no título (como os da ficha de papel). */
+const box = (title, inner, cls = '') => `<section class="pbox ${cls}"><h5 class="pban"><span>${title}</span></h5><div class="pin">${inner}</div></section>`;
+// dragão heráldico (silhueta) do canto da ficha
+export const DRAGON = `<svg class="pdragon" viewBox="0 0 200 224" aria-hidden="true"><g fill="#8a1410" stroke="#5a0806" stroke-width="1.2" stroke-linejoin="round">
+  <path d="M98 98C88 80 72 70 64 52L42 43L27 50L44 55L30 65L53 63C60 72 70 82 80 100C74 112 66 120 56 124L45 132L58 130L50 141L62 134L66 141L70 128C78 124 84 121 86 128C84 150 96 170 120 176C150 182 162 200 142 212C122 222 92 212 80 196C100 207 130 206 132 194C134 182 110 178 100 168C95 160 104 140 112 124L118 104C122 70 150 40 188 16C178 44 184 70 180 92C170 84 161 88 157 100C149 90 141 94 139 106C131 98 123 102 122 114C114 104 106 98 98 98Z"/>
+  <path d="M62 50L80 26L68 52Z M55 46L61 22L50 44Z M142 211L158 220L148 206Z"/>
+  <path d="M120 106C134 80 156 52 180 30M124 110C140 92 158 76 178 62M128 112C144 102 160 96 176 88" fill="none" stroke="#f3e2c0" stroke-opacity=".45" stroke-width="1.4"/></g>
+  <circle cx="47" cy="49" r="2.2" fill="#f3e2c0"/></svg>`;
+const SIGIL = `<svg class="psigil" viewBox="0 0 64 140" aria-hidden="true"><path d="M0 0h64v116l-32 22-32-22z" fill="#7d1510"/><path d="M5 0v113l27 18 27-18V0" fill="none" stroke="#f2d9b0" stroke-opacity=".35"/>
+  <g transform="translate(32 54)" fill="none" stroke="#f4dcb4" stroke-width="1.8">${Array.from({ length: 16 }, (_, i) => { const t = (i * Math.PI) / 8, r1 = i % 2 ? 19 : 17, r2 = i % 2 ? 24 : 30; return `<line x1="${(Math.cos(t) * r1).toFixed(1)}" y1="${(Math.sin(t) * r1).toFixed(1)}" x2="${(Math.cos(t) * r2).toFixed(1)}" y2="${(Math.sin(t) * r2).toFixed(1)}"/>`; }).join('')}
+  <path d="M-15 0q15-13 30 0q-15 13-30 0z"/><circle r="5.5"/><circle r="2.2" fill="#f4dcb4"/></g></svg>`;
+function combatBox(a, D) {
+  const d = a.data;
+  const row = (ic, n, v, tip, act = '') => `<div class="pcomb" title="${esc(tip)}"><i class="pico">${I[ic]}</i><span>${n}</span>${act ? `<button class="hexv sm" data-act="${act}"><b>${v}</b></button>` : `<span class="hexv sm"><b>${v}</b></span>`}</div>`;
+  return box('Combate', row('shield', 'Defesa', D.def, a.kind === 'aadv' ? 'Defesa' : `Defesa = 10 + Destreza + escudo${D.trained ? '' : ' (Destreza com a penalidade da armadura sem treino)'}`)
+    + row('armor', 'Armadura', D.ar, 'Valor da armadura: desconta do dano (penetrante ignora)')
+    + row('bolt', 'Iniciativa', sg(D.init), 'Destreza (Iniciativa): clique para rolar', 'dinit')
+    + row('boot', 'Velocidade', `${D.speed}`, RACES[D.race] ? `Velocidade em metros (${RACES[D.race].n}: ${RACES[D.race].speed} + Destreza − penalidade)` : 'Velocidade em metros')
+    + (d.cls === 'mago' || D.spells.length ? row('sparkle', 'Poder de feitiço', D.spellpower(''), 'Poder de feitiço = 10 + Magia + foco') : ''), 'pcombat');
+}
+function vitalBox(a, D) {
   const d = a.data;
   const hp = num(d.hp?.cur), mp = num(d.mp?.cur);
-  return `<div class="ash-vit">
-    <div class="ash-bar hp"><span>SAÚDE</span><div class="bar"><i style="width:${Math.max(0, Math.min(100, (hp / D.hpMax) * 100))}%"></i></div><input type="number" data-path="data.hp.cur" value="${hp}"><small>/</small><input type="number" data-path="data.hp.max" value="${num(d.hp?.max)}"></div>
-    ${D.mpMax || d.cls === 'mago' ? `<div class="ash-bar mp"><span>MANA</span><div class="bar"><i style="width:${D.mpMax ? Math.max(0, Math.min(100, (mp / D.mpMax) * 100)) : 0}%"></i></div><input type="number" data-path="data.mp.cur" value="${mp}"><small>/</small><input type="number" data-path="data.mp.max" value="${num(d.mp?.max)}"></div>` : ''}
-    <div class="ash-big">
-      <div title="${a.kind === 'aadv' ? 'Defesa' : `Defesa = 10 + Destreza + escudo${D.trained ? '' : ' (Destreza com a penalidade da armadura sem treino)'}`}"><small>DEFESA</small><b>${D.def}</b></div>
-      <div title="Valor da armadura"><small>ARMADURA</small><b>${D.ar}</b></div>
-      <div title="${RACES[D.race] ? `Velocidade em metros (${RACES[D.race].n}: ${RACES[D.race].speed} + Destreza − penalidade)` : 'Velocidade em metros'}"><small>VELOCIDADE</small><b>${D.speed}</b></div>
-      <div title="Iniciativa (Destreza + foco)"><small>INICIATIVA</small><button data-act="dinit">${sg(D.init)}</button></div>
-      ${d.cls === 'mago' || D.spells.length ? `<div title="Poder de feitiço = 10 + Magia + foco"><small>P. FEITIÇO</small><b>${D.spellpower('')}</b></div>` : ''}
-    </div></div>`;
+  const bar = (v, m, cls) => `<div class="pbarv ${cls}"><i style="width:${m ? Math.max(0, Math.min(100, (v / m) * 100)) : 0}%"></i></div>`;
+  return box('Saúde', `<div class="pvit"><i class="pheart">${I.heart}</i><label><small>Atuais</small><input type="number" data-path="data.hp.cur" value="${hp}"></label><em>/</em><label><small>Máximos</small><input type="number" data-path="data.hp.max" value="${num(d.hp?.max)}"></label></div>${bar(hp, D.hpMax, 'hp')}`, 'pvital')
+    + (D.mpMax || d.cls === 'mago' ? box('Mana', `<div class="pvit"><i class="pheart mp">${I.sparkle}</i><label><small>Atuais</small><input type="number" data-path="data.mp.cur" value="${mp}"></label><em>/</em><label><small>Máximos</small><input type="number" data-path="data.mp.max" value="${num(d.mp?.max)}"></label></div>${bar(mp, D.mpMax, 'mp')}`, 'pvital') : '');
 }
-function weaponsHTML(a, D) {
-  const opts = C().weapons.filter((w) => w.dmg && w.dmg !== '—').map((w) => `<option value="${esc(w.id)}">${esc(w.name)} — ${esc(w.group)} ${esc(w.dmg)}</option>`).join('');
-  return `<h4>${I.sword} ATAQUES</h4><div class="ash-atks">${D.attacks.map((x) => `<div class="ash-atk ${x.trained === false ? 'untr' : ''}">
-      <button class="ash-roll" data-act="datk" data-id="${esc(x.id)}" title="Atacar o alvo mirado"><b>${esc(x.n)}</b><small>${esc(x.gname || '')}${x.range ? ` · ${x.range}${x.longRange && x.longRange !== x.range ? `/${x.longRange}` : ''} m` : ''}${x.trained === false ? ' · sem treino (−2, metade do dano)' : ''}</small></button>
-      <span class="ash-atkv"><em>${sg(x.bonus)}</em><small>${esc(x.dice)}${x.mod ? sg(x.mod) : ''}</small></span>
-      ${/^w\d+$/.test(x.id) ? `<button class="x" data-act="dwdel" data-i="${x.id.slice(1)}" title="Tirar a arma">×</button>` : '<span></span>'}</div>`).join('')}</div>
-    <div class="row"><select id="daw-${a.id}" class="grow"><option value="">+ Adicionar arma…</option>${opts}</select><button data-act="dwadd">Adicionar</button></div>`;
+function attackTable(a, D, adv = false) {
+  return `<table class="ptab"><tr><th>Arma / Ataque</th><th>Bônus</th><th>Dano</th><th></th></tr>${D.attacks.map((x, i) => `<tr class="${x.trained === false ? 'untr' : ''}">
+    <td><button class="plink" data-act="datk" data-id="${esc(x.id)}" title="Atacar o alvo mirado">${esc(x.n)}</button><small>${esc(x.gname || (x.kind === 'ranged' ? 'à distância' : 'corpo-a-corpo'))}${x.range ? ` · ${x.range}${x.longRange && x.longRange !== x.range ? `/${x.longRange}` : ''} m` : ''}${x.trained === false ? ' · sem treino' : ''}${x.pen ? ' · penetrante' : ''}</small></td>
+    <td class="pnum">${sg(x.bonus)}</td><td class="pnum">${esc(x.dice)}${x.mod ? sg(x.mod) : ''}</td>
+    <td>${adv ? `<button class="x" data-act="dadvatkdel" data-i="${i}" title="Tirar">×</button>` : /^w\d+$/.test(x.id) ? `<button class="x" data-act="dwdel" data-i="${x.id.slice(1)}" title="Tirar a arma">×</button>` : ''}</td></tr>`).join('')}</table>`;
 }
 function armorHTML(a, D) {
   const d = a.data;
@@ -105,18 +120,30 @@ function charHTML(a, w) {
   const art = a.img || '';
   const tabs = [['ficha', 'Ficha'], ['tal', 'Talentos'], ...(d.cls === 'mago' || (d.spells || []).length ? [['mag', 'Feitiços']] : []), ['eq', 'Equipamento'], ['bio', 'Histórico']];
   if (!tabs.some(([k]) => k === w.tab)) w.tab = 'ficha';
-  const head = `<div class="ash-head" style="--acc:${esc(cls?.color || '#b8322a')}">
-    <div class="ash-por" data-act="img" title="Trocar retrato">${art ? `<div class="pimg" style="background-image:url('${esc(art)}')"></div>` : `<div class="pimg"><span>${esc(a.name.slice(0, 1))}</span></div>`}<span class="plv" title="Nível">${lvl}</span></div>
-    <div class="ash-id"><input class="ash-name" data-path="name" value="${esc(a.name)}">
-      <div class="ash-sub">${cls ? `<b style="color:${cls.color}">${cls.icon} ${cls.n}</b>` : '<b>sem classe</b>'}<i>◆</i><span>${esc(RACES[raceKey(d.race)].n)}</span>${d.bgName ? `<i>◆</i><span>${esc(d.bgName)}</span>` : ''}${(d.spec || []).length ? `<i>◆</i><span>${(d.spec || []).map((s) => esc(C().specializations.find((x) => x.id === s.id)?.name || '')).join(', ')}</span>` : ''}</div>
-      <div class="ash-xp"><div class="xpbar"><i style="width:${pct}%"></i></div><small>XP <input type="number" data-path="data.xp" value="${num(d.xp)}"> / ${lvl >= 20 ? '—' : nx.toLocaleString('pt-BR')}</small>${canUp ? `<button data-act="dlevel" class="primary">${I.up} Subir para o nível ${lvl + 1}</button>` : ''}</div>
-      <div class="ash-btns">${d.built ? '' : `<button data-act="dbuild" class="primary">${I.quill} Assistente de criação</button>`}<button data-act="dinit">${I.bolt} Iniciativa</button><button data-act="drest">${I.campfire} Descansar</button></div></div>
-    ${statPanel(a, D)}</div>`;
+  const spec = (d.spec || []).map((s) => C().specializations.find((x) => x.id === s.id)?.name).filter(Boolean).join(', ');
+  const head = `<div class="phead" style="--acc:${esc(cls?.color || '#8e1616')}">
+    ${DRAGON}
+    <div class="ptitle"><div class="plogo">Dragon Age</div><div class="psub"><i></i>RPG<i></i></div></div>
+    <div class="pfields">
+      <label><span>Nome:</span><input data-path="name" value="${esc(a.name)}"></label>
+      <label><span>Nível:</span><b>${lvl}</b></label>
+      <label><span>Raça:</span><b>${esc(RACES[raceKey(d.race)].n)}</b></label>
+      <label><span>Histórico:</span><b>${esc(d.bgName || '—')}</b></label>
+      <label><span>Classe:</span><b>${cls ? `${cls.n}${spec ? ` · ${esc(spec)}` : ''}` : '—'}</b></label>
+      <label><span>Experiência:</span><input type="number" data-path="data.xp" value="${num(d.xp)}"><small>/ ${lvl >= 20 ? '—' : nx.toLocaleString('pt-BR')}</small></label>
+      <div class="pxp"><i style="width:${pct}%"></i></div>
+    </div>
+    <div class="ppor" data-act="img" title="Trocar retrato">${art ? `<div class="pimg" style="background-image:url('${esc(art)}')"></div>` : `<div class="pimg"><span>${esc(a.name.slice(0, 1))}</span></div>`}<span class="plv" title="Nível">${lvl}</span></div>
+    ${SIGIL}</div>
+    <div class="pacts">${canUp ? `<button data-act="dlevel" class="primary">${I.up} Subir para o nível ${lvl + 1}</button>` : ''}${d.built ? '' : `<button data-act="dbuild" class="primary">${I.quill} Assistente de criação</button>`}<button data-act="dinit">${I.bolt} Iniciativa</button><button data-act="drest">${I.campfire} Descansar</button></div>`;
   const tb = `<div class="ash-tabs">${tabs.map(([k, n]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   let body = '';
-  if (w.tab === 'ficha') body = `<div class="ash-abs">${AB.map((k) => abilBox(a, D, k)).join('')}</div>${focusAdder(a)}
-      <h4>${I.shield} GRUPOS DE ARMAS</h4><div class="ash-groups">${Object.entries(GROUPS).map(([k, g]) => `<label class="ash-g ${(d.groups || []).includes(k) ? 'on' : ''}"><input type="checkbox" data-act="dgroup" data-g="${k}" ${(d.groups || []).includes(k) ? 'checked' : ''}><span>${esc(g.n)}</span><small>${ABS[g.ab]}</small></label>`).join('')}</div>
-      ${weaponsHTML(a, D)}`;
+  const wOpts = C().weapons.filter((x) => x.dmg && x.dmg !== '—').map((x) => `<option value="${esc(x.id)}">${esc(x.name)} — ${esc(x.group)} ${esc(x.dmg)}</option>`).join('');
+  if (w.tab === 'ficha') body = `<div class="pgrid">
+      <div class="pcol">${box('Atributos', AB.map((k) => abilBox(a, D, k)).join(''))}${box('Focos', `${focusAdder(a)}<p class="hint">Foco: +2 no teste (+3 dobrado, do nível 11).</p>`, 'pfoc')}</div>
+      <div class="pcol">${box('Ataques', `${attackTable(a, D)}<div class="row"><select id="daw-${a.id}" class="grow"><option value="">+ Arma…</option>${wOpts}</select><button data-act="dwadd">Adicionar</button></div>`)}
+        ${box('Grupos de Armas', `<div class="ash-groups">${Object.entries(GROUPS).map(([k, g]) => `<label class="ash-g ${(d.groups || []).includes(k) ? 'on' : ''}"><input type="checkbox" data-act="dgroup" data-g="${k}" ${(d.groups || []).includes(k) ? 'checked' : ''}><span>${esc(g.n)}</span><small>${ABS[g.ab]}</small></label>`).join('')}</div>`)}</div>
+      <div class="pcol">${combatBox(a, D)}${vitalBox(a, D)}</div></div>`;
   else if (w.tab === 'tal') body = talentsHTML(a);
   else if (w.tab === 'mag') body = spellsHTML(a, D);
   else if (w.tab === 'eq') body = `${armorHTML(a, D)}<h4>${I.bag} EQUIPAMENTO</h4><textarea data-path="data.gear" rows="5">${esc(d.gear || '')}</textarea>
@@ -146,19 +173,24 @@ function advHTML(a) {
   const adv = d.adv || {};
   const D = derive(a);
   const art = a.img || '';
+  const TH = ['menor', 'moderada', 'maior', 'terrível', 'lendária'];
   return `<div class="ash adv">
-    <div class="ash-head" style="--acc:#8a1c1c">
-      <div class="ash-por" data-act="img">${art ? `<div class="pimg" style="background-image:url('${esc(art)}')"></div>` : `<div class="pimg"><span>${esc(a.name.slice(0, 1))}</span></div>`}</div>
-      <div class="ash-id"><input class="ash-name" data-path="name" value="${esc(a.name)}"><div class="ash-sub"><input data-path="data.adv.kind" value="${esc(adv.kind || '')}" placeholder="Tipo (cria das trevas, demônio…)"><span>ameaça</span><select data-path="data.adv.threat">${['menor', 'moderada', 'maior', 'terrível', 'lendária'].map((t) => `<option ${adv.threat === t ? 'selected' : ''}>${t}</option>`).join('')}${adv.threat && !['menor', 'moderada', 'maior', 'terrível', 'lendária'].includes(adv.threat) ? `<option selected>${esc(adv.threat)}</option>` : ''}</select></div>
-        <div class="ash-btns"><button data-act="dinit">${I.bolt} Iniciativa ${sg(D.init)}</button><button data-act="drest">${I.moon} Restaurar Saúde${D.mpMax ? ' e mana' : ''}</button></div></div>
-      ${statPanel(a, D)}</div>
-    <div class="tabbody ash-body">
-      <div class="ash-abs">${AB.map((k) => `<div class="ash-ab"><button class="ash-abv" data-act="dtest" data-ab="${k}">${sg(D.ab[k])}</button><div class="ash-abn"><b>${ABN[k]}</b></div><input type="number" class="ash-abin" data-path="data.adv.abil.${k}" value="${num(adv.abil?.[k])}">
-        <div class="ash-fs">${(adv.focus || []).filter((f) => f.ab === k).map((f) => `<span class="ash-f"><button data-act="dtest" data-ab="${k}" data-f="${esc(f.f)}">${esc(f.f)} <b>${sg(D.ab[k] + 2)}</b></button></span>`).join('')}</div></div>`).join('')}</div>
-      <div class="row wrap"><label class="fld"><span>VELOCIDADE</span><input type="number" data-path="data.adv.speed" value="${num(adv.speed)}"></label><label class="fld"><span>DEFESA</span><input type="number" data-path="data.adv.def" value="${num(adv.def)}"></label><label class="fld"><span>ARMADURA</span><input type="number" data-path="data.adv.ar" value="${num(adv.ar)}"></label><label class="fld"><span>TAMANHO</span><select data-path="data.size" data-num="1">${[1, 2, 3, 4].map((s) => `<option value="${s}" ${num(d.size || 1) === s ? 'selected' : ''}>${s}×${s}</option>`).join('')}</select></label></div>
-      <h4>${I.sword} ATAQUES</h4><div class="ash-atks">${D.attacks.map((x, i) => `<div class="ash-atk"><button class="ash-roll" data-act="datk" data-id="${x.id}"><b>${esc(x.n)}</b><small>${x.kind === 'ranged' ? 'à distância' : 'corpo-a-corpo'}${x.pen ? ' · penetrante' : ''}</small></button><span class="ash-atkv"><em>${sg(x.bonus)}</em><small>${esc(x.dice)}${x.mod ? sg(x.mod) : ''}</small></span>
-        <span class="ash-atked"><input data-path="data.adv.attacks.${i}.n" value="${esc(adv.attacks[i].n)}"><input type="number" data-path="data.adv.attacks.${i}.atk" value="${num(adv.attacks[i].atk)}"><input data-path="data.adv.attacks.${i}.dmg" value="${esc(adv.attacks[i].dmg)}"><button class="x" data-act="dadvatkdel" data-i="${i}">×</button></span></div>`).join('')}</div>
-      <div class="row"><button data-act="dadvatkadd">+ Ataque</button></div>
+    <div class="phead adv">
+      ${DRAGON}
+      <div class="ptitle"><div class="plogo">${esc(a.name)}</div><div class="psub"><i></i>Adversário<i></i></div></div>
+      <div class="pfields">
+        <label><span>Nome:</span><input data-path="name" value="${esc(a.name)}"></label>
+        <label><span>Ameaça:</span><select data-path="data.adv.threat">${TH.map((t) => `<option ${adv.threat === t ? 'selected' : ''}>${t}</option>`).join('')}${adv.threat && !TH.includes(adv.threat) ? `<option selected>${esc(adv.threat)}</option>` : ''}</select></label>
+        <label><span>Tipo:</span><input data-path="data.adv.kind" value="${esc(adv.kind || '')}" placeholder="cria das trevas, demônio…"></label>
+        <label><span>Tamanho:</span><select data-path="data.size" data-num="1">${[1, 2, 3, 4].map((s) => `<option value="${s}" ${num(d.size || 1) === s ? 'selected' : ''}>${s}×${s} quadrados</option>`).join('')}</select></label>
+      </div>
+      <div class="ppor" data-act="img">${art ? `<div class="pimg" style="background-image:url('${esc(art)}')"></div>` : `<div class="pimg"><span>${esc(a.name.slice(0, 1))}</span></div>`}</div>
+      ${SIGIL}</div>
+    <div class="pacts"><button data-act="dinit">${I.bolt} Iniciativa ${sg(D.init)}</button><button data-act="drest">${I.moon} Restaurar Saúde${D.mpMax ? ' e mana' : ''}</button></div>
+    <div class="tabbody ash-body"><div class="pgrid">
+      <div class="pcol">${box('Atributos', AB.map((k) => abilRow(k, D, `data.adv.abil.${k}`, num(adv.abil?.[k]), (adv.focus || []).filter((f) => f.ab === k).map((f) => `<span class="ash-f"><button data-act="dtest" data-ab="${k}" data-f="${esc(f.f)}">${esc(f.f)} <b>${sg(D.ab[k] + 2)}</b></button></span>`).join(''))).join(''))}</div>
+      <div class="pcol">${box('Ataques', `${attackTable(a, D, true)}<div class="ash-atked-list">${(adv.attacks || []).map((x, i) => `<span class="ash-atked"><input data-path="data.adv.attacks.${i}.n" value="${esc(x.n)}" title="Nome"><input type="number" data-path="data.adv.attacks.${i}.atk" value="${num(x.atk)}" title="Ataque"><input data-path="data.adv.attacks.${i}.dmg" value="${esc(x.dmg)}" title="Dano"></span>`).join('')}</div><div class="row"><button data-act="dadvatkadd">+ Ataque</button></div>`)}</div>
+      <div class="pcol">${combatBox(a, D)}${vitalBox(a, D)}${box('Valores', `<div class="row wrap"><label class="fld"><span>VELOC.</span><input type="number" data-path="data.adv.speed" value="${num(adv.speed)}"></label><label class="fld"><span>DEFESA</span><input type="number" data-path="data.adv.def" value="${num(adv.def)}"></label><label class="fld"><span>ARMAD.</span><input type="number" data-path="data.adv.ar" value="${num(adv.ar)}"></label></div>`)}</div></div>
       ${D.spells.length ? `<h4>${I.sparkle} FEITIÇOS <small>poder de feitiço ${D.spellpower('')}</small></h4><div class="ash-spells">${D.spells.map((id) => C().spells.find((s) => s.id === id)).filter(Boolean).map((s) => `<div class="ash-sp" style="--sc:${SCHOOLS[s.school]?.c}"><button class="ash-roll" data-act="dcast" data-id="${s.id}"><i>${SCHOOLS[s.school]?.i}</i><b>${esc(s.name)}</b><small>NA ${s.tn} · ${s.mp} PM</small></button><em>${s.mp} PM</em><button data-act="dspinfo" data-id="${s.id}">${I.info}</button><span></span></div>`).join('')}</div>` : ''}
       <h4>${I.star} CARACTERÍSTICAS ESPECIAIS</h4>${(adv.feats || []).map((f) => `<p class="ash-feat"><b>${esc(f.n)}:</b> ${esc(f.t)}</p>`).join('') || '<p class="empty">—</p>'}
       ${adv.text ? `<h4>${I.book} DESCRIÇÃO</h4>${String(adv.text).split('\n\n').map((p) => `<p class="ash-lore">${esc(p)}</p>`).join('')}` : ''}

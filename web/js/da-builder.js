@@ -98,7 +98,7 @@ function stepHTML() {
         <div class="dab-abs">${AB.map((k) => `<div class="dab-ab"><b>${ABN[k]}</b><small>${esc(ABD[k])}</small><select data-assign="${k}"><option value="">—</option>${B.pool.map((r, i) => `<option value="${i}" ${B.assign?.[k] === i ? 'selected' : ''} ${Object.entries(B.assign || {}).some(([kk, ii]) => ii === i && kk !== k) ? 'disabled' : ''}>${r.n} → ${sg(r.v)}</option>`).join('')}</select></div>`).join('')}</div>` : ''}`;
     } else {
       body = `<div class="row"><button data-rollall="1" class="primary">${I.dice} ${B.rolled ? 'Rolar de novo' : 'Rolar 3d6 para cada habilidade'}</button></div>
-        ${B.rolled ? `<div class="dab-abs">${AB.map((k, i) => `<div class="dab-ab ${B.swap.includes(k) ? 'sel' : ''}" data-swap="${k}"><b>${ABN[k]}</b><small>3d6 = ${B.rolls[i]}</small><em class="dab-v">${sg(B.abil[k])}</em></div>`).join('')}</div>
+        ${B.rolled ? `<div class="dab-abs">${AB.map((k, i) => `<div class="dab-ab ${B.swap.includes(k) ? 'sel' : ''}" data-swap="${k}"><b>${ABN[k]}</b><small>3d6 = ${B.rolls[i]}</small><span class="hexv"><b>${sg(B.abil[k])}</b></span></div>`).join('')}</div>
           <p class="hint">Clique em duas habilidades para trocar os valores (uma troca).${B.swapped ? ' Troca feita.' : ''}</p>` : ''}`;
     }
     return `<h3>Habilidades</h3><div class="dab-meth">${meth.map(([k, n, x]) => `<button data-meth="${k}" class="${B.method === k ? 'on' : ''}"><b>${n}</b><small>${x}</small></button>`).join('')}</div>${body}
@@ -156,7 +156,7 @@ function stepHTML() {
   const hp = (CLASSES[B.cls]?.health || 0) + fa.con + (B.hpRoll || 0);
   return `<h3>Revisão</h3><div class="dab-rev">
     <div class="dab-revh"><b>${esc(B.name || 'Sem nome')}</b><span>${RACES[race].n} · ${esc(bg?.name || '—')} · ${esc(CLASSES[B.cls]?.n || '—')}</span></div>
-    <div class="dab-abs mini">${AB.map((k) => `<div class="dab-ab"><b>${ABN[k]}</b><em class="dab-v">${sg(fa[k])}</em></div>`).join('')}</div>
+    <div class="dab-abs mini">${AB.map((k) => `<div class="dab-ab"><b>${ABN[k]}</b><span class="hexv"><b>${sg(fa[k])}</b></span></div>`).join('')}</div>
     <p>Focos: ${allFocus().map((f) => `${ABN[f.ab]} (${esc(f.f)})`).join(', ') || '—'}</p>
     <p>Benefícios: ${benefits().map((b) => esc(b.txt)).join(' · ') || '—'}</p>
     <p>Saúde <b>${hp}</b>${B.cls === 'mago' ? ` · Mana <b>${10 + fa.mag + (B.mpRoll || 0)}</b>` : ''} · Defesa <b>${def}</b> · Velocidade <b>${speed}</b> m</p>

@@ -342,8 +342,8 @@ export function daMsgExtra(m) {
 function stuntPicker(m, k, sp) {
   const chosen = stuntsOf(m.id);
   if (chosen.length) return `<div class="dax-st"><small>Façanhas (${chosen.reduce((s, x) => s + num(x.c), 0)}/${sp} PF):</small>${chosen.map((s) => `<span>${esc(s.n)} <b>${esc(String(s.c))}</b></span>`).join('')}</div>`;
-  if (!owns(k)) return `<div class="dax-st"><small>${sp} pontos de façanha para gastar…</small></div>`;
-  return `<details class="dax-pick" data-pick="${m.id}" data-sp="${sp}"><summary>${I.star} Gastar ${sp} pontos de façanha</summary>
+  if (!owns(k)) return `<div class="dax-st"><small>${sp} ${sp === 1 ? "ponto" : "pontos"} de façanha para gastar…</small></div>`;
+  return `<details class="dax-pick" data-pick="${m.id}" data-sp="${sp}"><summary>${I.star} Gastar ${sp} ${sp === 1 ? "ponto" : "pontos"} de façanha</summary>
     ${stuntTable(k.k).filter(([, L]) => L.length).map(([h, L]) => `<h6>${esc(h)}</h6>${L.map((s) => `<label class="dax-sti" title="${esc(s.t)}"><input type="checkbox" data-stid="${slug(s.n)}" data-c="${costMin(s.cost)}" data-n="${esc(s.n)}"${/\+|a \d/.test(String(s.cost)) ? ' data-var="1"' : ''}><b>${costMin(s.cost)}${/\+|a/.test(String(s.cost)) ? '+' : ''}</b><span>${esc(s.n)}</span><small>${esc(s.t)}</small></label>`).join('')}`).join('')}
     <div class="dax-btns"><span class="dax-left">${sp} PF</span><button data-dastunt="${m.id}" class="primary">Usar façanhas</button></div></details>`;
 }
