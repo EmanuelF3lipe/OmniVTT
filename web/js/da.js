@@ -427,7 +427,8 @@ export function daChatClick(e) {
 function stuntEffects(a, k, list) {
   const ids = new Set(list.map((x) => x.id));
   const sid = k.scene || viewSceneId();
-  if (ids.has('derrubar') && k.to) tokCond(sid, k.to, 'derrubado', true);
+  // efeitos no alvo (Derrubar) ficam com o Mestre: o jogador não pode mexer no token do inimigo (onChat)
+  if (isGM() && ids.has('derrubar') && k.to) tokCond(sid, k.to, 'derrubado', true);
   if ((ids.has('postura-defensiva') || ids.has('escudo-de-mana')) && k.from) tokCond(viewSceneId(), k.from, 'postura', true);
   if (ids.has('feitico-habilidoso') && a) setA(a, 'data.mp.cur', Math.min(num(a.data.mp?.max), num(a.data.mp?.cur) + 1));
   if (ids.has('tomar-a-iniciativa') && a) {
@@ -775,6 +776,11 @@ function onChat(m) {
   // cartões já desenhados mudam quando chegam as façanhas, a resistência ou o "aplicado"
   const ref = k.k === 'stunts' || k.k === 'applied' ? k.for : k.resist?.for;
   if (ref) setTimeout(() => refreshCard(ref), 0);
+  // façanha de um jogador com efeito no alvo: o Mestre aplica
+  if (k.k === 'stunts' && isGM() && m.user !== S.me?.id && (k.list || []).some((x) => x.id === 'derrubar')) {
+    const orig = S.world.chat.find((x) => x.id === k.for)?.meta?.da;
+    if (orig?.to) tokCond(orig.scene || viewSceneId(), orig.to, 'derrubado', true);
+  }
   // iniciativa: quem rolou grava no combate
   const ini = m.meta?.init;
   if (ini?.cid && m.roll && m.user === S.me?.id && S.world.combat.list.some((x) => x.id === ini.cid)) {
