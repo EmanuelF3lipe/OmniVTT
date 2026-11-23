@@ -61,7 +61,77 @@ function layout(ar) {
   for (const r of kids(ar, null).sort((a, b) => height(b) - height(a))) walk(r, next === 0 && !Object.keys(pos).length ? 0 : ++next, 0);
   return { pos, cols: next + 1, rows: maxDepth(ar) };
 }
-const floorName = (ar, f, L = layout(ar)) => `${String(depthOf(ar, f)).padStart(2, '0')}${L.pos[f.uid]?.col ? BR[L.pos[f.uid].col - 1] : ''}`;
+// ------------------------------------------- o que o netrunner sabe de cada andar
+// 0 = não sabe que existe · 1 = sabe que existe ("?") · 2 = sabe o tipo · 3 = visto por inteiro.
+// Andares visitados (ou revelados pelo Mestre) = 3; o scan grava `scanned` (1–3, conforme `ar.scanShow`);
+// os andares logo abaixo de quem está conectado aparecem como "?" (dá para ver as portas).
+export const SCAN_SHOW = { 1: 'Só que os andares existem (?)', 2: 'O tipo de cada andar', 3: 'Tudo (tipo e Black ICE)' };
+const scanRows = (ar) => (ar.scan?.length ? ar.scan : defaultScan(ar.diff)).slice().sort((a, b) => a[0] - b[0]);
+function defaultScan(diff) { const dv = ARCH_DIFF[diff]?.[1] || 8; return [[dv, 2], [dv + 2, 3], [dv + 4, 5], [dv + 6, 0]]; }
+/** Quantos andares um resultado de scan revela (0 = todos; null = falhou). */
+function scanFloors(ar, total) { let got = null; for (const [min, fl] of scanRows(ar)) if (total >= min) got = fl; return got; }
+/** Nível de conhecimento de cada andar para quem olha (o Mestre vê tudo). */
+function knowMap(n, ar) {
+  const k = {};
+  if (isGM()) { for (const f of ar.floors) k[f.uid] = 3; return k; }
+  for (const f of ar.floors) k[f.uid] = f.revealed ? 3 : f.scanned || 0;
+  for (const [id, r] of Object.entries(n.runners || {})) {
+    if (r.arch !== ar.id || !canControl(S.world.actors[id] || {})) continue;
+    for (const f of kids(ar, r.at ?? null)) k[f.uid] = Math.max(k[f.uid], 1);
+  }
+  // quem sabe de um andar sabe que há um caminho até ele
+  for (const f of ar.floors) if (k[f.uid]) for (let p = fby(ar, f.parent); p; p = fby(ar, p.parent)) k[p.uid] = Math.max(k[p.uid], 1);
+  return k;
+}
+/** Arquitetura só com os andares conhecidos (o desenho do jogador não entrega o resto). */
+const knownArch = (ar, k) => ({ ...ar, floors: ar.floors.filter((f) => k[f.uid]) });
+/** Arquitetura visível para jogadores? (antigas, sem o campo, continuam visíveis) */
+const archVisible = (ar) => ar.visible !== false;
+/** Distância (m) do token do netrunner ao ponto de acesso mais perto da arquitetura na cena (null = sem ponto). */
+function accessDist(a, archId) {
+  const sc = viewScene();
+  const aps = Object.values(sc?.tokens || {}).filter((t) => t.net === archId && (isGM() || !t.hidden));
+  if (!aps.length) return null;
+  const me = tokenOf(a);
+  if (!me) return Infinity;
+  return Math.min(...aps.map((t) => Math.max(Math.abs(t.x - me.x), Math.abs(t.y - me.y)) * 2));
+}
+
+// ------------------------------------------- dica de Black ICE / Demônio (mouse em cima)
+const iceAttr = (x) => `data-ice="${esc(x.id)}"`;
+function iceTipHTML(id) {
+  const ice = ICE_BY[id], dem = DEMON_BY[id];
+  if (!ice && !dem) return '';
+  const st = (k, v) => `<span><i>${k}</i><b>${v}</b></span>`;
+  if (dem) return `<div class="it-h"><span>${ICON[id] || '😈'}</span><b>${esc(dem.name)}</b><small>DEMÔNIO</small></div>
+    <div class="it-s">${st('INTERFACE', dem.iface)}${st('AÇÕES', dem.actions)}${st('REZ', dem.rez)}${st('COMBATE', dem.combat)}</div>
+    <p>Opera os Nós de Controle e as defesas da arquitetura. Sempre sabe onde você está: entra em ação assim que você chega ao andar. Ataca com Zap (1d6 de dano cerebral).</p>`;
+  return `<div class="it-h"><span>${ICON[id] || '◆'}</span><b>${esc(ice.name)}</b><small>${ice.cls === 'apr' ? 'ANTIPROGRAMA' : 'ANTIPESSOAL'}</small></div>
+    <div class="it-s">${st('PER', ice.per)}${st('SPD', ice.spd)}${st('ATK', ice.atk)}${st('DEF', ice.def)}${st('REZ', ice.rez)}</div>
+    <p>${esc(ice.d || '')}</p>${ice.icon ? `<p class="it-i">${esc(ice.icon)}</p>` : ''}`;
+}
+function initIceTip() {
+  let tip = null;
+  const hide = () => tip?.classList.remove('show');
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target.closest?.('[data-ice]');
+    if (!el) return hide();
+    const html = iceTipHTML(el.dataset.ice);
+    if (!html) return hide();
+    if (!tip) { tip = document.createElement('div'); tip.id = 'icetip'; document.body.appendChild(tip); }
+    tip.innerHTML = html;
+    tip.classList.add('show');
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2, y = r.top - h - 8;
+    if (y < 6) y = r.bottom + 8;
+    tip.style.left = `${clamp(x, 6, innerWidth - w - 6)}px`; tip.style.top = `${clamp(y, 6, innerHeight - h - 6)}px`;
+  });
+  document.addEventListener('scroll', hide, true);
+}
+
+/** Layout e conhecimento de quem olha (o jogador só vê o desenho do que conhece). */
+function viewOf(n, ar) { const k = knowMap(n, ar); return { k, L: isGM() ? layout(ar) : layout(knownArch(ar, k)) }; }
+const floorName = (ar, f, L = layout(ar)) =>`${String(depthOf(ar, f)).padStart(2, '0')}${L.pos[f.uid]?.col ? BR[L.pos[f.uid].col - 1] : ''}`;
 
 // ------------------------------------------------------------- geração
 function parseFloor(code, dv) {
@@ -215,17 +285,21 @@ function resolveCheck(m) {
     case 'cloak': if (r) { r.cloak = m.roll.total; save(n); } break;
     case 'pathfinder': {
       if (!ar) break;
-      // revela andares abaixo (todos os ramos), até o resultado ou até uma Senha com DV maior que ele
+      // tabela do Mestre: resultado → quantos andares (0 = todos). Revela abaixo da posição, em todos os ramos;
+      // uma Senha com DV maior que o resultado esconde o que há depois dela.
+      const want = scanFloors(ar, m.roll.total);
+      if (want == null) { save(n, { kind: 'fail', uid: r.arch }); send('chat', { actor: a.name, img: a.img || '', text: 'o scan não encontra nada além do andar atual.' }); break; }
+      const lvl = ar.scanShow || 1;
       let shown = 0;
       const q = [...kids(ar, r.at ?? null)];
-      while (q.length && shown < m.roll.total) {
+      while (q.length && (want === 0 || shown < want)) {
         const fl = q.shift();
-        fl.revealed = true; shown++;
+        fl.scanned = Math.max(fl.scanned || 0, lvl); shown++;
         if (fl.kind === 'pass' && (fl.dv || 0) > m.roll.total) continue;
         q.push(...kids(ar, fl.uid));
       }
       save(n, { kind: 'scan', uid: r.arch });
-      send('chat', { actor: a.name, img: a.img || '', text: `Pathfinder revela ${shown} andar(es) abaixo${ar.floors.some((x) => kids(ar, x.uid).length > 1 && x.revealed) ? ' — há ramificações' : ''}.` });
+      send('chat', { actor: a.name, img: a.img || '', text: `o scan mapeia ${shown} andar(es) abaixo${want === 0 && !q.length ? ' — a arquitetura inteira daqui para baixo' : ''}${ar.floors.some((x) => kids(ar, x.uid).length > 1 && x.scanned) ? ' · há ramificações' : ''}.` });
       break;
     }
     case 'virus': if (ok && ar) { ar.virus = `${k.desc} (DV para remover: ${m.roll.total})`; save(n, { kind: 'ok', uid: ar.id }); } break;
@@ -350,6 +424,11 @@ export function netMsgExtra(m) {
   const r = m.roll;
   if (m.meta?.nc) {
     const k = m.meta.nc;
+    if (k.act === 'pathfinder' && k.arch) {
+      const ar = S.world.ops?.net?.archs?.[k.arch];
+      const fl = ar && scanFloors(ar, r.total);
+      if (ar) return fl == null ? `<div class="tbl miss"><b>SCAN FALHOU</b>${r.total} não alcança ${scanRows(ar)[0]?.[0] ?? '—'}.</div>` : `<div class="tbl crit"><b>SCAN ${r.total}</b>${fl === 0 ? 'Mapeia todos os andares abaixo.' : `Mapeia até ${fl} andar(es) abaixo.`}</div>`;
+    }
     if (k.dv == null) return `<div class="tbl"><b>${k.act === 'cloak' ? 'CLOAK' : 'RESULTADO'} ${r.total}</b>${k.act === 'cloak' ? 'É o DV para encontrar os seus rastros.' : ''}</div>`;
     const ok = r.total > k.dv;
     return `<div class="tbl ${ok ? 'crit' : 'miss'}"><b>${ok ? 'SUCESSO' : 'FALHA'}</b>contra DV ${k.dv}.</div>`;
@@ -436,16 +515,16 @@ function runnerHTML(n, mine, a, r, D) {
 /** Ações no andar atual, escolha de ramo, ICE na cola e programas. */
 function actionsHTML(n, a, r, ar, fxc) {
   const cur = runnerAt(n, r);
-  const L = layout(ar);
+  const { L } = viewOf(n, ar);
   const below = kids(ar, cur?.uid ?? null);
   const blocked = cur?.kind === 'pass' && !cur.open;
   const activeVsMe = [];
   ar.floors.forEach((f) => (f.ice || []).forEach((x) => { if (x.state === 'active' && x.target === a.id) activeVsMe.push(x); }));
   const D = derived(a);
-  let h = `<div class="netpos">Você está ${cur ? `no andar <b>${floorName(ar, cur, L)}</b> — ${cur.revealed || isGM() ? KIND[cur.kind]?.[0] || '' : ''}` : 'na <b>entrada</b> da arquitetura'}${below.length > 1 ? ` · <b class="warnc">${below.length} caminhos abaixo</b>` : ''}</div>
+  let h = `<div class="netpos">Você está ${cur ? `no andar <b>${floorName(ar, cur, L)}</b> — ${KIND[cur.kind]?.[0] || ''}` : 'na <b>entrada</b> da arquitetura'}${below.length > 1 ? ` · <b class="warnc">${below.length} caminhos abaixo</b>` : ''}</div>
     <div class="netacts">${below.length ? below.map((f) => `<button data-n="down" data-f="${f.uid}" class="primary" ${blocked ? 'disabled title="Senha fechada"' : ''}>▼ ${below.length > 1 ? `Ramo ${floorName(ar, f, L)}` : 'Abrir próximo andar'}</button>`).join('') : '<button disabled>▼ Fim deste ramo</button>'}
       <button data-n="up" ${cur ? '' : 'disabled'}>▲ Subir</button>
-      <button data-n="pathfinder">Pathfinder</button><button data-n="cloak">Cloak</button><button data-n="scanner" title="Ação Carnal">Scanner</button>
+      <button data-n="pathfinder" title="Scan: Interface + 1d10; o resultado diz quantos andares abaixo aparecem (tabela do Mestre)">⌖ Scan</button><button data-n="cloak">Cloak</button><button data-n="scanner" title="Ação Carnal">Scanner</button>
       ${cur?.kind === 'pass' && !cur.open ? `<button data-n="backdoor" class="hot">Backdoor DV ${cur.dv}</button>` : ''}
       ${cur?.kind === 'file' && !cur.known ? `<button data-n="eyedee" class="hot">Eye-Dee DV ${cur.dv}</button>` : ''}
       ${cur?.kind === 'ctrl' && cur.ctrlBy !== a.name ? `<button data-n="control" class="hot">Control DV ${cur.ctrlBy ? cur.ctrlDv || cur.dv : cur.dv}</button>` : ''}
@@ -454,7 +533,7 @@ function actionsHTML(n, a, r, ar, fxc) {
   if (activeVsMe.length) {
     h += `<div class="icefight"><b>BLACK ICE NA COLA</b>${activeVsMe.map((x) => {
       const ice = iceDef(x);
-      return `<div class="icerow ${fxc(x.uid)}"><span class="iceico">${ICON[x.id] || '◆'}</span><b>${ice.name}</b><div class="rez"><i style="width:${clamp((x.rez / ice.rez) * 100, 0, 100)}%"></i></div><small>${x.rez}/${ice.rez}</small>
+      return `<div class="icerow ${fxc(x.uid)}" ${iceAttr(x)}><span class="iceico">${ICON[x.id] || '◆'}</span><b>${ice.name}</b><div class="rez"><i style="width:${clamp((x.rez / ice.rez) * 100, 0, 100)}%"></i></div><small>${x.rez}/${ice.rez}</small>
         <button data-n="zap" data-u="${x.uid}" title="Interface + 1d10 contra DEF ${ice.def} + 1d10; 1d6 de REZ">Zap</button>${ice.demon ? '' : `<button data-n="slide" data-u="${x.uid}" ${r.slideUsed ? 'disabled' : ''} title="Interface + 1d10 contra PER ${ice.per} + 1d10">Slide</button>`}
         ${(a.data.net?.programs || []).map((p, i) => [p, i]).filter(([p]) => p.cls === 'antiprogram' && !p.destroyed).map(([p, i]) => `<button data-n="prog" data-u="${x.uid}" data-p="${i}" title="Interface + ATK ${p.atk} + 1d10">${esc(p.name)}</button>`).join('')}</div>`;
     }).join('')}</div>`;
@@ -465,18 +544,20 @@ function actionsHTML(n, a, r, ar, fxc) {
 }
 /** Caminho compacto na barra lateral: do andar 1 até a posição atual e o que há logo abaixo. */
 function miniPath(n, ar, r, fxc) {
-  const L = layout(ar);
+  const { L, k } = viewOf(n, ar);
   const cur = runnerAt(n, r);
   const path = []; for (let f = cur; f; f = fby(ar, f.parent)) path.unshift(f);
   const rows = [...path, ...kids(ar, cur?.uid ?? null)];
-  return `<div class="elevator mini">${rows.map((f) => floorRow(ar, f, n, fxc, L, f === cur)).join('')}</div>`;
+  return `<div class="elevator mini">${rows.map((f) => floorRow(ar, f, n, fxc, L, f === cur, k[f.uid])).join('')}</div>`;
 }
-function floorRow(ar, f, n, fxc, L, here) {
-  const show = isGM() || f.revealed;
+/** Badge de um Black ICE/Demônio (com a dica ao passar o mouse). */
+const iceBadge = (x, fxc, more = '') => `<span class="iceb s-${x.state} ${fxc ? fxc(x.uid) : ''}" ${iceAttr(x)}>${ICON[x.id] || '◆'} ${iceName(x)}${more}</span>`;
+function floorRow(ar, f, n, fxc, L, here, lv = isGM() || f.revealed ? 3 : 1) {
+  const show = lv >= 2;
   const [kn, ki] = KIND[f.kind] || KIND.empty;
   const runners = Object.entries(n.runners || {}).filter(([, r]) => r.arch === ar.id && r.at === f.uid).map(([id]) => S.world.actors[id]?.name).filter(Boolean);
-  return `<div class="floor ${show ? '' : 'hid'} ${here || runners.length ? 'here' : ''} k-${f.kind} ${fxc(f.uid)}"><span class="fn">${floorName(ar, f, L)}</span>
-    ${show ? `<span class="fk">${ki}</span><div class="fb"><b>${kn}${f.dv ? ` <i>DV ${f.dv}</i>` : ''}</b>${(f.ice || []).map((x) => `<span class="iceb s-${x.state}">${ICON[x.id] || '◆'} ${iceName(x)}</span>`).join('')}</div>` : '<span class="fk">?</span><div class="fb"><b>DESCONHECIDO</b></div>'}
+  return `<div class="floor ${lv >= 3 ? '' : 'hid'} ${here || runners.length ? 'here' : ''} ${show ? `k-${f.kind}` : 'k-unk'} ${fxc(f.uid)}"><span class="fn">${floorName(ar, f, L)}</span>
+    ${show ? `<span class="fk">${ki}</span><div class="fb"><b>${kn}${f.dv ? ` <i>DV ${f.dv}</i>` : ''}</b>${lv >= 3 ? (f.ice || []).map((x) => iceBadge(x, fxc)).join('') : '<small>não explorado</small>'}</div>` : '<span class="fk unk">?</span><div class="fb"><b>NÃO EXPLORADO</b></div>'}
     ${runners.length ? `<span class="rmark">▶ ${esc(runners.join(', '))}</span>` : ''}</div>`;
 }
 
@@ -494,12 +575,16 @@ function panel() {
   const D = a ? derived(a) : null;
   let h = runnerHTML(n, mine, a, r, D);
   if (a && r && ar) {
-    h += `<h4>${esc(ar.name)} <small>${ARCH_DIFF[ar.diff]?.[0] || ''} · ${ar.floors.length} andares${layout(ar).cols > 1 ? ` · ${layout(ar).cols - 1} ramo(s)` : ''}</small></h4>
+    h += `<h4>${esc(ar.name)} <small>${ARCH_DIFF[ar.diff]?.[0] || ''}${isGM() ? ` · ${ar.floors.length} andares${layout(ar).cols > 1 ? ` · ${layout(ar).cols - 1} ramo(s)` : ''}` : ''}</small></h4>
       <button data-n="openwin" data-a="${ar.id}" class="primary wide">⌬ Abrir o mapa da arquitetura</button>`;
     h += actionsHTML(n, a, r, ar, fxc) + miniPath(n, ar, r, fxc);
   } else if (a) {
-    const list = Object.values(n.archs || {});
-    h += `<h4>CONECTAR <small>a até 6 m de um ponto de acesso</small></h4>${list.map((x) => `<div class="archrow"><b>${esc(x.name)}</b><small>${ARCH_DIFF[x.diff]?.[0] || ''}</small><button data-n="in" data-a="${x.id}" class="primary">Conectar</button></div>`).join('') || '<p class="empty">O Mestre ainda não criou nenhuma arquitetura.</p>'}`;
+    const list = Object.values(n.archs || {}).filter((x) => isGM() || archVisible(x));
+    h += `<h4>CONECTAR <small>a até 6 m de um ponto de acesso</small></h4>${list.map((x) => {
+      const dist = accessDist(a, x.id), far = dist != null && dist > 6;
+      const where = dist == null ? '' : dist === Infinity ? ' · seu token não está no mapa' : ` · ponto de acesso a ${dist} m`;
+      return `<div class="archrow ${far ? 'far' : ''}"><b>${esc(x.name)}</b><small>${ARCH_DIFF[x.diff]?.[0] || ''}${where}${archVisible(x) ? '' : ' · oculta'}</small><button data-n="in" data-a="${x.id}" class="primary" ${far && !isGM() ? 'disabled title="Chegue a até 6 m do ponto de acesso"' : ''}>Conectar</button></div>`;
+    }).join('') || '<p class="empty">Nenhuma arquitetura à vista. Quando o Mestre revelar uma (ou um ponto de acesso no mapa), ela aparece aqui.</p>'}`;
   }
   if (isGM()) {
     h += `<h4>ARQUITETURAS <small>Mestre</small></h4>
@@ -508,7 +593,8 @@ function panel() {
       ${Object.values(n.archs || {}).map((x) => {
         norm(x);
         const who = Object.entries(n.runners || {}).filter(([, rr]) => rr.arch === x.id).map(([id]) => S.world.actors[id]?.name).filter(Boolean);
-        return `<div class="archrow gm"><b>${esc(x.name)}</b><small>${ARCH_DIFF[x.diff]?.[0]} · ${x.floors.length} andares · ${layout(x).cols - 1} ramo(s)${who.length ? ` · ${esc(who.join(', '))}` : ''}${x.virus ? ' · vírus' : ''}</small><button data-n="openwin" data-a="${x.id}">⌬ Abrir</button><button class="x" data-g="del" data-a="${x.id}">✕</button></div>`;
+        const aps = Object.values(S.world.scenes || {}).reduce((s2, sc) => s2 + Object.values(sc.tokens || {}).filter((t) => t.net === x.id).length, 0);
+        return `<div class="archrow gm ${archVisible(x) ? '' : 'hidden-arch'}"><button data-g="vis" data-a="${x.id}" class="eye ${archVisible(x) ? 'on' : ''}" title="${archVisible(x) ? 'Visível aos jogadores — clique para ocultar' : 'Oculta — clique para revelar aos jogadores'}">${archVisible(x) ? '👁' : '◌'}</button><b>${esc(x.name)}</b><small>${ARCH_DIFF[x.diff]?.[0]} · ${x.floors.length} andares · ${layout(x).cols - 1} ramo(s)${who.length ? ` · ${esc(who.join(', '))}` : ''}${x.virus ? ' · vírus' : ''}${aps ? ` · ${aps} ponto(s) de acesso` : ''}</small><button data-g="ap" data-a="${x.id}" title="Pôr um ponto de acesso no mapa (oculto enquanto a arquitetura estiver oculta)">⌬+</button><button data-n="openwin" data-a="${x.id}">⌬ Abrir</button><button class="x" data-g="del" data-a="${x.id}">✕</button></div>`;
       }).join('')}`;
   }
   h += `<details class="netref"><summary>HABILIDADES DE INTERFACE</summary>${INTERFACE_ABILITIES.map(([, nm, d]) => `<p><b>${nm}</b> — ${esc(d)}</p>`).join('')}</details>`;
@@ -542,7 +628,7 @@ function drawWin() {
   const r = a && n.runners?.[a.id];
   const inThis = r && r.arch === ar.id;
   if (!gm && winTab !== 'mapa') winTab = 'mapa';
-  const L = layout(ar);
+  const { L, k } = viewOf(n, ar);
   const cur = inThis ? runnerAt(n, r) : null;
   const reach = new Set(inThis ? kids(ar, cur?.uid ?? null).map((f) => f.uid) : []);
   // ---- mapa
@@ -553,21 +639,21 @@ function drawWin() {
       const p = fby(ar, f.parent); if (!p) return '';
       const a1 = xy(p), b1 = xy(f);
       const x1 = a1.x + NW / 2, y1 = a1.y + NH, x2 = b1.x + NW / 2, y2 = b1.y, my = y1 + GY / 2;
-      const seen = gm || (f.revealed && p.revealed);
+      const seen = k[f.uid] >= 3 && k[p.uid] >= 3;
       return `<path d="M${x1} ${y1} V${my} H${x2} V${y2}" class="${seen ? 'on' : ''} ${cur && (cur.uid === p.uid || cur.uid === f.uid) ? 'cur' : ''}"/>`;
     }).join('');
     const entry = `<div class="anode entry ${inThis && !cur ? 'here' : ''}" style="left:${GX}px;top:${GY - 26}px;width:${NW}px">ENTRADA${inThis && !cur ? ` ▶ ${esc(a.name)}` : ''}</div>`;
     const nodes = ar.floors.filter((f) => L.pos[f.uid]).map((f) => {
       const { x, y } = xy(f);
-      const show = gm || f.revealed;
+      const lv = k[f.uid] || 0, show = lv >= 2;
       const [kn, ki] = KIND[f.kind] || KIND.empty;
       const runners = Object.entries(n.runners || {}).filter(([, rr]) => rr.arch === ar.id && rr.at === f.uid).map(([id]) => S.world.actors[id]?.name).filter(Boolean);
       const status = f.kind === 'pass' ? (f.open ? 'ABERTA' : 'FECHADA') : f.kind === 'file' ? (f.known ? 'IDENTIFICADO' : '') : f.kind === 'ctrl' ? (f.ctrlBy ? `↯ ${f.ctrlBy}` : '') : '';
-      return `<div class="anode k-${f.kind} ${show ? '' : 'hid'} ${runners.length ? 'here' : ''} ${reach.has(f.uid) ? 'reach' : ''} ${selFloor === f.uid && gm && winTab === 'montar' ? 'sel' : ''} ${isBottom(ar, f) ? 'bottom' : ''} ${fxc(f.uid)}" style="left:${x}px;top:${y}px;width:${NW}px;height:${NH}px" data-node="${f.uid}">
+      return `<div class="anode ${show ? `k-${f.kind}` : 'k-unk'} ${lv >= 3 ? '' : 'hid'} ${runners.length ? 'here' : ''} ${reach.has(f.uid) ? 'reach' : ''} ${selFloor === f.uid && gm && winTab === 'montar' ? 'sel' : ''} ${isBottom(ar, f) && lv >= 3 ? 'bottom' : ''} ${fxc(f.uid)}" style="left:${x}px;top:${y}px;width:${NW}px;height:${NH}px" data-node="${f.uid}">
         <span class="an-n">${floorName(ar, f, L)}</span>
-        ${show ? `<span class="an-k">${ki}</span><div class="an-b"><b>${kn}${f.dv ? ` <i>DV ${f.dv}</i>` : ''}</b>${status ? `<small>${esc(status)}</small>` : ''}${f.label ? `<small>${esc(f.label)}</small>` : ''}
-          <div class="an-ice">${(f.ice || []).map((x) => `<span class="iceb s-${x.state} ${fxc(x.uid)}" title="${esc(iceDef(x).d || '')}">${ICON[x.id] || '◆'} ${iceName(x)} <i>${x.state === 'derez' ? '✕' : `${x.rez}`}</i></span>`).join('')}</div></div>` : '<span class="an-k">?</span><div class="an-b"><b>DESCONHECIDO</b></div>'}
-        ${runners.length ? `<span class="an-r">▶ ${esc(runners.join(', '))}</span>` : ''}${isBottom(ar, f) && show ? '<span class="an-last" title="Último andar: onde se deixa um Vírus">FUNDO</span>' : ''}
+        ${show ? `<span class="an-k">${ki}</span><div class="an-b"><b>${kn}${f.dv ? ` <i>DV ${f.dv}</i>` : ''}</b>${lv >= 3 ? `${status ? `<small>${esc(status)}</small>` : ''}${f.label ? `<small>${esc(f.label)}</small>` : ''}
+          <div class="an-ice">${(f.ice || []).map((x) => iceBadge(x, fxc, ` <i>${x.state === 'derez' ? '✕' : `${x.rez}`}</i>`)).join('')}</div>` : '<small>não explorado · conteúdo desconhecido</small>'}</div>` : '<span class="an-k unk">?</span><div class="an-b"><b>NÃO EXPLORADO</b><small>o netrunner sabe que existe</small></div>'}
+        ${runners.length ? `<span class="an-r">▶ ${esc(runners.join(', '))}</span>` : ''}${isBottom(ar, f) && lv >= 3 ? '<span class="an-last" title="Último andar: onde se deixa um Vírus">FUNDO</span>' : ''}
         ${reach.has(f.uid) ? `<button class="an-go" data-n="down" data-f="${f.uid}" title="Abrir este andar">▼</button>` : ''}</div>`;
     }).join('');
     return `<div class="archmap" style="width:${wpx}px;height:${hpx}px"><svg width="${wpx}" height="${hpx}">${lines}</svg>${entry}${nodes}</div>`;
@@ -578,6 +664,12 @@ function drawWin() {
     const top = `<div class="row wrap"><label class="fld"><span>NOME</span><input type="text" data-ga="name" value="${esc(ar.name)}"></label>
       <label class="fld nogrow"><span>DIFICULDADE</span><select data-ga="diff">${Object.entries(ARCH_DIFF).map(([k, [nm, dv]]) => `<option value="${k}" ${ar.diff === k ? 'selected' : ''}>${nm} (DV ${dv})</option>`).join('')}</select></label></div>
       <div class="row wrap"><button data-g="regen" data-a="${ar.id}">🎲 Gerar de novo</button><button data-g="addroot" data-a="${ar.id}" ${kids(ar, null).length ? 'disabled' : ''}>+ Andar 1</button><button data-g="revall" data-a="${ar.id}">Revelar tudo</button><button data-g="hideall" data-a="${ar.id}">Esconder tudo</button>${ar.virus ? `<span class="badc">Vírus: ${esc(ar.virus)}</span><button data-g="clrvirus" data-a="${ar.id}">limpar</button>` : ''}</div>
+      <div class="scancfg"><div class="row wrap"><button data-g="vis" data-a="${ar.id}" class="${archVisible(ar) ? 'on' : 'hot'}">${archVisible(ar) ? '👁 Visível aos jogadores' : '◌ Oculta — revelar aos jogadores'}</button><button data-g="ap" data-a="${ar.id}">⌬ Pôr ponto de acesso no mapa</button></div>
+        <h4>SCAN <small>Interface + 1d10 · resultado mínimo → andares revelados abaixo (0 = todos)</small></h4>
+        <div class="scanrows">${scanRows(ar).map(([min, fl], i) => `<div class="row"><span>resultado ≥</span><input type="number" min="1" max="40" data-g="scanmin" data-a="${ar.id}" data-i="${i}" value="${min}"><span>→</span><input type="number" min="0" max="18" data-g="scanfl" data-a="${ar.id}" data-i="${i}" value="${fl}"><span>${fl === 0 ? 'todos' : 'andar(es)'}</span><button class="x" data-g="rmscan" data-a="${ar.id}" data-i="${i}">✕</button></div>`).join('')}</div>
+        <div class="row wrap"><button data-g="addscan" data-a="${ar.id}">+ faixa</button><button data-g="defscan" data-a="${ar.id}" ${ar.scan ? '' : 'disabled'}>Padrão da dificuldade</button><button data-g="clrscan" data-a="${ar.id}">Esquecer scans</button></div>
+        <label class="fld"><span>O SCAN MOSTRA</span><select data-ga="scanShow">${Object.entries(SCAN_SHOW).map(([v, nm]) => `<option value="${v}" ${(+ar.scanShow || 1) === +v ? 'selected' : ''}>${nm}</option>`).join('')}</select></label>
+        <p class="hint">Abaixo da menor faixa o scan falha. Uma Senha com DV maior que o resultado esconde o que vem depois dela.</p></div>
       <p class="hint">Clique num andar do mapa para editar. “+ Andar abaixo” num andar que já tem filho cria um RAMO. Ramos só depois do 2º andar; deixe um ramo mais longo (o fundo, onde vai o Vírus).</p>`;
     if (!f) return top + '<p class="empty">Nenhum andar selecionado.</p>';
     const ds = f.defenses || [];
@@ -588,7 +680,7 @@ function drawWin() {
       <div class="row wrap"><label class="fld"><span>RÓTULO</span><input type="text" data-g="label" data-a="${ar.id}" data-f="${f.uid}" value="${esc(f.label || '')}" placeholder="Ex.: Câmeras do saguão"></label></div>
       <label class="fld"><span>CONTEÚDO (revelado com Eye-Dee / Control)</span><textarea data-g="desc" data-a="${ar.id}" data-f="${f.uid}" rows="2">${esc(f.desc || '')}</textarea></label>
       <h4>BLACK ICE E DEMÔNIOS <small>até 3 ICE e 1 Demônio por andar</small></h4>
-      <div class="row wrap">${(f.ice || []).map((x) => `<span class="iceb s-${x.state}">${ICON[x.id] || '◆'} ${iceName(x)} <i>${x.rez}/${iceDef(x).rez}</i><button class="x" data-g="rmice" data-a="${ar.id}" data-f="${f.uid}" data-u="${x.uid}">✕</button><button data-g="resetice" data-a="${ar.id}" data-f="${f.uid}" data-u="${x.uid}" title="Restaurar">↺</button></span>`).join('') || '<span class="hint">nenhum</span>'}</div>
+      <div class="row wrap">${(f.ice || []).map((x) => `<span class="iceb s-${x.state}" ${iceAttr(x)}>${ICON[x.id] || '◆'} ${iceName(x)} <i>${x.rez}/${iceDef(x).rez}</i><button class="x" data-g="rmice" data-a="${ar.id}" data-f="${f.uid}" data-u="${x.uid}">✕</button><button data-g="resetice" data-a="${ar.id}" data-f="${f.uid}" data-u="${x.uid}" title="Restaurar">↺</button></span>`).join('') || '<span class="hint">nenhum</span>'}</div>
       <div class="row"><select data-g="addice" data-a="${ar.id}" data-f="${f.uid}"><option value="">+ adicionar…</option><optgroup label="Black ICE">${ICE.map((x) => `<option value="${x.id}">${x.name} (${x.cls === 'apr' ? 'antiprograma' : 'antipessoal'}, ${x.cost}eb)</option>`).join('')}</optgroup><optgroup label="Demônios">${DEMONS.map((x) => `<option value="${x.id}">${x.name} (${ARCH_BUY.demons[x.id]}eb)</option>`).join('')}</optgroup></select></div>
       ${f.kind === 'ctrl' ? `<h4>DEFESAS DO NÓ DE CONTROLE <small>no Espaço Carnal; precisam de um Demônio para operar sozinhas</small></h4>
         ${ds.map((x, i) => { const def = DEFENSES.find((z) => z.id === x.id); return `<div class="row"><b class="grow">${esc(def?.name || x.id)}</b><small>${esc(def?.type || '')}${def?.hp ? ` · ${def.hp} HP` : ''} · neutralizar DV ${x.dv}</small><button class="x" data-g="rmdef" data-a="${ar.id}" data-f="${f.uid}" data-i="${i}">✕</button></div>`; }).join('')}
@@ -605,11 +697,11 @@ function drawWin() {
   const side = inThis && a ? actionsHTML(n, a, r, ar, fxc) : a && !r ? `<button data-n="in" data-a="${ar.id}" class="primary wide">Conectar ${esc(a.name)} a esta arquitetura</button>` : a && r ? `<p class="hint">${esc(a.name)} está conectado em outra arquitetura.</p>` : '';
   w.body.innerHTML = `<div class="archwin">
     <div class="archtop"><nav class="stabs">${[['mapa', 'MAPA'], ...(gm ? [['montar', 'MONTAR'], ['custo', 'CUSTO']] : [])].map(([k, nm]) => `<button data-wt="${k}" class="${winTab === k ? 'on' : ''}">${nm}</button>`).join('')}</nav>
-      <span class="hint grow">${ARCH_DIFF[ar.diff]?.[0]} · ${ar.floors.length} andares · ${L.cols - 1} ramo(s) · fundo no andar ${maxDepth(ar)}</span>
+      <span class="hint grow">${gm ? `${ARCH_DIFF[ar.diff]?.[0]} · ${ar.floors.length} andares · ${L.cols - 1} ramo(s) · fundo no andar ${maxDepth(ar)}${archVisible(ar) ? '' : ' · <b class="warnc">OCULTA dos jogadores</b>'}` : `${ARCH_DIFF[ar.diff]?.[0]} · ${Object.values(k).filter(Boolean).length} andar(es) conhecido(s)`}</span>
       ${gm ? `<select data-warch="1">${Object.values(n.archs).map((x) => `<option value="${x.id}" ${x.id === ar.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</div>
     <div class="archbody"><div class="archscroll">${map()}</div>
       <aside class="archside">${winTab === 'montar' ? editor() : winTab === 'custo' ? cost() : `${runnerHTML(n, mine, a, r, a ? derived(a) : null)}${side}
-        <div class="legend">${Object.values(KIND).map(([nm, ic]) => `<span>${ic} ${nm}</span>`).join('')}<span>😈 DEMÔNIO</span></div>`}</aside></div></div>`;
+        <div class="legend">${Object.values(KIND).map(([nm, ic]) => `<span>${ic} ${nm}</span>`).join('')}<span>😈 DEMÔNIO</span><span class="unk">? NÃO EXPLORADO</span></div>`}</aside></div></div>`;
 }
 
 /** Custo de compra de uma arquitetura (p. 212). */
@@ -659,13 +751,19 @@ function onClick(e) {
   const cur = r && runnerAt(n, r);
   const D = derived(a);
   switch (d.n) {
-    case 'in': return connect(a, d.a);
+    case 'in': {
+      const ar2 = n.archs[d.a];
+      if (!ar2 || (!isGM() && !archVisible(ar2))) return;
+      const dist = accessDist(a, d.a);
+      if (dist != null && dist > 6 && !isGM()) return toast('Chegue a até 6 m de um ponto de acesso desta arquitetura', 'err');
+      return connect(a, d.a);
+    }
     case 'out': if (!spend(n, a.id)) return; save(n); return jackOut(a, false);
     case 'unsafe': if (confirm('Desconexão insegura: você sofre o efeito de todo Black ICE ativo. Continuar?')) jackOut(a, true); return;
     case 'reset': return turnStart(a);
     case 'down': return goDown(a, d.f);
     case 'up': return goUp(a);
-    case 'pathfinder': if (!spend(n, a.id)) return; save(n); return check(a, 'pathfinder', 'Pathfinder', null, {}, bonusOf(a, 'pathfinder'));
+    case 'pathfinder': if (!spend(n, a.id)) return; save(n); return check(a, 'pathfinder', 'Pathfinder (scan)', null, { arch: r.arch }, bonusOf(a, 'pathfinder'));
     case 'cloak': if (!spend(n, a.id)) return; save(n); return check(a, 'cloak', 'Cloak', null, {}, bonusOf(a, 'cloak'));
     case 'scanner': return check(a, 'scanner', 'Scanner (Ação Carnal)', null);
     case 'backdoor': if (!spend(n, a.id)) return; save(n); return check(a, 'backdoor', 'Backdoor', cur.dv, { floor: cur.uid }, bonusOf(a, 'backdoor'));
@@ -708,6 +806,24 @@ function onClick(e) {
   }
 }
 const blankFloor = (parent, ar) => ({ uid: randomId(6), parent, kind: 'empty', dv: ARCH_DIFF[ar.diff][1], label: '', desc: '', revealed: false });
+/** Mostra/oculta a arquitetura para os jogadores — e os pontos de acesso dela no mapa junto. */
+function setVisible(n, ar, vis) {
+  ar.visible = vis;
+  save(n);
+  for (const sc of Object.values(S.world.scenes || {})) for (const t of Object.values(sc.tokens || {})) if (t.net === ar.id && t.hidden === vis) send('token.update', { scene: sc.id, id: t.id, patch: { hidden: !vis } });
+  if (vis) send('chat', { text: `⌬ A arquitetura ${ar.name} agora está à vista dos netrunners.` });
+  else toast(`${ar.name} oculta dos jogadores`);
+}
+/** Token de ponto de acesso no centro da cena (o Mestre arrasta para o lugar). */
+function placeAccess(ar) {
+  const sc = viewScene();
+  if (!sc) return toast('Abra uma cena primeiro', 'err');
+  const taken = new Set(Object.values(sc.tokens).map((t) => `${t.x},${t.y}`));
+  let x = Math.floor(sc.w / 2), y = Math.floor(sc.h / 2);
+  for (let i = 0; i < 40 && taken.has(`${x},${y}`); i++) { x = clamp(x + 1, 0, sc.w - 1); if (i % 6 === 5) y = clamp(y + 1, 0, sc.h - 1); }
+  send('token.create', { scene: sc.id, token: { name: `Ponto de acesso · ${ar.name}`, x, y, size: 1, color: '#19f0ff', img: '/img/netap.svg', hidden: !archVisible(ar), elev: 0, conds: [], net: ar.id } });
+  toast(archVisible(ar) ? 'Ponto de acesso no centro do mapa: arraste para o lugar' : 'Ponto de acesso no mapa (oculto até você revelar a arquitetura)');
+}
 function gmClick(d) {
   if (!isGM()) return;
   const n = net();
@@ -719,6 +835,7 @@ function gmClick(d) {
       const diff = $('#archdiff')?.value || 'padrao';
       const x = d.g === 'gen' ? generateArch(name, diff) : { id: randomId(8), name, diff, floors: [] };
       if (d.g === 'blank') { let p = null; for (let i = 0; i < 3; i++) { const fl = blankFloor(p, x); if (!i) Object.assign(fl, { kind: 'pass' }); x.floors.push(fl); p = fl.uid; } }
+      x.visible = false; // o Mestre revela quando os jogadores a encontram
       n.archs[x.id] = x;
       save(n, { kind: 'open', uid: x.id });
       winTab = d.g === 'blank' ? 'montar' : 'mapa'; selFloor = x.floors[0]?.uid;
@@ -748,8 +865,14 @@ function gmClick(d) {
     case 'rmice': f.ice = (f.ice || []).filter((x) => x.uid !== d.u); if (!f.ice.length && f.kind === 'ice') f.kind = 'empty'; return save(n);
     case 'resetice': { const x = f.ice.find((z) => z.uid === d.u); x.rez = iceDef(x).rez; x.state = 'lurk'; x.target = null; return save(n); }
     case 'rmdef': f.defenses.splice(+d.i, 1); return save(n);
-    case 'revall': case 'hideall': ar.floors.forEach((x) => (x.revealed = d.g === 'revall')); return save(n);
+    case 'revall': case 'hideall': ar.floors.forEach((x) => { x.revealed = d.g === 'revall'; if (d.g === 'hideall') delete x.scanned; }); return save(n);
     case 'clrvirus': ar.virus = ''; return save(n);
+    case 'vis': return setVisible(n, ar, !archVisible(ar));
+    case 'ap': return placeAccess(ar);
+    case 'addscan': { const rows = scanRows(ar); const last = rows[rows.length - 1]; ar.scan = [...rows, [(last?.[0] || 8) + 2, Math.max(1, (last?.[1] || 1) + 1)]]; return save(n); }
+    case 'rmscan': { const rows = scanRows(ar); rows.splice(+d.i, 1); ar.scan = rows.length ? rows : [[ARCH_DIFF[ar.diff][1], 0]]; return save(n); }
+    case 'defscan': delete ar.scan; return save(n);
+    case 'clrscan': ar.floors.forEach((x) => delete x.scanned); return save(n);
   }
 }
 function onChange(e) {
@@ -758,7 +881,8 @@ function onChange(e) {
   if (d.warch) { winArch = el.value; selFloor = null; return drawWin(); }
   if (!isGM()) return;
   const n = net();
-  if (d.ga) { const ar = n.archs[winArch]; ar[d.ga] = el.value; return save(n); }
+  if (d.ga) { const ar = n.archs[winArch]; ar[d.ga] = d.ga === 'scanShow' ? +el.value : el.value; return save(n); }
+  if (d.g === 'scanmin' || d.g === 'scanfl') { const ar = n.archs[d.a]; const rows = scanRows(ar).map((x) => [...x]); rows[+d.i][d.g === 'scanmin' ? 0 : 1] = Math.max(d.g === 'scanmin' ? 1 : 0, Math.round(+el.value) || 0); ar.scan = rows; return save(n); }
   if (!d.g) return;
   const ar = norm(n.archs[d.a]), f = ar && fby(ar, d.f);
   if (!f) return;
@@ -784,6 +908,7 @@ function onInput() {}
 export function initCprNet() {
   const el = $('#tab-cnet');
   if (!el) return;
+  initIceTip();
   el.addEventListener('click', onClick);
   el.addEventListener('change', onChange);
   const typing = (root) => root && root.contains(document.activeElement) && document.activeElement.matches('input[type=text], textarea');
@@ -794,6 +919,8 @@ export function initCprNet() {
     if (w && !typing(w.el)) drawWin();
   };
   for (const ev of ['ops', 'reset', 'actor', 'actors', 'combat']) on(ev, redraw);
+  let tokTimer = null;
+  on('tokens', () => { clearTimeout(tokTimer); tokTimer = setTimeout(() => { if (isCPR() && !typing(el)) panel(); }, 250); });
   on('ops', syncCombat);
   on('chat', onChat);
   let fxTimer = null;

@@ -2175,3 +2175,28 @@ body.sys-da .dccats button { font-family: var(--serif); }
 #home.dark .hx { background: #1c2c4f !important; color: #c8d6f2 !important; }
 #home.dark .hov { background: #02061099; }
 #home.dark .sbody small { filter: none; }
+
+/* Cyberpunk NET: arquitetura oculta, ponto de acesso, scan e nós "?" */
+.archrow .eye { padding: 1px 6px; font-size: 13px; } .archrow .eye.on { color: var(--neon, var(--cyan)); border-color: var(--neon, var(--cyan)); }
+.archrow.hidden-arch { opacity: .7; border-style: dashed; } .archrow.far small { color: var(--yel, var(--heat)); }
+.archrow small { flex-basis: 100%; order: 9; } .archrow { flex-wrap: wrap; }
+.anode.k-unk { border-style: dashed; border-color: #19f0ff55; }
+.anode .an-k.unk, .floor .fk.unk { font: 900 26px var(--mono); line-height: 1; color: var(--neon, var(--cyan)); text-shadow: 0 0 10px #19f0ffaa; animation: unkBlink 2.4s ease-in-out infinite; }
+.anode.k-unk .an-b b { color: var(--neon, var(--cyan)); letter-spacing: .16em; }
+.anode.hid:not(.k-unk) { opacity: .8; }
+.legend .unk { color: var(--neon, var(--cyan)); }
+@keyframes unkBlink { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.scancfg { border: 1px solid var(--line); padding: 6px 8px; margin: 6px 0; background: #19f0ff08; }
+.scancfg .scanrows .row { align-items: center; gap: 6px; margin: 3px 0; } .scancfg .scanrows input { width: 58px; } .scancfg .scanrows span { color: var(--dim); font-size: 11px; }
+.scancfg button.hot { border-color: var(--yel, var(--heat)); color: var(--yel, var(--heat)); }
+[data-ice] { cursor: help; }
+#icetip { position: fixed; z-index: 9999; width: 260px; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .12s, transform .12s;
+  background: linear-gradient(180deg, #120d18, #08070c); border: 1px solid #ff3df0aa; box-shadow: 0 0 0 1px #000, 0 8px 28px #000c, 0 0 18px #ff3df033; padding: 8px 10px; color: #e8e3f2; font: 12px/1.4 "Segoe UI", sans-serif;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+#icetip.show { opacity: 1; transform: none; }
+#icetip .it-h { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #ff3df044; padding-bottom: 4px; margin-bottom: 5px; }
+#icetip .it-h span { font-size: 18px; } #icetip .it-h b { flex: 1; font: 800 13px Consolas, monospace; letter-spacing: .08em; color: #ff8af5; text-transform: uppercase; }
+#icetip .it-h small { font: 700 9px Consolas, monospace; letter-spacing: .14em; color: #19f0ff; }
+#icetip .it-s { display: flex; gap: 4px; margin-bottom: 5px; } #icetip .it-s span { flex: 1; text-align: center; background: #ffffff08; border: 1px solid #ffffff14; padding: 1px 0; }
+#icetip .it-s i { display: block; font: 700 8px Consolas, monospace; color: #9a92ad; font-style: normal; letter-spacing: .1em; } #icetip .it-s b { font: 800 13px Consolas, monospace; color: #fff; }
+#icetip p { margin: 3px 0 0; } #icetip .it-i { color: #9a92ad; font-style: italic; font-size: 11px; }

@@ -81,6 +81,9 @@ pub struct Token {
     /// Ações já usadas neste turno (movimento, rápidas, completa, reação…).
     #[serde(default)]
     pub acts: Vec<String>,
+    /// Cyberpunk: ponto de acesso de uma arquitetura NET (id da arquitetura).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net: Option<String>,
 }
 
 /// Célula do mapa: (altura, terreno, decoração).

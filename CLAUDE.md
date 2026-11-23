@@ -23,7 +23,13 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
     barra de turnos), `da-data.js` (constantes e carga de `/api/da/*.json`), `da-sheet.js` (ficha, adversário, subida de nível),
     `da-builder.js` (assistente de criação), `da-comp.js` (compêndio, bestiário e leitor dos livros), `da-fx.js` (JB2A/PSFX por feitiço e arma).
   - Cyberpunk RED: `cpr*.js` (ficha e HUD em `cpr.js`; a figura da cadeira do ripperdoc, com as zonas do corpo, em `cpr-doll.js`;
-    implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). Shadow Ops: `shadowops.js`, `so-data.js`.
+    implantes de braço/perna guardam `side: "R"|"L"` — sem ele, `cyberSides` deduz pela ordem). A Rede fica em `cpr-net.js`:
+    arquitetura nova nasce oculta (`ar.visible = false`; o Mestre revela no 👁); ponto de acesso = token com `net: <id da arquitetura>`
+    (campo `Token.net` no `world.rs`), que some junto quando a arquitetura é ocultada e exige o netrunner a até 6 m para conectar.
+    O jogador só vê os andares que conhece (`knowMap`): visitados/revelados = tudo; `scanned` (1 = "?", 2 = tipo, 3 = tudo,
+    conforme `ar.scanShow`) vem do Scan (Pathfinder), cuja tabela `ar.scan = [[resultado mínimo, andares (0 = todos)]]` o Mestre
+    edita na aba MONTAR; os andares logo abaixo de quem está conectado aparecem como "?". Black ICE/Demônio com `data-ice` ganham a
+    dica `#icetip` ao passar o mouse. Shadow Ops: `shadowops.js`, `so-data.js`.
   - LANCER: `sheets.js` (fichas de piloto/mech/NPC; cor do fabricante em `mfOf`: GMS, IPS-N, SSC, HORUS, HA), `lancer-hud.js`
     (HUD do token e a classe `sys-lancer` do tema), `lancer-jb2a.js` (animação/som por arma), `lwfx.js` + `lwfx-worker.js`
     (macros do Lancer Weapon FX), `compendium.js`, `npcbuilder.js`.
