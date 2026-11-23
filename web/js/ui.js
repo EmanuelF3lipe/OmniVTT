@@ -49,10 +49,10 @@ async function refreshJb2a() {
       <small>${x.running ? `Baixando: ${x.done + x.failed} de ${x.total || '…'}${x.failed ? ` (${x.failed} falharam)` : ''}` : have ? `${have} ${p.what} ${p.id === 'jb2a' ? 'instaladas' : 'instalados'}` : `Pacote ainda não baixado (${p.size}).`}</small>
       ${x.running || (have && have < total) ? `<div class="jbar"><i style="width:${pct}%"></i></div>` : ''}
       ${x.msg && !x.running ? `<small>${esc(x.msg)}</small>` : ''}
-      ${isHost() ? (x.running ? '' : `<button data-pack="${p.id}" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : `Baixar os ${p.what} (${p.size.split(',')[0]})`}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
+      ${isHost() ? (x.running ? '' : `<button data-pack="${p.id}" class="${have ? '' : 'primary'}">${have ? 'Verificar / completar o pacote' : `Baixar ${p.id === 'jb2a' ? 'as' : 'os'} ${p.what} (${p.size.split(', ')[0]})`}</button>`) : '<small>Só o computador anfitrião baixa o pacote.</small>'}
       <small class="dim">${p.credit}</small></div>`;
   };
-  for (const el of $$('.jb2abox')) el.innerHTML = PACKS.filter((p) => !p.sys || p.sys === el.dataset.sys).map(box).join('');
+  for (const el of $$('.jb2abox')) el.innerHTML = PACKS.filter((p) => !el.dataset.sys || !p.sys || p.sys === el.dataset.sys).map(box).join('');
   clearTimeout(jb2aTimer);
   if (PACKS.some((p) => st[p.id].running)) jb2aTimer = setTimeout(refreshJb2a, 1500);
   else { import('./dnd-fx.js').then((f) => f.loadJb2a(true)); import('./lwfx.js').then((f) => f.loadLwfx(true)); }
@@ -80,124 +80,11 @@ function applyModules() {
 }
 
 // --------------------------------------------------------------- login
+// A tela inicial (Mundos, Sistemas, Configurações) fica em initHome; aqui só o que vale depois de conectar.
 function initLogin() {
-  const f = $('#lt-enter');
-  let info = {};
-  const api = async (url, body) => {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (!r.ok) { toast(await r.text(), 'err'); return null; }
-    return r.json();
-  };
-
-  // ---- aba ENTRAR: login com senha (se a mesa tiver logins) ou entrada livre
-  const drawEnter = () => {
-    const accs = info.accounts || [];
-    const want = LS('system') || 'lancer', has = info.mesa?.system || 'lancer';
-    $('#mesaname').innerHTML = info.mesa?.name ? `MESA // ${esc(info.mesa.name)} <small>${SYSNAME[has] || has}</small>` : '';
-    $('#loginerr').innerHTML = want !== has
-      ? info.host
-        ? `A mesa aberta é de <b>${SYSNAME[has]}</b>. Para jogar <b>${SYSNAME[want]}</b>, abra ou crie uma mesa na aba <a href="#" data-goto="tables">MESAS</a>.`
-        : `O anfitrião está com uma mesa de <b>${SYSNAME[has]}</b> aberta. Você entrará nela.`
-      : '';
-    if (accs.length) {
-      $('#lfields').innerHTML = `<label class="fld"><span>QUEM É VOCÊ</span><select name="account">${accs.map((a) => `<option value="${a.id}" ${LS('acc') === a.id ? 'selected' : ''}>${esc(a.name)}${a.role === 'gm' ? ' — Mestre' : ''}</option>`).join('')}</select></label>
-        <label class="fld"><span>SENHA</span><input name="password" type="password" autocomplete="off"></label>`;
-      $('#lhint').textContent = 'Os logins desta mesa são definidos pelo Mestre. Só entra como Mestre quem tem a senha dele.';
-    } else {
-      $('#lfields').innerHTML = `<label class="fld"><span>SEU NOME / CALLSIGN</span><input name="name" type="text" maxlength="32" required value="${esc(LS('name') || '')}"></label>
-        <label class="fld"><span>SUA COR</span><input name="color" type="color" value="${esc(LS('color') || '#4aa3ff')}"></label>
-        ${info.host ? `<label class="chk"><input name="gm" type="checkbox" ${LS('gm') === '1' ? 'checked' : ''}><span>Entrar como Mestre (GM)</span></label>` : ''}`;
-      $('#lhint').textContent = info.host
-        ? 'Esta mesa ainda não tem logins: a entrada é livre e só este computador entra como Mestre. Crie os logins dentro da mesa, na aba MESA.'
-        : 'Entrada livre: escolha um nome. O Mestre pode exigir login com senha.';
-    }
-  };
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    $('#loginerr').textContent = '';
-    if (info.host && (LS('system') || 'lancer') !== (info.mesa?.system || 'lancer') && !confirm(`A mesa aberta é de ${SYSNAME[info.mesa?.system || 'lancer']}. Entrar nela mesmo assim?`)) return drawEnter();
-    if (f.account) {
-      LS('acc', f.account.value);
-      return connect({ account: f.account.value, password: f.password.value });
-    }
-    const name = f.name.value.trim();
-    if (!name) return;
-    if (!LS('id')) LS('id', randomId());
-    LS('name', name); LS('color', f.color.value); LS('gm', f.gm?.checked ? '1' : '0');
-    connect({ id: LS('id'), name, color: f.color.value, gm: !!f.gm?.checked });
-  };
-
-  // ---- aba MESAS (só no computador anfitrião)
-  const tb = $('#lt-tables');
-  const drawTables = () => {
-    const act = info.mesa?.id;
-    const want = LS('system') || 'lancer';
-    tb.innerHTML = `<h4>MESAS DE ${SYSNAME[want]}</h4>${(info.tables || []).filter((t) => (t.system || 'lancer') === want).map((t) => `<div class="mesa ${t.id === act ? 'on' : ''}"><b>${esc(t.name)}${t.edition ? ` <em class="edb">${t.edition}</em>` : ''}</b>${t.id === act ? '<small>ABERTA</small>' : `<button data-open="${t.id}" class="primary">Abrir</button>`}
-        <button data-ren="${t.id}" title="Renomear">✎</button>${t.id === act ? '' : `<button class="x" data-rm="${t.id}" title="Apagar">✕</button>`}</div>`).join('')}
-      ${(info.tables || []).some((t) => (t.system || 'lancer') === want) ? '' : `<p class="empty">Nenhuma mesa de ${SYSNAME[want]} ainda.</p>`}
-      <div class="row"><input type="text" id="newmesa" placeholder="Nome da nova mesa de ${SYSNAME[want]}" maxlength="60" class="grow"><button data-new="1">Criar mesa</button></div>
-      <p class="hint">Cada mesa é uma campanha separada, com suas cenas, fichas, logins e módulos. Só uma fica aberta por vez; abrir outra leva todos os conectados para ela.</p>`;
-  };
-  tb.onclick = async (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    const d = b.dataset;
-    const name = (id) => info.tables.find((t) => t.id === id)?.name;
-    let ok = null;
-    if (d.new) {
-      const sys = LS('system') || 'lancer';
-      let edition;
-      if (sys === 'dnd') {
-        const r = await cask(`<h3>NOVA MESA DE D&D 5E</h3><p>Qual edição das regras esta mesa usa?</p>
-          <div class="edpick"><button data-v="2024" class="primary"><b>2024</b><small>Livro do Jogador 2024 / SRD 5.2: antecedentes dão os atributos e um talento de origem, maestria em armas, Exaustão −2 por nível.</small></button>
-          <button data-v="2014"><b>2014</b><small>Livro do Jogador 2014: raças dão os atributos, sub-raças, antecedentes clássicos, Exaustão em 6 estágios.</small></button></div>
-          <p class="hint">O conteúdo da outra edição continua disponível como “legado” no compêndio e no assistente.</p><div class="row"><button data-x="1">Cancelar</button></div>`);
-        if (!r) return;
-        edition = r.v;
-      }
-      ok = await api('/api/tables', { action: 'create', name: $('#newmesa').value, system: sys, edition });
-    }
-    else if (d.open) ok = await api('/api/tables', { action: 'open', id: d.open });
-    else if (d.ren) { const n = prompt('Novo nome da mesa:', name(d.ren)); if (n) ok = await api('/api/tables', { action: 'rename', id: d.ren, name: n }); }
-    else if (d.rm && confirm(`Apagar a mesa "${name(d.rm)}"? Ela sai da lista e vai para a pasta data/mesas_apagadas.`)) ok = await api('/api/tables', { action: 'delete', id: d.rm });
-    if (ok) refresh();
-  };
-
-  // ---- aba MÓDULOS
-  const ml = $('#modlist');
-  ml.onchange = async (e) => { if (await toggleModule(e)) refresh(); };
-
-  const goTab = (k) => {
-    for (const x of $$('#ltabs button')) x.classList.toggle('on', x.dataset.lt === k);
-    for (const t of ['enter', 'tables', 'mods']) $('#lt-' + t).classList.toggle('hidden', t !== k);
-  };
-  $('#ltabs').onclick = (e) => {
-    const b = e.target.closest('button');
-    if (b) goTab(b.dataset.lt);
-  };
-  $('#loginerr').onclick = (e) => {
-    const l = e.target.closest('[data-goto]');
-    if (l) { e.preventDefault(); goTab(l.dataset.goto); }
-  };
-
-  async function refresh() {
-    try { info = await (await fetch('/api/info')).json(); } catch { return; }
-    document.body.classList.toggle('host', !!info.host);
-    document.body.classList.toggle('theme-cosmic', info.modules?.['theme-cosmic'] === true);
-    document.body.classList.toggle('sys-so', (LS('system') || 'lancer') === 'shadowops');
-    document.body.classList.toggle('sys-cpr', (LS('system') || 'lancer') === 'cyberpunk');
-    document.body.classList.toggle('sys-dnd', (LS('system') || 'lancer') === 'dnd');
-    document.body.classList.toggle('sys-da', (LS('system') || 'lancer') === 'dragonage');
-    document.body.classList.toggle('sys-lancer', (LS('system') || 'lancer') === 'lancer');
-    drawEnter(); drawTables();
-    ml.innerHTML = modulesHTML(info.modules || {}, info.mesa?.system || 'lancer') + '<p class="hint">Os módulos valem para a mesa aberta.</p>';
-  }
-  refresh();
-  on('pickSystem', refresh);
-
-  on('joinError', (m) => ($('#loginerr').textContent = m));
+  on('joinError', (m) => { const e = $('#loginerr'); if (e) e.textContent = m; });
   on('reset', () => {
-    $('#login').classList.add('hidden');
+    $('#home').classList.add('hidden');
     document.body.classList.toggle('gm', isGM());
   });
   on('conn', () => $('#conn').classList.toggle('off', !S.connected));
@@ -1021,7 +908,7 @@ function initTable() {
   let urls = [];
   const draw = () => {
     const users = Object.values(S.world.users).filter((u) => S.online.includes(u.id));
-    el.innerHTML = `<div class="row backrow"><button data-cmd="home" class="primary" title="Sai da mesa e volta à tela de escolha do sistema">‹ Menu principal</button><span class="hint grow">${esc(SYSNAME[S.world.system] || '')}</span></div>
+    el.innerHTML = `<div class="row backrow"><button data-cmd="home" class="primary" title="Sai do mundo e volta à tela inicial">‹ Tela inicial</button><span class="hint grow">${esc(SYSNAME[S.world.system] || '')}</span></div>
       <h4>NA MESA</h4>${users.map((u) => `<div class="user"><i style="background:${esc(u.color)}"></i><b>${esc(u.name)}</b><small>${u.role === 'gm' ? 'MESTRE' : 'JOGADOR'}${u.id === S.me.id ? ' · você' : ''}</small>${isGM() && u.id !== S.me.id ? `<button data-whisper="${u.id}" title="Mensagem que só este jogador vê, no meio da tela">sussurrar</button>` : ''}</div>`).join('')}
       <h4>ENDEREÇO PARA OS JOGADORES</h4>${urls.length ? urls.map((u) => `<code class="url">${esc(u)}${/\/\/26\./.test(u) ? ' <small>← Radmin VPN</small>' : ''}</code>`).join('') : '<p class="hint">Nenhuma rede local detectada.</p>'}
       <p class="hint">Quem estiver na mesma rede (Wi-Fi/cabo) abre esse endereço no navegador. Na primeira vez, o Windows pode pedir para liberar o programa no firewall — permita em redes privadas.</p>
@@ -1076,7 +963,7 @@ function initTable() {
   el.onclick = (e) => {
     const ds = e.target.dataset || {};
     if (ds.cmd === 'home') {
-      if (confirm('Voltar ao menu principal? Você sai desta mesa (pode entrar de novo depois).')) location.reload();
+      if (confirm('Voltar à tela inicial? Você sai deste mundo (pode entrar de novo depois).')) location.reload();
       return;
     }
     if (ds.cmd === 'addacc') {
@@ -1107,31 +994,217 @@ function initTable() {
   });
 }
 
-// ------------------------------------------------- tela inicial: sistemas
-// Cada sistema de jogo é um cartão. Hoje só o LANCER está pronto; os outros espaços ficam reservados.
+// ------------------------------------------------- tela inicial: Mundos, Sistemas, Configurações
+// Um "mundo" é uma mesa: tem um sistema de jogo e os seus módulos. Entrar num mundo usa sempre o sistema dele.
 const SYSTEMS = [
-  { id: 'lancer', name: 'LANCER', tag: 'MECHS · LICENÇAS · COMBATE TÁTICO', desc: 'Pilotos e mechs, compêndio completo, criador de inimigos, mapa isométrico ou 2D.', art: 'tokens/Retrograde-Minis-GMS.png', ready: true },
-  { id: 'shadowops', name: 'SHADOW OPS', tag: 'ESPIONAGEM · INFILTRAÇÃO · CONSEQUÊNCIAS', desc: 'Agentes, testes d12 com margem, Alerta e Tensão, mapa 2D, compêndio e o guia de playtest em PDF.', glyph: '◢◤', ready: true },
-  { id: 'dnd', name: 'D&D 5E', tag: 'MASMORRAS · MAGIA · REGRAS 2014 E 2024', desc: 'Fichas automáticas, assistente de criação pelos seus livros, bestiário, magias, ataques contra a CA, áreas e régua em pés.', glyph: 'd20', ready: true },
-  { id: 'dragonage', name: 'DRAGON AGE', tag: 'THEDAS · O FLAGELO · O DADO DO DRAGÃO', desc: 'Sistema AGE: 3d6 com o Dado do Dragão e façanhas, históricos, classes e especializações, feitiços das escolas, adversários e os livros na mesa.', glyph: '🐉', ready: true },
-  { id: 'cyberpunk', name: 'CYBERPUNK RED', tag: 'NIGHT CITY · 2045 · O TEMPO DO VERMELHO', desc: 'Edgerunners, combate com alcance, SP e lesões críticas, netrunning com Black ICE, animações neon e o livro em PDF.', glyph: 'RED', ready: true },
+  { id: 'lancer', name: 'LANCER', tag: 'MECHS · LICENÇAS · COMBATE TÁTICO', desc: 'Pilotos e mechs, compêndio completo, criador de inimigos, mapa isométrico ou 2D.', art: 'tokens/Retrograde-Minis-GMS.png', color: '#4aa3ff' },
+  { id: 'dnd', name: 'D&D 5E', tag: 'MASMORRAS · MAGIA · REGRAS 2014 E 2024', desc: 'Fichas automáticas, assistente de criação pelos seus livros, bestiário, magias, ataques contra a CA, áreas e régua em pés.', glyph: 'd20', color: '#c9a227' },
+  { id: 'dragonage', name: 'DRAGON AGE', tag: 'THEDAS · O FLAGELO · O DADO DO DRAGÃO', desc: 'Sistema AGE: 3d6 com o Dado do Dragão e façanhas, históricos, classes e especializações, feitiços das escolas, adversários e os livros na mesa.', glyph: '🐉', color: '#b8322a' },
+  { id: 'cyberpunk', name: 'CYBERPUNK RED', tag: 'NIGHT CITY · 2045 · O TEMPO DO VERMELHO', desc: 'Edgerunners, combate com alcance, SP e lesões críticas, netrunning com Black ICE, animações neon e o livro em PDF.', glyph: 'RED', color: '#ff2a3a' },
+  { id: 'shadowops', name: 'SHADOW OPS', tag: 'ESPIONAGEM · INFILTRAÇÃO · CONSEQUÊNCIAS', desc: 'Agentes, testes d12 com margem, Alerta e Tensão, mapa 2D, compêndio e o guia de playtest em PDF.', glyph: '◢◤', color: '#ff6b3d' },
 ];
 const SYSNAME = { lancer: 'LANCER', shadowops: 'SHADOW OPS', cyberpunk: 'CYBERPUNK RED', dnd: 'D&D 5E', dragonage: 'DRAGON AGE' };
+const sysArt = (x) => `<div class="sysart ${x.id}">${x.art ? `<img src="${x.art}" alt="">` : `<span class="glyph">${x.glyph}</span>`}</div>`;
 function initHome() {
   const home = $('#home');
-  $('#syscards').innerHTML = SYSTEMS.map((x, i) => `<button class="syscard ${x.ready ? '' : 'soon'}" data-sys="${x.id}" style="animation-delay:${i * 0.12}s" ${x.ready ? '' : 'disabled'}>
-      <div class="sysart ${x.id}">${x.art ? `<img src="${x.art}" alt="">` : x.glyph ? `<span class="glyph">${x.glyph}</span>` : '<span>+</span>'}</div>
-      <b>${x.name}</b><small>${x.tag}</small><p>${x.desc}</p><em>${x.ready ? 'ENTRAR ▸' : 'EM BREVE'}</em></button>`).join('');
-  home.onclick = (e) => {
-    const b = e.target.closest('.syscard');
-    if (!b || b.disabled) return;
-    LS('system', b.dataset.sys);
-    home.classList.add('hidden');
-    $('#login').classList.remove('hidden');
-    emit('pickSystem');
+  const st = { tab: LS('htab') || 'worlds', info: {}, panel: null, q: '', fsys: '', anim: true, pop: false };
+  const sysOf = (id) => SYSTEMS.find((x) => x.id === (id || 'lancer')) || SYSTEMS[0];
+  const api = async (body) => {
+    const r = await fetch('/api/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) { toast(await r.text(), 'err'); return null; }
+    return r.json();
   };
-  $('#backhome').onclick = () => { $('#login').classList.add('hidden'); home.classList.remove('hidden'); };
-  on('reset', () => home.classList.add('hidden'));
+  const refresh = async () => {
+    try { st.info = await (await fetch('/api/info')).json(); } catch { return; }
+    document.body.classList.toggle('host', !!st.info.host);
+    draw();
+  };
+  const worlds = () => (st.info.host ? st.info.tables || [] : st.info.mesa ? [st.info.mesa] : []);
+
+  // ---- mundos
+  const worldCard = (t) => {
+    const x = sysOf(t.system);
+    const open = t.id === st.info.mesa?.id;
+    return `<article class="wcard ${open ? 'open' : ''}" style="--sc:${x.color}">
+      ${sysArt(x)}
+      <div class="wbody"><b title="${esc(t.name)}">${esc(t.name)}</b><small>${esc(x.name)}${t.edition ? ` · regras ${t.edition}` : ''}</small>${open ? '<em class="wtag">ABERTO AGORA</em>' : ''}</div>
+      <div class="wbtns"><button class="primary" data-henter="${t.id}">${open ? 'Entrar' : 'Abrir'}</button>
+        ${st.info.host ? `<button data-hmods="${t.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${t.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${t.id}" title="Apagar">✕</button>`}` : ''}</div>
+    </article>`;
+  };
+  const worldsHTML = () => {
+    const all = worlds();
+    const q = st.q.trim().toLowerCase();
+    const L = all.filter((t) => (!st.fsys || (t.system || 'lancer') === st.fsys) && (!q || t.name.toLowerCase().includes(q)))
+      .sort((a, b) => (b.id === st.info.mesa?.id) - (a.id === st.info.mesa?.id) || a.name.localeCompare(b.name, 'pt'));
+    if (!st.info.host) {
+      return `<div class="hsec-head"><div><h2>Mundo aberto pelo anfitrião</h2><p>Os mundos são criados e abertos no computador do anfitrião. Entre no que está aberto.</p></div></div>
+        <div class="wgrid">${L.map(worldCard).join('') || '<p class="hempty">O anfitrião ainda não abriu nenhum mundo.</p>'}</div>`;
+    }
+    return `<div class="hsec-head"><div><h2>Seus mundos</h2><p>Cada mundo é uma campanha com o seu sistema, cenas, fichas, logins e módulos. Só um fica aberto por vez; abrir outro leva todos os conectados para ele.</p></div>
+        <button class="primary big" data-hnew="1">＋ Criar mundo</button></div>
+      <div class="hfilter"><input type="search" id="hq" placeholder="Buscar mundo…" value="${esc(st.q)}"><div class="hchips"><button data-hf="" class="${st.fsys ? '' : 'on'}">Todos <small>${all.length}</small></button>${SYSTEMS.map((x) => { const n = all.filter((t) => (t.system || 'lancer') === x.id).length; return n ? `<button data-hf="${x.id}" class="${st.fsys === x.id ? 'on' : ''}" style="--sc:${x.color}">${x.name} <small>${n}</small></button>` : ''; }).join('')}</div></div>
+      <div class="wgrid">${L.map(worldCard).join('')}<button class="wcard wnew" data-hnew="1"><span>＋</span><b>Novo mundo</b><small>Escolha o sistema e os módulos</small></button></div>`;
+  };
+  // ---- sistemas
+  const systemsHTML = () => `<div class="hsec-head"><div><h2>Sistemas</h2><p>Os sistemas de jogo que o Omni VTT conhece. Crie um mundo de qualquer um deles.</p></div></div>
+    <div class="sgrid">${SYSTEMS.map((x) => { const n = worlds().filter((t) => (t.system || 'lancer') === x.id).length; return `<article class="scard" style="--sc:${x.color}">${sysArt(x)}<div class="sbody"><b>${x.name}</b><small>${x.tag}</small><p>${x.desc}</p>
+      <div class="sfoot"><span>${n ? `${n} mundo${n > 1 ? 's' : ''}` : 'nenhum mundo ainda'}</span>${st.info.host ? `<button class="primary" data-hnew="${x.id}">Criar mundo</button>` : ''}</div></div></article>`; }).join('')}</div>`;
+  // ---- configurações
+  const configHTML = () => `<div class="hsec-head"><div><h2>Configurações</h2><p>Valem para este computador e para todos os mundos.</p></div></div>
+    <div class="cgrid">
+      <section class="ccard"><h3>Animações e sons</h3><p>Pacotes gratuitos de terceiros. Ficam fora do programa: o anfitrião baixa uma vez e eles valem para todos os mundos que os usam.</p>${jb2aBoxHTML('')}</section>
+      <section class="ccard"><h3>Endereço para os jogadores</h3>${(st.info.urls || []).length ? st.info.urls.map((u) => `<code class="url">${esc(u)}${/\/\/26\./.test(u) ? ' <small>← Radmin VPN</small>' : ''}</code>`).join('') : '<p>Nenhuma rede local detectada.</p>'}
+        <p>Quem estiver na mesma rede abre esse endereço no navegador. Na primeira vez, o Windows pode pedir para liberar o programa no firewall: permita em redes privadas.</p></section>
+      <section class="ccard"><h3>Som e visual</h3>
+        <label class="hchk"><input type="checkbox" id="hsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos</span></label>
+        <label class="hfld"><span>Volume</span><input type="range" id="hvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label>
+        <p>Dentro de cada mundo, a aba MESA tem as demais opções (câmera, estilo do mapa, logins).</p></section>
+      <section class="ccard"><h3>Sobre</h3><p><b>Omni VTT</b> — mesa virtual para jogar pela rede local ou internet.</p><p>Animações: JB2A — Jules&amp;Ben’s Animated Assets (CC BY-NC-SA 4.0). Sons: PSFX — Peri’s Sound Effects. Tokens do LANCER: Retrograde Minis.</p></section>
+    </div>`;
+  // ---- painéis: criar mundo, módulos de um mundo, entrar
+  const modRows = (sys, state) => {
+    const L = MODULES.filter((m) => !m.sys || m.sys === sys);
+    return L.length ? L.map((m) => `<label class="hmod ${(state[m.id] ?? m.def) ? 'on' : ''}"><input type="checkbox" data-hm="${m.id}" ${(state[m.id] ?? m.def) ? 'checked' : ''}><span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span></label>`).join('') : '<p class="hempty">Este sistema não tem módulos opcionais: os efeitos já fazem parte dele.</p>';
+  };
+  const panelHTML = () => {
+    const p = st.panel;
+    if (!p) return '';
+    if (p.k === 'new') {
+      return `<div class="hov"><div class="hpanel wide"><header><h3>Novo mundo</h3><button class="hx" data-hclose="1">✕</button></header>
+        <label class="hfld"><span>Nome do mundo</span><input id="hwname" maxlength="60" placeholder="Ex.: Campanha de Ferelden" value="${esc(p.name || '')}"></label>
+        <h4>Sistema</h4><div class="hsys">${SYSTEMS.map((x) => `<button data-hpick="${x.id}" class="${p.sys === x.id ? 'on' : ''}" style="--sc:${x.color}">${sysArt(x)}<b>${x.name}</b></button>`).join('')}</div>
+        ${p.sys === 'dnd' ? `<h4>Edição das regras</h4><div class="hsys ed"><button data-hed="2024" class="${p.ed !== '2014' ? 'on' : ''}"><b>2024</b><small>Livro do Jogador 2024 / SRD 5.2</small></button><button data-hed="2014" class="${p.ed === '2014' ? 'on' : ''}"><b>2014</b><small>Livro do Jogador 2014</small></button></div>` : ''}
+        <h4>Módulos ativos</h4><div class="hmods">${modRows(p.sys, p.mods)}</div>
+        <footer><button data-hclose="1">Cancelar</button><span class="grow"></span><button data-hcreate="1">Criar mundo</button><button class="primary" data-hcreate="enter">Criar e entrar</button></footer></div></div>`;
+    }
+    if (p.k === 'mods') {
+      const t = worlds().find((x) => x.id === p.id);
+      return `<div class="hov"><div class="hpanel"><header><h3>Módulos — ${esc(t?.name || '')}</h3><button class="hx" data-hclose="1">✕</button></header>
+        <p class="hp">${esc(sysOf(t?.system).name)}${t?.id === st.info.mesa?.id ? ' · mundo aberto: muda na hora para quem está nele' : ''}</p>
+        <div class="hmods">${p.mods ? modRows(t?.system || 'lancer', p.mods) : '<p class="hempty">Carregando…</p>'}</div>
+        <footer><button data-hclose="1">Cancelar</button><span class="grow"></span><button class="primary" data-hsavemods="1">Salvar</button></footer></div></div>`;
+    }
+    // entrar
+    const t = st.info.mesa;
+    const x = sysOf(t?.system);
+    const accs = st.info.accounts || [];
+    return `<div class="hov"><form class="hpanel enter" id="lt-enter" autocomplete="off" style="--sc:${x.color}"><header>${sysArt(x)}<div><h3>${esc(t?.name || 'Mundo')}</h3><small>${x.name}${t?.edition ? ` · regras ${t.edition}` : ''}</small></div><button type="button" class="hx" data-hclose="1">✕</button></header>
+      ${accs.length ? `<label class="hfld"><span>Quem é você</span><select name="account">${accs.map((a) => `<option value="${a.id}" ${LS('acc') === a.id ? 'selected' : ''}>${esc(a.name)}${a.role === 'gm' ? ' — Mestre' : ''}</option>`).join('')}</select></label>
+        <label class="hfld"><span>Senha</span><input name="password" type="password" autocomplete="off"></label><p class="hp">Os logins deste mundo são definidos pelo Mestre.</p>`
+      : `<label class="hfld"><span>Seu nome</span><input name="name" type="text" maxlength="32" required value="${esc(LS('name') || '')}"></label>
+        <label class="hfld"><span>Sua cor</span><input name="color" type="color" value="${esc(LS('color') || '#4aa3ff')}"></label>
+        ${st.info.host ? `<label class="hchk"><input name="gm" type="checkbox" ${LS('gm') === '0' ? '' : 'checked'}><span>Entrar como Mestre</span></label>` : ''}
+        <p class="hp">${st.info.host ? 'Este mundo ainda não tem logins: a entrada é livre e só este computador entra como Mestre. Crie logins dentro do mundo, na aba MESA.' : 'Entrada livre: escolha um nome. O Mestre pode exigir login com senha.'}</p>`}
+      <div id="loginerr"></div>
+      <footer><button type="button" data-hclose="1">Voltar</button><span class="grow"></span><button class="primary big" type="submit">Entrar no mundo</button></footer></form></div>`;
+  };
+  const draw = () => {
+    const tabs = [['worlds', 'Mundos'], ['systems', 'Sistemas'], ['config', 'Configurações']];
+    if (!tabs.some(([k]) => k === st.tab)) st.tab = 'worlds';
+    home.innerHTML = `<header class="hbar"><div class="hbrand"><img src="logo.png" alt=""><span>OMNI<i>//</i>VTT</span></div>
+        <nav class="htabs">${tabs.map(([k, n]) => `<button data-ht="${k}" class="${st.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>
+        <div class="hwho">${st.info.host ? '<span class="hdot"></span>Anfitrião' : '<span class="hdot rem"></span>Jogador na rede'}</div></header>
+      <main class="hmain ${st.anim ? 'anim' : ''}">${st.tab === 'systems' ? systemsHTML() : st.tab === 'config' ? configHTML() : worldsHTML()}</main>${panelHTML()}`;
+    st.anim = false;
+    if (st.pop) { $('.hov', home)?.classList.add('pop'); st.pop = false; }
+    const q = $('#hq', home);
+    if (q && st.focusQ) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); st.focusQ = false; }
+    if (st.panel?.k === 'new') $('#hwname', home)?.focus();
+  };
+  const enter = async (id) => {
+    if (st.info.host && id !== st.info.mesa?.id) {
+      const r = await api({ action: 'open', id });
+      if (!r) return;
+      await refresh();
+    }
+    st.panel = { k: 'enter' };
+    st.pop = true;
+    draw();
+    $('#lt-enter input:not([type=color]):not([type=checkbox])', home)?.focus();
+  };
+  const openNew = (sys) => { st.pop = true; st.panel = { k: 'new', sys: sys || st.fsys || 'lancer', ed: '2024', mods: {}, name: '' }; draw(); };
+  home.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (e.target.classList.contains('hov')) { st.panel = null; return draw(); }
+    if (!b) return;
+    const d = b.dataset;
+    if (d.ht) { st.tab = d.ht; LS('htab', d.ht); st.panel = null; st.anim = true; return draw(); }
+    if (d.hf != null) { st.fsys = d.hf; return draw(); }
+    if (d.hclose) { st.panel = null; return draw(); }
+    if (d.hnew) { st.tab = 'worlds'; return openNew(d.hnew === '1' ? '' : d.hnew); }
+    if (d.hpick) { st.panel.name = $('#hwname', home)?.value || ''; st.panel.sys = d.hpick; st.panel.mods = {}; return draw(); }
+    if (d.hed) { st.panel.name = $('#hwname', home)?.value || ''; st.panel.ed = d.hed; return draw(); }
+    if (d.hcreate) {
+      const p = st.panel;
+      const name = ($('#hwname', home)?.value || '').trim();
+      if (!name) { toast('Dê um nome ao mundo', 'err'); return $('#hwname', home)?.focus(); }
+      const mods = Object.fromEntries(MODULES.filter((m) => !m.sys || m.sys === p.sys).map((m) => [m.id, p.mods[m.id] ?? m.def]));
+      const r = await api({ action: 'create', name, system: p.sys, edition: p.sys === 'dnd' ? p.ed : undefined, modules: mods });
+      if (!r) return;
+      st.panel = null;
+      await refresh();
+      toast(`Mundo "${name}" criado`);
+      if (d.hcreate === 'enter' && r.created) return enter(r.created);
+      return;
+    }
+    if (d.henter) return enter(d.henter);
+    if (d.hmods) {
+      st.panel = { k: 'mods', id: d.hmods, mods: null };
+      st.pop = true;
+      draw();
+      const r = await api({ action: 'modget', id: d.hmods });
+      if (st.panel?.id === d.hmods) { st.panel.mods = (r && r.modules) || {}; draw(); }
+      return;
+    }
+    if (d.hsavemods) {
+      const r = await api({ action: 'modules', id: st.panel.id, modules: st.panel.mods || {} });
+      if (r) { toast('Módulos salvos'); st.panel = null; await refresh(); }
+      return;
+    }
+    if (d.hren) {
+      const t = worlds().find((x) => x.id === d.hren);
+      const n = prompt('Novo nome do mundo:', t?.name || '');
+      if (n && (await api({ action: 'rename', id: d.hren, name: n }))) refresh();
+      return;
+    }
+    if (d.hdel) {
+      const t = worlds().find((x) => x.id === d.hdel);
+      if (confirm(`Apagar o mundo "${t?.name}"? Ele sai da lista e vai para a pasta data/mesas_apagadas (dá para recuperar).`) && (await api({ action: 'delete', id: d.hdel }))) refresh();
+    }
+  });
+  home.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.hm && st.panel) { st.panel.mods = { ...(st.panel.mods || {}), [t.dataset.hm]: t.checked }; t.closest('.hmod')?.classList.toggle('on', t.checked); return; }
+    if (t.id === 'hsound') { OPT.sound = t.checked; saveOpt(); }
+    if (t.id === 'hvol') { OPT.vol = +t.value; saveOpt(); sfx('laser'); }
+  });
+  home.addEventListener('input', (e) => {
+    if (e.target.id === 'hq') { st.q = e.target.value; st.focusQ = true; draw(); }
+    if (e.target.id === 'hwname' && st.panel) st.panel.name = e.target.value;
+  });
+  home.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const t = st.info.mesa;
+    LS('system', t?.system || 'lancer');
+    const err = $('#loginerr', home);
+    if (err) err.textContent = '';
+    if (f.account) {
+      LS('acc', f.account.value);
+      return connect({ account: f.account.value, password: f.password.value });
+    }
+    const name = f.name.value.trim();
+    if (!name) return;
+    if (!LS('id')) LS('id', randomId());
+    LS('name', name); LS('color', f.color.value); LS('gm', f.gm?.checked ? '1' : '0');
+    connect({ id: LS('id'), name, color: f.color.value, gm: !!f.gm?.checked });
+  });
+  home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });
+  document.title = 'Omni VTT';
+  // a tela inicial é neutra (branco e azul): sem o tema de nenhum sistema até entrar num mundo
+  for (const c of [...document.body.classList]) if (c.startsWith('sys-') || c === 'theme-cosmic') document.body.classList.remove(c);
+  refresh();
 }
 
 // --------------------------------------------------------------- diário

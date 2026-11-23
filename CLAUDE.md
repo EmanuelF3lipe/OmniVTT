@@ -35,6 +35,15 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   e `seticon` (põe o ícone `branding/omni.ico` nos .exe).
 - `data/` — **não vai para o git** (ver abaixo).
 
+### Tela inicial (`initHome` em `ui.js`)
+
+Três abas, em branco e azul (sem o tema de nenhum sistema até entrar): **Mundos** (cada mundo = uma mesa, com sistema e
+módulos; criar, abrir, renomear, apagar, editar módulos), **Sistemas** (descrição e "Criar mundo") e **Configurações**
+(pacotes JB2A/PSFX/LWFX, endereço para os jogadores, som). Entrar num mundo abre a mesa (`/api/tables {action:"open"}`)
+e só então pede o login — o sistema vem sempre do mundo aberto. `/api/tables` também tem `create` com `modules` (devolve
+`created`), `modget {id}` e `modules {id, modules}` (vale para mundos fechados: lê e grava o `world.json`). Jogadores na rede
+veem só o mundo aberto.
+
 ### Combate / ordem de turno (D&D)
 
 `S.world.combat = {active, round, list:[{id, token, scene, acted, init, dex}], cur, turn}`; `cur` é o `id` da entrada da vez.

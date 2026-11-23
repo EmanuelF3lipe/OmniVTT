@@ -391,6 +391,8 @@ async fn tables_api(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<
     let id = body["id"].as_str().unwrap_or("").to_string();
     let name: String = body["name"].as_str().unwrap_or("").trim().chars().take(60).collect();
     let mut reload = false;
+    let mut created = String::new();
+    let mut mods = Value::Null;
     {
         // ordem das travas: mundo primeiro, depois o registro de mesas (igual ao salvamento)
         let mut w = app.world.lock().unwrap();
@@ -410,8 +412,48 @@ async fn tables_api(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<
                 if !edition.is_empty() {
                     nw.ops["edition"] = json!(edition);
                 }
+                // módulos escolhidos na criação do mundo
+                if let Some(obj) = body["modules"].as_object() {
+                    for (k, v) in obj {
+                        if k.len() <= 40 && v.is_boolean() {
+                            nw.modules[k.as_str()] = v.clone();
+                        }
+                    }
+                }
                 app.save_now(&nw, &nid);
+                created = nid.clone();
                 t.list.push(Table { id: nid, name, system: sys, edition });
+            }
+            "modget" => {
+                if !t.list.iter().any(|x| x.id == id) {
+                    return Err(bad("Mesa não encontrada"));
+                }
+                mods = if t.active == id { w.modules.clone() } else { load_world(&app.table_path(&id)).modules };
+            }
+            "modules" => {
+                // módulos de um mundo (aberto ou não), pela aba Mundos da tela inicial
+                if !t.list.iter().any(|x| x.id == id) {
+                    return Err(bad("Mesa não encontrada"));
+                }
+                let Some(obj) = body["modules"].as_object() else {
+                    return Err(bad("Formato inválido"));
+                };
+                let set = |m: &mut Value| {
+                    for (k, v) in obj {
+                        if k.len() <= 40 && v.is_boolean() {
+                            m[k.as_str()] = v.clone();
+                        }
+                    }
+                };
+                if t.active == id {
+                    set(&mut w.modules);
+                    app.dirty.store(true, Ordering::Relaxed);
+                    app.cast(Aud::All, json!({ "t": "modules", "modules": w.modules }));
+                } else {
+                    let mut ow = load_world(&app.table_path(&id));
+                    set(&mut ow.modules);
+                    app.save_now(&ow, &id);
+                }
             }
             "rename" => {
                 let tb = t.list.iter_mut().find(|x| x.id == id).ok_or(bad("Mesa não encontrada"))?;
@@ -455,7 +497,7 @@ async fn tables_api(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<
         app.cast(Aud::All, json!({ "t": "reload" }));
     }
     let t = app.tables.lock().unwrap();
-    Ok(Json(json!({ "tables": t.list, "active": t.active })))
+    Ok(Json(json!({ "tables": t.list, "active": t.active, "created": created, "modules": mods })))
 }
 
 /// Liga/desliga módulos. Só aceito a partir do próprio computador anfitrião.
