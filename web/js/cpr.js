@@ -12,7 +12,7 @@ import {
 } from './cpr-data.js';
 import { CYBERWARE, CYBER_WEAPONS, CYBER_CATS, GEAR, DRUGS, PHARMA, QUALITY, ATTACHMENTS, MAGAZINES, CALIBERS, CAL_NAME, AMMO, EXOTIC, ARMORS, REPUTATION } from './cpr-catalog.js';
 import { roleHTML, roleAct, roleMsgExtra, roleChatClick } from './cpr-roles.js';
-import { vehSheetHTML, vehAct, vehWeapons } from './cpr-veh.js';
+import { vehSheetHTML, vehAct, vehWeapons, vehSheetChange, drivenBy, driverOf, occupants, rideOf, initVeh } from './cpr-veh.js';
 import { cprFx, cprFxAll } from './cpr-fx.js';
 import { genMsgExtra, genChatClick, tarotOn, tarotDraw, salvage } from './cpr-gen.js';
 
@@ -406,7 +406,7 @@ export function allWeapons(a) {
     seen[key] = (seen[key] || 0) + 1;
     out.push({ ...CYBER_WEAPONS[key], ammo: CYBER_WEAPONS[key].mag || 0, quality: CYBER_WEAPONS[key].quality || 'padrao', attach: [], _src: 'cyber', _i: c.id, name: CYBER_WEAPONS[key].name + (seen[key] > 1 ? ` ${seen[key]}` : '') });
   }
-  for (const v of Object.values(S.world?.actors || {}).filter((x) => x.kind === 'cveh' && x.data?.driver === a.id)) for (const w of vehWeapons(v)) out.push({ ...w, _src: 'veh', _i: v.id });
+  for (const v of drivenBy(a)) for (const w of vehWeapons(v)) out.push({ ...w, _src: 'veh', _i: v.id });
   return out;
 }
 
@@ -498,13 +498,16 @@ export function cprApplyDamage(target, msg, tokenId) {
   if (fx.acid) { set(target, `data.armor.${loc}.cur`, Math.max(0, spArmor - 1)); lines.push('ácido: −1 SP'); }
   let hp = (+d.hp?.cur || 0) - hpLoss;
   if (critHit) { hp -= 5; lines.push('DOIS 6: LESÃO CRÍTICA (+5 direto no HP)'); }
+  if (k.ram && !fx.rubber) { hp -= 5; lines.push('BATIDA: Traumatismo Cervical (+5 direto no HP)'); }
+  if (wasMortal && hpLoss > 0 && !k.ram) { set(target, 'data.deathPen', (+d.deathPen || 0) + 1); lines.push('mortalmente ferido: Death Save +1'); }
   if ((fx.rubber || fx.stun) && (+d.hp?.cur || 0) > 1 && hp < 1) { hp = 1; lines.push(fx.stun ? 'fica INCONSCIENTE com 1 HP' : 'fica com 1 HP (borracha)'); if (fx.stun) tokConds(target, ['INC', 'CAI']); }
   set(target, 'data.hp.cur', hp);
   say(target, lines.join(' · ') + `. HP ${hp}/${D.hpMax}.`);
   if (through > 0 && k.leg) critFromAim(target, 8, 'body');
   if (through > 0 && k.item) say(target, 'larga o item que segurava (Disparo Concentrado no item).');
   if (tarot) tarotDraw(target);
-  else if ((critHit || (wasMortal && hpLoss > 0) || k.ram) && !fx.rubber && !fx.stun) rollCrit(target, loc, !!fx.expansive);
+  else if (k.ram) critFromAim(target, 8, 'head');
+  else if ((critHit || (wasMortal && hpLoss > 0)) && !fx.rubber && !fx.stun) rollCrit(target, loc, !!fx.expansive);
   afterHp(target, hp, wasMortal, tokenId);
 }
 // ------------------------------------------------ munições sem dano: teste de resistência
@@ -585,6 +588,12 @@ function vehicleDamage(v, msg) {
   set(v, 'data.sdp.cur', sdp);
   send('chat', { actor: v.name, img: v.img || '', text: `${raw} de dano contra SP ${sp}${k.mult > 1 ? ' (ponto fraco ×2)' : ''}: −${through} PDE. PDE ${sdp}/${d.sdp?.max}.${sdp <= 0 ? ' VEÍCULO DESTRUÍDO: não anda nem serve de cobertura.' : sdp <= (d.sdp?.max || 1) / 2 ? ' Abaixo da metade.' : ''}` });
   if (sdp <= 0) for (const t of tokensOf(v)) cprFxAll('grenade', { to: t.id });
+}
+/** Batida de veículo: Traumatismo Cervical (Lesão Crítica da cabeça nº 8) e os 5 de dano bônus. */
+export function crashInjury(a, why) {
+  if (!isCPRPerson(a) || a.data?.dead) return;
+  critFromAim(a, 8, 'head');
+  directDamage(a, 5, `${why}: Traumatismo Cervical`);
 }
 function critFromAim(target, n, loc) {
   const T = loc === 'head' ? CRIT_HEAD : CRIT_BODY;
@@ -683,7 +692,9 @@ function sideCol(a, D) {
 /** Estado (aba Combate): dano e cura rápidos, descanso e lesões críticas. */
 function statusBlock(a, D) {
   const d = a.data;
+  const ride = rideOf(a);
   return `<section class="cxpanel"><h3>ESTADO <small>${esc(woundName(D.wound))}${d.dead ? ' · MORTO' : ''}</small></h3>
+    ${ride ? `<div class="vride"><span>🚘 a bordo de <b>${esc(ride.v.name)}</b> · ${ride.s === 'd' ? (ride.v.data.type === 'air' ? 'piloto' : 'motorista') : 'passageiro'}</span><button data-act="vehopen" data-v="${ride.v.id}">Abrir veículo</button></div>` : ''}
     <div class="row dmg cxdmg"><input type="number" class="n" id="cdmg-${a.id}" placeholder="0" min="0"><button data-act="hurtbody">Dano no corpo (−SP)</button><button data-act="hurthead">Na cabeça</button><button data-act="hurtdirect">Direto no HP</button><button data-act="healn" class="okb">Curar</button></div>
     <div class="row wrap"><button data-act="rest" title="Um dia de descanso após estabilizado: recupera BODY em HP">Descanso (+${D.stat('body')} HP)</button><button data-act="addcrit" data-loc="body">+ Lesão no corpo (2d6)</button><button data-act="addcrit" data-loc="head">+ Lesão na cabeça (2d6)</button></div>
     ${(d.crits || []).length ? `<h4 class="cprh4">LESÕES CRÍTICAS</h4>${d.crits.map((c, i) => `<div class="card crit"><div class="row"><b class="grow">${esc(c.n)}</b><small>${c.loc === 'head' ? 'cabeça' : 'corpo'}</small>${del('data.crits', i)}</div><p class="tdesc">${esc(c.d)}</p><small class="hint">Reparo rápido: ${esc(c.qf)} · Tratamento: ${esc(c.tr)}</small></div>`).join('')}` : ''}
@@ -927,6 +938,7 @@ export async function cprAct(w, a, b) {
     case 'cybzone': w.cz = w.cz === ds.z ? '' : ds.z; return emit('actor', a.id, 'ui');
     case 'cybside': { const cur = cyberSides(d.cyber || []).get(i) || 'R'; return set(a, `data.cyber.${i}.side`, cur === 'R' ? 'L' : 'R'); }
     case 'companion': { const { importDialog } = await import('./cpr-import.js'); return importDialog(a); }
+    case 'vehopen': { const { openSheet } = await import('./sheets.js'); return openSheet(ds.v); }
     case 'netopen': { const n = await import('./cpr-net.js'); return n.openArchWindow?.(); }
     case 'stat': return cprCheck(a, { stat: ds.k, skill: '', vs: 'dv', dv: 13, label: `Teste de ${STAT_NAME[ds.k]}` });
     case 'skill': return cprCheck(a, { skill: ds.k, vs: 'dv', dv: 13, label: SKILL[ds.k].n });
@@ -1060,6 +1072,7 @@ async function reloadFlow(a, i) {
 }
 
 export function cprSheetChange(a, el) {
+  if (a.kind === 'cveh') return vehSheetChange(a, el);
   if (el.dataset.act === 'armorpick' && el.value) {
     const x = el.value === 'none' ? { name: 'Nenhuma', sp: 0, pen: 0, id: '' } : ARMORS.find((z) => z.id === el.value);
     if (x.both) { set(a, 'data.armor.head', armorFrom(x)); set(a, 'data.armor.body', armorFrom(x)); }
@@ -1108,10 +1121,10 @@ const IC = {
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
 };
 function vehHudHTML(t, a) {
-  const vd = a.data || {}, vctl = isGM() || canControl(a), dr = S.world.actors[vd.driver];
+  const vd = a.data || {}, vctl = isGM() || canControl(a), dr = driverOf(a), np = Object.keys(occupants(a)).length;
   return `<div class="hname" style="border-color:${esc(t.color)}">${esc(a.name)} <small>VEÍCULO</small></div>
     <div class="hbars cprbars"><div class="hb hp"><span>PDE</span>${vctl ? '<button data-cvadj="-1">−</button>' : ''}<b>${+vd.sdp?.cur || 0}/${+vd.sdp?.max || 0}</b>${vctl ? '<button data-cvadj="1">+</button>' : ''}</div>
-    <span class="hstat">SP ${+vd.sp || 0} · MOVE ${+vd.move || 0} · ${dr ? 'motorista: ' + esc(dr.name) : 'sem motorista'}${vd.running ? ' · LIGADO' : ''}</span></div>
+    <span class="hstat">SP ${+vd.sp || 0} · MOVE ${+vd.move || 0} · ${dr ? 'motorista: ' + esc(dr.name) : 'sem motorista'}${np > 1 ? ` · +${np - 1} a bordo` : ''}${vd.running ? ' · LIGADO' : ''}</span></div>
     <div class="hbtns"><button data-cmd="sheet">Ficha</button><button data-cmd="target" class="${V.target === t.id ? 'on' : ''}">🎯 Alvo</button>
     ${isGM() ? `<input type="color" data-cmd="color" value="${/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#ffb000'}"><button data-cmd="hide">${t.hidden ? 'Revelar' : 'Ocultar'}</button>` : ''}${vctl ? '<button data-cmd="del" class="danger">Remover</button>' : ''}</div>`;
 }
@@ -1394,6 +1407,8 @@ function onChat(m) {
   if (m.meta?.ccrit) {
     const a = S.world.actors[m.meta.ccrit.actor];
     const T = m.meta.ccrit.loc === 'head' ? CRIT_HEAD : CRIT_BODY;
+    const has = a && (a.data.crits || []).some((c) => !c.fixed && c.loc === m.meta.ccrit.loc && +c.roll === m.roll.total);
+    if (has && (m.meta.ccrit.tries || 0) < 6) { roll(a, { label: `Lesão Crítica (${m.meta.ccrit.loc === 'head' ? 'cabeça' : 'corpo'}) — já tem ${T[m.roll.total]?.n}, rola de novo`, expr: '2d6', meta: { ccrit: { ...m.meta.ccrit, tries: (m.meta.ccrit.tries || 0) + 1 } } }); return; }
     if (a && T[m.roll.total]) {
       if (m.meta.ccrit.expansive && T[m.roll.total].n === 'Objeto Estranho Alojado') { addCrit(a, m.meta.ccrit.loc, m.roll.total, T[m.roll.total]); rollCrit(a, m.meta.ccrit.loc, true); }
       else addCrit(a, m.meta.ccrit.loc, m.roll.total, T[m.roll.total]);
@@ -1526,4 +1541,5 @@ export async function initCPR() {
   const { initCprComp } = await import('./cpr-comp.js');
   initCprNet();
   initCprComp();
+  initVeh();
 }

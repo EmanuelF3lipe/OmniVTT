@@ -2200,3 +2200,64 @@ body.sys-da .dccats button { font-family: var(--serif); }
 #icetip .it-s { display: flex; gap: 4px; margin-bottom: 5px; } #icetip .it-s span { flex: 1; text-align: center; background: #ffffff08; border: 1px solid #ffffff14; padding: 1px 0; }
 #icetip .it-s i { display: block; font: 700 8px Consolas, monospace; color: #9a92ad; font-style: normal; letter-spacing: .1em; } #icetip .it-s b { font: 800 13px Consolas, monospace; color: #fff; }
 #icetip p { margin: 3px 0 0; } #icetip .it-i { color: #9a92ad; font-style: italic; font-size: 11px; }
+
+/* ---- Cyberpunk: ficha do veículo (cabine vista de cima, como a cadeira do ripperdoc) ---- */
+.vsheet, .vcab { --amb: #ffb000; }
+.vtabs { display: flex; gap: 4px; margin: 8px 0 0; border-bottom: 1px solid #ffb00044; }
+.vtabs button { flex: 1; border: 1px solid #2a2418; border-bottom: 0; background: #0b0a08; font: 800 11px var(--ui); letter-spacing: .18em; color: var(--dim); padding: 7px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+.vtabs button.on { color: #000; background: linear-gradient(180deg, #ffd23a, #ffb000); border-color: #ffb000; box-shadow: 0 0 14px #ffb00055; }
+.vstage { background: radial-gradient(ellipse at 50% 40%, #ffb00014, transparent 60%), repeating-linear-gradient(0deg, #ffb00007 0 1px, transparent 1px 24px), #070604; border-color: #ffb0002e; }
+.vstage::before { content: "OFICINA // DIAGNÓSTICO DO VEÍCULO"; color: #ffb00099; }
+.vstage .cz.on { border-left-color: var(--amb); } .vstage .cz.on > header i { background: var(--amb); }
+.vstage .cyi { border-left-color: #ffb00088; }
+.czsel { width: 100%; margin-top: 3px; padding: 2px 4px; font: 700 10px var(--mono); letter-spacing: .06em; background: transparent; color: var(--dim); border: 1px dashed #3a3550; }
+.czsel:hover { color: var(--amb); border-color: var(--amb); }
+.vcab { width: 100%; height: auto; display: block; max-height: 620px; filter: drop-shadow(0 0 10px #ffb00022); }
+.vcab .hull { fill: #0f0d0a; stroke: none; }
+.vcab .vz { cursor: pointer; }
+.vcab .vz .frame { fill: none; stroke: #5a4a2c; stroke-width: 2.2; }
+.vcab .vz .wheel, .vcab .vz .bay, .vcab .vz .engine, .vcab .vz .trunk, .vcab .vz .dash, .vcab .vz .turret, .vcab .vz .fan { fill: #15120d; stroke: #5a4a2c; stroke-width: 1.5; transition: fill .2s, stroke .2s; }
+.vcab .vz .bay { fill: none; stroke-dasharray: 4 3; } .vcab .vz .fin, .vcab .vz .trunkline, .vcab .vz .bumper, .vcab .vz .handle, .vcab .vz .skid { fill: none; stroke: #5a4a2c; stroke-width: 2; stroke-linecap: round; }
+.vcab .vz .barrel { stroke: #3a3020; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 3 3; } .vcab .vz .turret { fill: none; stroke-dasharray: 3 3; }
+.vcab .vz .glass { fill: #19f0ff10; stroke: #19f0ff44; stroke-width: 1.4; } .vcab .vz .glass.side { fill: none; stroke-width: 3; }
+.vcab .vz .screen { fill: #19f0ff33; stroke: none; }
+.vcab .vz .rotor { fill: none; stroke: #5a4a2c; stroke-width: 1.2; stroke-dasharray: 6 6; animation: vRotor 6s linear infinite; transform-box: fill-box; transform-origin: center; }
+.vcab .vz .blade { stroke: #5a4a2c55; stroke-width: 6; stroke-linecap: round; }
+.vcab .vz .fan { stroke-dasharray: 5 3; }
+@keyframes vRotor { to { transform: rotate(360deg); } }
+.vcab .vz:hover * { stroke: #fff; }
+.vcab .vz.on .frame, .vcab .vz.on .wheel, .vcab .vz.on .engine, .vcab .vz.on .trunk, .vcab .vz.on .dash, .vcab .vz.on .turret, .vcab .vz.on .fan, .vcab .vz.on .fin, .vcab .vz.on .bumper, .vcab .vz.on .handle, .vcab .vz.on .skid, .vcab .vz.on .rotor, .vcab .vz.on .trunkline, .vcab .vz.on .bay { stroke: var(--amb); filter: drop-shadow(0 0 4px #ffb000); }
+.vcab .vz.on .engine, .vcab .vz.on .trunk, .vcab .vz.on .dash, .vcab .vz.on .wheel { fill: #ffb00022; }
+.vcab .vz.on .barrel { stroke: var(--red); stroke-dasharray: none; filter: drop-shadow(0 0 4px var(--red)); } .vcab .vz.on .turret { stroke: var(--red); stroke-dasharray: none; fill: #ff2a3a22; }
+.vcab .vz.on .glass { fill: #19f0ff2a; stroke: var(--neon); filter: drop-shadow(0 0 4px #19f0ff); }
+.vcab .vz.sel * { stroke: var(--yel) !important; animation: cxSel 1s infinite; }
+.vcab .vseat { cursor: pointer; }
+.vcab .vseat .cush, .vcab .vseat .head { fill: #1a1610; stroke: #6a5a3a; stroke-width: 1.4; transition: fill .2s, stroke .2s; }
+.vcab .vseat .free { font: 700 20px var(--mono); fill: #6a5a3a; text-anchor: middle; }
+.vcab .vseat:hover .cush, .vcab .vseat:hover .head { stroke: #fff; } .vcab .vseat:hover .free { fill: #fff; }
+.vcab .vseat.drv .cush, .vcab .vseat.drv .head { stroke: var(--amb); }
+.vcab .vseat .wheelc { fill: none; stroke: var(--amb); stroke-width: 2.4; }
+.vcab .vseat .gunring { fill: none; stroke: var(--red); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.vcab .vseat.occ .cush { fill: #ffb00026; stroke: var(--amb); } .vcab .vseat.occ .head { fill: #ffb00040; stroke: var(--amb); }
+.vcab .vseat.occ.mine .cush, .vcab .vseat.occ.mine .head { stroke: var(--neon); fill: #19f0ff22; }
+.vcab .vseat .who { fill: #000; stroke: var(--amb); stroke-width: 1.6; filter: drop-shadow(0 0 5px #ffb000aa); } .vcab .vseat.mine .who { stroke: var(--neon); filter: drop-shadow(0 0 5px #19f0ffaa); }
+.vcab .vseat .ini { font: 800 12px var(--mono); fill: #fff; text-anchor: middle; }
+.vcab .vseat .slbl { font: 800 7.5px var(--mono); letter-spacing: .14em; fill: var(--amb); text-anchor: middle; } .vcab .vseat.gun .slbl { fill: var(--red); }
+.vcab .vseat .sname { font: 700 9px "Segoe UI", sans-serif; fill: #e8e3d2; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3; }
+.vcab .vseat.sel .cush { stroke: var(--yel); }
+.vcab .vtag { cursor: pointer; } .vcab .vtag rect { fill: #000; stroke: #5a4a2c; } .vcab .vtag text { font: 800 10px Consolas, monospace; fill: #8f8170; text-anchor: middle; }
+.vcab .vtag.on rect { stroke: var(--amb); } .vcab .vtag.on text { fill: var(--amb); } .vcab .vtag.sel rect { stroke: var(--yel); fill: #ffd23a22; } .vcab .vtag.sel text { fill: var(--yel); }
+.vcab .readout { font: 700 8px Consolas, monospace; fill: #ffb000aa; letter-spacing: .12em; } .vcab .readout.r { text-anchor: end; }
+.vstage:has(.cz[data-z="motor"]:hover) .vcab .vz[data-z="motor"] *, .vstage:has(.cz[data-z="chassis"]:hover) .vcab .vz[data-z="chassis"] *, .vstage:has(.cz[data-z="vidros"]:hover) .vcab .vz[data-z="vidros"] *,
+.vstage:has(.cz[data-z="armas"]:hover) .vcab .vz[data-z="armas"] *, .vstage:has(.cz[data-z="cabine"]:hover) .vcab .vz[data-z="cabine"] *, .vstage:has(.cz[data-z="carga"]:hover) .vcab .vz[data-z="carga"] * { stroke: #fff; }
+.vseats { margin-top: 8px; } .vocl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px; }
+.vocc { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: #0b0a08; border: 1px solid #2a2418; border-left: 3px solid #3a3020; }
+.vocc.on { border-left-color: var(--amb); } .vocc.drv { background: linear-gradient(90deg, #ffb00012, #0b0a08); }
+.vocc > i { font: 800 11px var(--mono); font-style: normal; color: #000; background: #3a3020; min-width: 20px; text-align: center; padding: 1px 3px; } .vocc.on > i { background: var(--amb); }
+.vocc > span { flex: 1; display: flex; flex-direction: column; min-width: 0; } .vocc small { font: 700 8.5px var(--mono); letter-spacing: .14em; color: var(--dim); } .vocc b { font: 700 12px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vocc button { padding: 1px 7px; font-size: 11px; }
+.vdrv { display: flex; align-items: baseline; gap: 12px; padding: 6px 8px; border: 1px solid #ffb00044; background: #ffb0000c; } .vdrv > b { font: 800 15px var(--ui); color: #fff; } .vdrv span { color: var(--dim); } .vdrv .big { color: var(--amb); font-size: 18px; }
+.vpass { display: inline-flex; gap: 5px; align-items: baseline; padding: 2px 8px; border: 1px solid #2a2418; background: #0b0a08; } .vpass small { color: var(--dim); font-size: 10px; }
+.vride { display: flex; align-items: center; gap: 8px; padding: 4px 8px; margin-bottom: 6px; border: 1px solid #ffb00055; background: linear-gradient(90deg, #ffb00016, transparent); font-size: 12px; } .vride span { flex: 1; } .vride b { color: var(--amb); }
+.cyd.na { opacity: .5; } .cyd.off b { color: var(--dim); }
+@media (max-width: 820px) { .vstage { grid-template-columns: 1fr; } }

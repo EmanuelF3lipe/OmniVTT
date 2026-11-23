@@ -170,6 +170,7 @@ export const CRIT_HEAD = {
 /** Condições no token: [código, nome, efeito]. */
 export const CPR_CONDS = [
   ['CAI', 'Caído', 'Não usa a Ação de Movimento até usar a Ação Levantar.'],
+  ['VEI', 'Num veículo', 'A bordo de um veículo: anda com ele. Pode ser alvo pela janela (o vidro não dá cobertura, salvo Vidro Blindado) e esquivar como a pé.'],
   ['AGR', 'Agarrado', '−2 em todas as ações enquanto durar o agarramento; o defensor não usa a Ação de Movimento.'],
   ['COB', 'Em cobertura', 'Atrás de algo que para balas: sem linha de visão, não pode ser alvo (destrua a cobertura).'],
   ['ESC', 'Com escudo', 'Escudo interposto: o escudo recebe o ataque.'],

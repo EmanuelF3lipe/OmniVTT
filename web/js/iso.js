@@ -714,10 +714,23 @@ function footprint(t) {
   return Math.max(1, Math.ceil(t.size || 1));
 }
 
+/** Cyberpunk: token a bordo de um veículo (condição VEI) — o token do veículo e a posição do assento. */
+function aboard(sc, t) {
+  if (!(t.conds || []).includes('VEI')) return null;
+  const r = S.world.actors[t.actor]?.data?.ride;
+  const vt = r && Object.values(sc.tokens).find((x) => x.actor === r.v);
+  if (!vt) return null;
+  const n = Object.values(S.world.actors).filter((x) => x.data?.ride?.v === r.v).map((x) => x.data.ride.s).sort();
+  const i = Math.max(0, n.indexOf(r.s)), k = Math.max(1, n.length);
+  const fp = footprint(vt), rad = k === 1 ? 0 : 0.22 * fp;
+  return { vt, ox: Math.cos((i / k) * Math.PI * 2 - Math.PI / 2) * rad, oy: Math.sin((i / k) * Math.PI * 2 - Math.PI / 2) * rad, fp };
+}
 function prepTokens(sc) {
   const out = [];
-  for (const t of Object.values(sc.tokens)) {
-    const s = footprint(t);
+  for (const t0 of Object.values(sc.tokens)) {
+    const ab = aboard(sc, t0);
+    const t = ab ? { ...t0, size: 0.5, x: ab.vt.x, y: ab.vt.y } : t0;
+    const s = ab ? ab.fp : footprint(t);
     let maxH = 0, depth = -1;
     for (let dy = 0; dy < s; dy++)
       for (let dx = 0; dx < s; dx++) {
@@ -734,9 +747,10 @@ function prepTokens(sc) {
       else { a[k] += (target - a[k]) * 0.22; dirty = true; }
     }
     const flat = is2d(sc);
-    const [px, py] = wpt(sc, a.x + s / 2, a.y + s / 2, a.h);
+    if (ab) depth += 0.5; // por cima do veículo
+    const [px, py] = wpt(sc, a.x + s / 2 + (ab?.ox || 0), a.y + s / 2 + (ab?.oy || 0), a.h);
     const gy = flat ? py + s * CS * 0.34 : py; // em 2D os "pés" ficam um pouco abaixo do centro da célula
-    out.push({ t, s, depth, X: px, gy, Y: flat ? gy : gy - (t.elev || 0) * HZ, cy2: py, flat, actor: S.world.actors[t.actor] });
+    out.push({ t, s: ab ? 0.8 : s, depth, X: px, gy, Y: flat ? gy : gy - (t.elev || 0) * HZ, cy2: py, flat, actor: S.world.actors[t.actor] });
   }
   return out.sort((a, b) => a.depth - b.depth);
 }
@@ -853,6 +867,7 @@ function drawTokenBody(p) {
 
   // nome + barras (camada de alta resolução)
   labels.push(() => {
+    if (cs.includes('VEI') && V.sel !== t.id) return; // a bordo de um veículo: nome só quando selecionado
     ctx.globalAlpha = Math.max(alpha, 0.6);
     const name = actor?.name || t.name || '';
     const cb = S.world.combat;

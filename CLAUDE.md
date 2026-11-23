@@ -29,7 +29,13 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
     O jogador só vê os andares que conhece (`knowMap`): visitados/revelados = tudo; `scanned` (1 = "?", 2 = tipo, 3 = tudo,
     conforme `ar.scanShow`) vem do Scan (Pathfinder), cuja tabela `ar.scan = [[resultado mínimo, andares (0 = todos)]]` o Mestre
     edita na aba MONTAR; os andares logo abaixo de quem está conectado aparecem como "?". Black ICE/Demônio com `data-ice` ganham a
-    dica `#icetip` ao passar o mouse. Shadow Ops: `shadowops.js`, `so-data.js`.
+    dica `#icetip` ao passar o mouse.
+    Veículos (`cveh`) em `cpr-veh.js` + `cpr-vcab.js` (desenho da cabine vista de cima, por formato: carro, moto, heli, aerodyne,
+    giro, barco, zepelim): aba CABINE (assentos clicáveis e 6 zonas de upgrade, `UPG_ZONE`) e PILOTAGEM. Quem senta onde fica no
+    personagem, `data.ride = {v, s}` (`s = 'd'` é o motorista; `data.driver` do veículo é mantido em sincronia quando dá); use
+    `occupants`/`driverOf`/`rideOf`. Tokens a bordo ganham a condição `VEI`, andam com o veículo (`followVehicles`) e o `iso.js`
+    (`aboard`) os desenha pequenos dentro dele. Batida: Traumatismo Cervical (+5) em quem estava dentro — o cliente do Mestre
+    aplica (`meta.vcrash`). Upgrades respeitam "uma vez por veículo" (`MULTI`), requisitos e desfazem o efeito ao remover. Shadow Ops: `shadowops.js`, `so-data.js`.
   - LANCER: `sheets.js` (fichas de piloto/mech/NPC; cor do fabricante em `mfOf`: GMS, IPS-N, SSC, HORUS, HA), `lancer-hud.js`
     (HUD do token e a classe `sys-lancer` do tema), `lancer-jb2a.js` (animação/som por arma), `lwfx.js` + `lwfx-worker.js`
     (macros do Lancer Weapon FX), `compendium.js`, `npcbuilder.js`.
