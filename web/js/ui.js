@@ -1056,6 +1056,7 @@ function initHome() {
       <section class="ccard"><h3>Animações e sons</h3><p>Pacotes gratuitos de terceiros. Ficam fora do programa: o anfitrião baixa uma vez e eles valem para todos os mundos que os usam.</p>${jb2aBoxHTML('')}</section>
       <section class="ccard"><h3>Endereço para os jogadores</h3>${(st.info.urls || []).length ? st.info.urls.map((u) => `<code class="url">${esc(u)}${/\/\/26\./.test(u) ? ' <small>← Radmin VPN</small>' : ''}</code>`).join('') : '<p>Nenhuma rede local detectada.</p>'}
         <p>Quem estiver na mesma rede abre esse endereço no navegador. Na primeira vez, o Windows pode pedir para liberar o programa no firewall: permita em redes privadas.</p></section>
+      <section class="ccard"><h3>Aparência da tela inicial</h3><div class="hmode">${[['light', '☀', 'Claro'], ['dark', '☾', 'Escuro']].map(([k, i, n]) => `<button data-hmode="${k}" class="${(LS('htheme') || 'light') === k ? 'on' : ''}"><span>${i}</span>${n}</button>`).join('')}</div><p>Vale só para este computador.</p></section>
       <section class="ccard"><h3>Som e visual</h3>
         <label class="hchk"><input type="checkbox" id="hsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos</span></label>
         <label class="hfld"><span>Volume</span><input type="range" id="hvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label>
@@ -1131,6 +1132,7 @@ function initHome() {
     const d = b.dataset;
     if (d.ht) { st.tab = d.ht; LS('htab', d.ht); st.panel = null; st.anim = true; return draw(); }
     if (d.hf != null) { st.fsys = d.hf; return draw(); }
+    if (d.hmode) { LS('htheme', d.hmode); home.classList.toggle('dark', d.hmode === 'dark'); return draw(); }
     if (d.hclose) { st.panel = null; return draw(); }
     if (d.hnew) { st.tab = 'worlds'; return openNew(d.hnew === '1' ? '' : d.hnew); }
     if (d.hpick) { st.panel.name = $('#hwname', home)?.value || ''; st.panel.sys = d.hpick; st.panel.mods = {}; return draw(); }
@@ -1202,6 +1204,7 @@ function initHome() {
   });
   home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });
   document.title = 'Omni VTT';
+  home.classList.toggle('dark', LS('htheme') === 'dark');
   // a tela inicial é neutra (branco e azul): sem o tema de nenhum sistema até entrar num mundo
   for (const c of [...document.body.classList]) if (c.startsWith('sys-') || c === 'theme-cosmic') document.body.classList.remove(c);
   refresh();

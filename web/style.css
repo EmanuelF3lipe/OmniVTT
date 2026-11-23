@@ -2136,3 +2136,42 @@ body.sys-da .dccats button { font-family: var(--serif); }
 #home .sysart.shadowops .glyph { font-family: Bahnschrift, sans-serif; font-weight: 800; color: #ff6b3d; letter-spacing: -.08em; text-shadow: 0 0 24px #ff6b3d66; }
 #home .sysart.dragonage .glyph { filter: hue-rotate(-125deg) saturate(1.6) drop-shadow(0 0 12px #ff3a1f); }
 #home .wcard .sysart.cyberpunk .glyph { font-size: 46px; } #home .scard .sysart.cyberpunk .glyph { font-size: 40px; } #home .hsys .sysart.cyberpunk .glyph { font-size: 26px; }
+
+/* tela inicial: mais azul (claro) e modo escuro */
+#home { background: radial-gradient(ellipse at 85% -10%, #9ec0ff 0%, transparent 55%), radial-gradient(ellipse at -10% 110%, #a9c6ff 0%, transparent 55%), linear-gradient(180deg, #dbe7ff, #c4d7fb); }
+#home .hbar { background: linear-gradient(90deg, #0f3a96, #1f6feb 70%, #2f82ff); border-bottom: 0; box-shadow: 0 4px 20px #0f3a9655; }
+#home .hbrand { color: #fff; } #home .hbrand i { color: #9fd0ff; } #home .hbrand img { filter: drop-shadow(0 2px 6px #00000055); }
+#home .htabs button { color: #cfe0ff; } #home .htabs button:hover { color: #fff; background: #ffffff14; } #home .htabs button.on { color: #fff; } #home .htabs button.on::after { background: #fff; }
+#home .hwho { color: #e2ecff; }
+#home .hsec-head h2 { color: #0f2a63; } #home .hsec-head p { color: #3d5585; }
+#home .wcard, #home .scard, #home .ccard { border-color: #b8cdf3; box-shadow: 0 6px 22px #1f4aa022; }
+#home .wcard.wnew { background: #eef4ff; border-color: #7fa6ec; }
+#home .hchips button { background: #f2f7ff; border-color: #b8cdf3; }
+#home .hmode { display: flex; gap: 8px; margin: 8px 0; }
+#home .hmode button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; font-size: 14px; font-weight: 600; border-radius: 12px; }
+#home .hmode button span { font-size: 18px; }
+#home .hmode button.on { background: #e8f0ff; border-color: var(--hb); color: var(--hb); box-shadow: 0 0 0 3px #1f6feb26; }
+/* escuro */
+#home.dark { --hl: #24375e; --hd: #9db0d4; color: #e6eefc; background: radial-gradient(ellipse at 85% -10%, #1c3f8a 0%, transparent 55%), radial-gradient(ellipse at -10% 110%, #16336f 0%, transparent 55%), linear-gradient(180deg, #0c1730, #081022); }
+#home.dark .hbar { background: linear-gradient(90deg, #0a1a3d, #12306e 70%, #1a4596); box-shadow: 0 4px 20px #000a; }
+#home.dark .hsec-head h2, #home.dark .ccard h3, #home.dark .hpanel header h3, #home.dark .hmod b, #home.dark .jb2abox .jb2a b { color: #eef4ff; }
+#home.dark .hsec-head p { color: #9db0d4; }
+#home.dark .wcard, #home.dark .scard, #home.dark .ccard, #home.dark .hpanel, #home.dark .hpanel header { background: #111f3d; border-color: #24375e; color: #e6eefc; box-shadow: 0 6px 24px #0008; }
+#home.dark .wcard:hover { border-color: #3d68c4; }
+#home.dark .wcard.wnew { background: #0f1c38; border-color: #3d68c4; color: #7fb0ff; } #home.dark .wcard.wnew span { background: #18305f; }
+#home.dark button { background: #172a51; border-color: #2c4677; color: #dbe6ff; }
+#home.dark button:hover:not(:disabled) { border-color: #5c8fff; color: #fff; }
+#home.dark button.primary { background: linear-gradient(180deg, #2f7cf6, #1f6feb); border-color: #1557c0; color: #fff; }
+#home.dark .hbar button { background: transparent; border-color: transparent; }
+#home.dark .htabs button:hover { background: #ffffff10; }
+#home.dark input, #home.dark select { background: #0c1730; border-color: #2c4677; color: #e6eefc; }
+#home.dark .hchips button.on, #home.dark .hmode button.on { background: #1a3772; border-color: #5c8fff; color: #fff; }
+#home.dark .hchips button small { color: #8fa6d2; }
+#home.dark .hmod { border-color: #24375e; } #home.dark .hmod.on { background: #16295a; border-color: #3d68c4; }
+#home.dark .hsys button.on { border-color: #5c8fff; color: #fff; }
+#home.dark .ccard code.url { background: #0c1730; border-color: #24375e; color: #8fc0ff; }
+#home.dark .jb2abox .jb2a { background: #0e1a35; border-color: #24375e; color: #e6eefc; }
+#home.dark .jbar { background: #1c2c4f; }
+#home.dark .hx { background: #1c2c4f !important; color: #c8d6f2 !important; }
+#home.dark .hov { background: #02061099; }
+#home.dark .sbody small { filter: none; }
