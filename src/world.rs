@@ -110,6 +110,9 @@ pub struct Scene {
     /// Imagem de mapa projetada no chão: { url, cell, x, y } ou null.
     #[serde(default)]
     pub img: Value,
+    /// Névoa de guerra: uma letra por célula ('1' = coberta). Vazia = sem névoa.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fog: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -146,6 +149,12 @@ pub struct World {
     /// Organização da aba de fichas de cada usuário: { userId: { f: [pastas], at: { ator: pasta } } }.
     #[serde(default)]
     pub folders: BTreeMap<String, Value>,
+    /// Trilha sonora: { list: [{id, name, url}], cur, playing, loop, at (ms do servidor), off (s), vol }.
+    #[serde(default = "empty_obj")]
+    pub music: Value,
+    /// Jogo pausado pelo Mestre: jogadores não movem tokens.
+    #[serde(default)]
+    pub paused: bool,
 }
 
 pub const SYSTEMS: [&str; 5] = ["lancer", "shadowops", "cyberpunk", "dnd", "dragonage"];
@@ -294,6 +303,7 @@ fn cpr_scene() -> Scene {
         templates: BTreeMap::new(),
         view: "2d".into(),
         img: Value::Null,
+        fog: String::new(),
     }
 }
 
@@ -360,6 +370,7 @@ fn dnd_scene() -> Scene {
         templates: BTreeMap::new(),
         view: "2d".into(),
         img: Value::Null,
+        fog: String::new(),
     }
 }
 
@@ -437,6 +448,7 @@ fn da_scene() -> Scene {
         templates: BTreeMap::new(),
         view: "2d".into(),
         img: Value::Null,
+        fog: String::new(),
     }
 }
 
@@ -504,6 +516,7 @@ fn demo_scene() -> Scene {
         templates: BTreeMap::new(),
         view: "iso".into(),
         img: Value::Null,
+        fog: String::new(),
     }
 }
 
@@ -546,6 +559,8 @@ impl World {
             system: system.into(),
             ops: json!({}),
             folders: BTreeMap::new(),
+            music: json!({}),
+            paused: false,
         }
     }
 
@@ -564,6 +579,14 @@ impl World {
         }
         if !SYSTEMS.contains(&self.system.as_str()) {
             self.system = default_system();
+        }
+        if !self.music.is_object() {
+            self.music = json!({});
+        }
+        for sc in self.scenes.values_mut() {
+            if !sc.fog.is_empty() && sc.fog.len() != sc.w * sc.h {
+                sc.fog.clear();
+            }
         }
         if !self.ops.is_object() {
             self.ops = json!({});
@@ -594,6 +617,11 @@ impl World {
         if let Some(j) = v["journal"].as_object_mut() {
             j.retain(|_, n| n["shared"].as_bool().unwrap_or(false) || n["owner"] == u.id.as_str());
         }
+        if u.role != Role::Gm {
+            if let Some(c) = v["chat"].as_array_mut() {
+                c.retain(|m| !m["priv"].as_bool().unwrap_or(false) || m["user"] == u.id.as_str());
+            }
+        }
         if let Some(f) = v["folders"].as_object_mut() {
             f.retain(|k, _| k == &u.id);
         }
@@ -603,6 +631,7 @@ impl World {
     pub fn snapshot(&self, gm: bool) -> Value {
         let mut v = serde_json::to_value(self).unwrap_or(Value::Null);
         v["accounts"] = self.public_accounts(); // nunca envia hash nem sal
+        v["now"] = json!(now_ms()); // relógio do servidor (sincroniza a trilha sonora)
         if !gm {
             if let Some(scenes) = v["scenes"].as_object_mut() {
                 for (_, s) in scenes.iter_mut() {
@@ -731,6 +760,7 @@ impl World {
                         templates: BTreeMap::new(),
                         view: if s("view") == "2d" { "2d".into() } else { "iso".into() },
                         img: if m["img"].is_object() && m["img"]["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { m["img"].clone() } else { Value::Null },
+                        fog: String::new(),
                     }
                 };
                 let v = json!({ "t": "scene.create", "scene": scene, "by": u.id });
@@ -758,6 +788,13 @@ impl World {
                 if let Some(b) = m["patch"]["bg"].as_str() {
                     sc.bg = trunc(b, 16);
                     patch["bg"] = json!(sc.bg);
+                }
+                if let Some(f) = m["patch"]["fog"].as_str() {
+                    if !f.is_empty() && (f.len() != sc.w * sc.h || f.bytes().any(|c| c != b'0' && c != b'1')) {
+                        return Err("Névoa inválida".into());
+                    }
+                    sc.fog = if f.bytes().all(|c| c == b'0') { String::new() } else { f.to_string() };
+                    patch["fog"] = json!(sc.fog);
                 }
                 Ok(all(json!({ "t": "scene.update", "id": id, "patch": patch })))
             }
@@ -816,6 +853,16 @@ impl World {
                         cells[y * w + x] = sc.cells[y * sc.w + x];
                     }
                 }
+                if !sc.fog.is_empty() {
+                    let old = sc.fog.as_bytes();
+                    let mut nf = vec![b'0'; w * h];
+                    for y in 0..h.min(sc.h) {
+                        for x in 0..w.min(sc.w) {
+                            nf[y * w + x] = old[y * sc.w + x];
+                        }
+                    }
+                    sc.fog = String::from_utf8(nf).unwrap_or_default();
+                }
                 sc.cells = cells;
                 sc.w = w;
                 sc.h = h;
@@ -873,6 +920,9 @@ impl World {
                     }
                     if patch.keys().any(|k| !["x", "y", "elev", "conds", "acts"].contains(&k.as_str())) {
                         return Err("Apenas o Mestre pode alterar isso".into());
+                    }
+                    if self.paused && (patch.contains_key("x") || patch.contains_key("y")) {
+                        return Err("⏸ O Mestre pausou o jogo".into());
                     }
                 }
                 let sc = self.scenes.get_mut(&sid).ok_or("Cena não encontrada")?;
@@ -957,8 +1007,17 @@ impl World {
                     "id": new_id(), "ts": now_ms(), "user": u.id, "name": u.name, "color": u.color,
                     "kind": "roll", "label": trunc(&s("label"), 120), "actor": trunc(&s("actor"), 80),
                     "roll": r, "meta": m["meta"], "img": trunc(&s("img"), 200),
+                    "priv": m["priv"].as_bool().unwrap_or(false),
                 });
                 self.push_chat(msg.clone());
+                // rolagem secreta: só quem rolou e o Mestre veem
+                if msg["priv"].as_bool().unwrap_or(false) {
+                    let mut outs = vec![Out(Aud::Gm, json!({ "t": "chat", "msg": msg }))];
+                    if !gm {
+                        outs.push(Out(Aud::User(u.id.clone()), json!({ "t": "chat", "msg": msg })));
+                    }
+                    return Ok(outs);
+                }
                 Ok(all(json!({ "t": "chat", "msg": msg })))
             }
             "target" => Ok(all(json!({ "t": "target", "user": u.id, "scene": s("scene"), "token": m["token"].as_str() }))),
@@ -975,8 +1034,8 @@ impl World {
                 if !m["tpl"].is_object() {
                     return Err("Área inválida".into());
                 }
-                if sc.templates.len() >= 60 {
-                    return Err("Muitas áreas no mapa — limpe algumas".into());
+                if sc.templates.len() >= 400 {
+                    return Err("Muitas áreas e desenhos no mapa — limpe alguns".into());
                 }
                 let mut tpl = m["tpl"].clone();
                 let id = new_id();
@@ -1070,6 +1129,37 @@ impl World {
                 }
                 self.ops["net"] = m["net"].clone();
                 Ok(all(json!({ "t": "ops", "ops": self.ops })))
+            }
+            // ------------------------------------------------ 2.0: mesa
+            "music.set" => {
+                need_gm()?;
+                let mut mu = m["music"].clone();
+                if !mu.is_object() || mu["list"].as_array().map(|l| l.len()).unwrap_or(0) > 200 {
+                    return Err("Trilha inválida".into());
+                }
+                if let Some(l) = mu["list"].as_array_mut() {
+                    l.retain(|x| x["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false));
+                }
+                // ao dar play (ou trocar de faixa / posição), o servidor carimba a hora
+                if m["stamp"].as_bool().unwrap_or(false) {
+                    mu["at"] = json!(now_ms());
+                }
+                self.music = mu;
+                Ok(all(json!({ "t": "music", "music": self.music, "now": now_ms() })))
+            }
+            "pause.set" => {
+                need_gm()?;
+                self.paused = m["paused"].as_bool().unwrap_or(false);
+                Ok(all(json!({ "t": "paused", "paused": self.paused })))
+            }
+            "show" => {
+                // Mostrar aos jogadores: imagem (handout) e/ou texto numa janela para todos.
+                need_gm()?;
+                let img = s("img");
+                if !img.is_empty() && !img.starts_with("/assets/") {
+                    return Err("Imagem inválida".into());
+                }
+                Ok(all(json!({ "t": "show", "title": trunc(&s("title"), 120), "img": img, "text": trunc(&s("text"), 4000), "by": u.name })))
             }
             "clocks.set" => {
                 need_gm()?;
@@ -1293,6 +1383,8 @@ impl World {
                 let title = trunc(s("title").trim(), 80);
                 let text = trunc(&s("text"), 20_000);
                 let shared = m["shared"].as_bool().unwrap_or(false);
+                let img = s("img");
+                let img = if img.starts_with("/assets/") { trunc(&img, 200) } else { String::new() };
                 let (nid, was_shared) = match self.journal.get(&id) {
                     Some(n) => {
                         if n["owner"] != u.id.as_str() {
@@ -1310,7 +1402,7 @@ impl World {
                 let note = json!({
                     "id": nid, "owner": u.id, "author": u.name, "color": u.color,
                     "title": if title.is_empty() { "Sem título".to_string() } else { title },
-                    "text": text, "shared": shared, "ts": now_ms(),
+                    "text": text, "shared": shared, "ts": now_ms(), "img": img,
                 });
                 self.journal.insert(nid.clone(), note.clone());
                 let set = json!({ "t": "journal.set", "note": note });

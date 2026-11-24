@@ -47,6 +47,24 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   e `seticon` (põe o ícone `branding/omni.ico` nos .exe).
 - `data/` — **não vai para o git** (ver abaixo).
 
+### Recursos de mesa da 2.0 (`table2.js` + `iso.js`)
+
+- **Névoa de guerra**: `Scene.fog` (texto com uma letra por célula, `'1'` = coberta; vazio = sem névoa), gravada por
+  `scene.update {patch:{fog}}`. Ferramenta `fog` (tecla N, só Mestre): pincel ou retângulo, cobrir/revelar (Shift inverte),
+  "revelar ao redor dos jogadores" e "revelar sozinho quando andam" (cliente do Mestre, preferência por cena no localStorage).
+  Jogador: a célula coberta é desenhada chata e escura (`drawFog` no `renderMap`) e os tokens que não são dele somem (`prepTokens`).
+  É só no cliente — os dados das células chegam a todos.
+- **Desenho**: ferramenta `draw` (tecla D). Cada desenho é uma área (`templates`) com `kind: 'draw'` (`shape`: pen/line/arrow/
+  rect/circle, `pts` em coordenadas do mapa, `ink`, `lw`; ou `text` + `size`). `tplCells` devolve [] para eles.
+- **Trilha sonora**: `World.music = {list, cur, playing, loop, shuffle, vol, at, off}`; op `music.set` (Mestre; `stamp: true`
+  carimba `at` com a hora do servidor). Os clientes calculam a posição com `now` do servidor (evento `skew`). Upload aceita áudio
+  (até 80 MB na rota `/api/upload`).
+- **Pausa**: `World.paused` + op `pause.set`; o servidor recusa mover tokens de jogadores.
+- **Mostrar a todos**: op `show {title, img, text}` (Mestre) abre `#showwin` para todos; o Diário tem imagem (`img`) e o botão.
+- **Rolagem secreta**: `roll {priv: true}` (chat `/gr`, ou o cadeado do chat liga `S.rollPriv` no `send`) vai só para quem rolou
+  e para o Mestre; `snapshot_for` filtra do histórico.
+- Barra de cima (`#topx`): relógio da sessão, trilha, mostrar imagem, pausa, atalhos (tecla `?`).
+
 ### Tela inicial (`initHome` em `ui.js`)
 
 Três abas, em branco e azul (sem o tema de nenhum sistema até entrar): **Mundos** (cada mundo = uma mesa, com sistema e

@@ -7,6 +7,7 @@ import { defaults, openSheet, applyDamage, quickAct } from './sheets.js';
 import { MODULES, modOn } from './modules.js';
 import { removeToken, mapImgInfo, setTarget, tokenArt, unitInfo } from './iso.js';
 import { uploadImage } from './util.js';
+import { initTable2, VERSION } from './table2.js';
 import { initExtras, openComm } from './extras.js';
 import { openNpcBuilder } from './npcbuilder.js';
 import { OPT, saveOpt, sfx } from './fx.js';
@@ -168,7 +169,7 @@ function initTools() {
   const el = $('#tools');
   const draw = () => {
     const t = (k, ico, tip, gm) => (gm && !isGM() ? '' : `<button data-tool="${k}" class="${V.tool === k ? 'on' : ''}" title="${tip}">${ico}</button>`);
-    el.innerHTML = `${t('select', '➤', 'Selecionar / mover (V)')}${t('ruler', '📏', 'Régua (R)')}${t('ping', '◎', 'Sinalizar no mapa (P)')}${t('template', '◈', 'Área de efeito: círculo, cone, linha, cubo (A)')}${t('edit', '⛏', 'Editor de mapa (M)', true)}
+    el.innerHTML = `${t('select', '➤', 'Selecionar / mover (V)')}${t('ruler', '📏', 'Régua (R)')}${t('ping', '◎', 'Sinalizar no mapa (P)')}${t('template', '◈', 'Área de efeito: círculo, cone, linha, cubo (A)')}${t('draw', '✎', 'Desenho: traço livre, reta, seta, formas e texto (D)')}${t('fog', '☁', 'Névoa de guerra (N)', true)}${t('edit', '⛏', 'Editor de mapa (M)', true)}
       <hr><button data-cmd="rl" title="Girar câmera (Q)">⟲</button><button data-cmd="rr" title="Girar câmera (E)">⟳</button>
       <button data-cmd="center" title="Centralizar (C)">⌖</button><button data-cmd="grid" title="Grade (G)" class="${V.grid ? 'on' : ''}">▦</button>`;
     $('#editor').classList.toggle('hidden', V.tool !== 'edit');
@@ -395,7 +396,7 @@ function dndWrap(m, html) {
   return html.replace(/^<div class="msg( roll)?"/, `<div data-msg="${m.id}" class="msg$1"`).replace(/<\/div>$/, `<div class="dndx">${x}</div></div>`);
 }
 function msgHTML0(m) {
-  const who = `<div class="who">${m.img ? `<i class="cp" style="background-image:url('${esc(m.img)}')"></i>` : ''}<b style="color:${esc(m.color)}">${esc(m.name)}</b>${m.actor ? ` <span>${esc(m.actor)}</span>` : ''}<time>${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>`;
+  const who = `<div class="who">${m.img ? `<i class="cp" style="background-image:url('${esc(m.img)}')"></i>` : ''}<b style="color:${esc(m.color)}">${esc(m.name)}</b>${m.actor ? ` <span>${esc(m.actor)}</span>` : ''}${m.priv ? '<em class="privb" title="Rolagem secreta: só quem rolou e o Mestre veem">🔒 SECRETA</em>' : ''}<time>${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>`;
   if (m.kind !== 'roll') return `<div class="msg">${who}<div class="txt">${esc(m.text)}</div></div>`;
   const r = m.roll;
   const dice = r.dice.map((d) => `<i class="die d${d.s} ${d.drop ? 'drop' : ''} ${d.extra ? 'extra' : ''} ${d.v === d.s ? 'max' : d.v === 1 ? 'min' : ''}" title="d${d.s}">${d.neg ? '−' : ''}${d.v}</i>`).join('');
@@ -455,10 +456,12 @@ function initChat() {
   on('reset', reset);
   const inp = $('#chatin');
   const submit = () => {
-    const v = inp.value.trim();
+    let v = inp.value.trim();
     if (!v) return;
+    const gr = /^\/gr\s/i.test(v); // /gr = rolagem secreta (só você e o Mestre veem)
+    if (gr) v = v.replace(/^\/gr/i, '/r');
     const m = v.match(/^\/r(?:oll)?\s+(.+?)(?:\s+(?:acc|a)\s*(-?\d+))?(?:\s+#\s*(.*))?$/i);
-    if (m) send('roll', { expr: m[1], acc: +m[2] || 0, label: m[3] || '' });
+    if (m) send('roll', { expr: m[1], acc: +m[2] || 0, label: m[3] || '', ...(gr ? { priv: true } : {}) });
     else send('chat', { text: v });
     inp.value = '';
   };
@@ -1061,7 +1064,8 @@ function initHome() {
         <label class="hchk"><input type="checkbox" id="hsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos</span></label>
         <label class="hfld"><span>Volume</span><input type="range" id="hvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label>
         <p>Dentro de cada mundo, a aba MESA tem as demais opções (câmera, estilo do mapa, logins).</p></section>
-      <section class="ccard"><h3>Sobre</h3><p><b>Omni VTT</b> — mesa virtual para jogar pela rede local ou internet.</p><p>Animações: JB2A — Jules&amp;Ben’s Animated Assets (CC BY-NC-SA 4.0). Sons: PSFX — Peri’s Sound Effects. Tokens do LANCER: Retrograde Minis.</p></section>
+      <section class="ccard wide2"><h3>Novidades da versão 2.0</h3><ul class="hnews"><li><b>Névoa de guerra</b> — o Mestre cobre e revela o mapa com pincel ou retângulo (tecla N); os jogadores não veem o que está embaixo.</li><li><b>Desenho no mapa</b> — traço livre, reta, seta, retângulo, círculo e texto, em várias cores, para todos (tecla D).</li><li><b>Trilha sonora</b> — o Mestre envia músicas e todos ouvem a mesma faixa, sincronizada; cada um ajusta o próprio volume.</li><li><b>Mostrar a todos</b> — imagens e notas do Diário abrem na tela de cada jogador (handouts).</li><li><b>Pausar o jogo</b> — trava o movimento dos tokens dos jogadores.</li><li><b>Atalhos</b> — tecla ? mostra todos; relógio da sessão na barra de cima.</li><li><b>Cyberpunk RED</b> — ficha de veículo com cabine, assentos e oficina; NET com arquitetura oculta, ponto de acesso e scan; revisão de regras.</li></ul></section>
+      <section class="ccard"><h3>Sobre</h3><p><b>Omni VTT ${VERSION}</b> — mesa virtual para jogar pela rede local ou internet.</p><p>Animações: JB2A — Jules&amp;Ben’s Animated Assets (CC BY-NC-SA 4.0). Sons: PSFX — Peri’s Sound Effects. Tokens do LANCER: Retrograde Minis.</p></section>
     </div>`;
   // ---- painéis: criar mundo, módulos de um mundo, entrar
   const modRows = (sys, state) => {
@@ -1103,7 +1107,7 @@ function initHome() {
   const draw = () => {
     const tabs = [['worlds', 'Mundos'], ['systems', 'Sistemas'], ['config', 'Configurações']];
     if (!tabs.some(([k]) => k === st.tab)) st.tab = 'worlds';
-    home.innerHTML = `<header class="hbar"><div class="hbrand"><img src="logo.png" alt=""><span>OMNI<i>//</i>VTT</span></div>
+    home.innerHTML = `<header class="hbar"><div class="hbrand"><img src="logo.png" alt=""><span>OMNI<i>//</i>VTT</span><em class="hver">v${VERSION}</em></div>
         <nav class="htabs">${tabs.map(([k, n]) => `<button data-ht="${k}" class="${st.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>
         <div class="hwho">${st.info.host ? '<span class="hdot"></span>Anfitrião' : '<span class="hdot rem"></span>Jogador na rede'}</div></header>
       <main class="hmain ${st.anim ? 'anim' : ''}">${st.tab === 'systems' ? systemsHTML() : st.tab === 'config' ? configHTML() : worldsHTML()}</main>${panelHTML()}`;
@@ -1230,17 +1234,18 @@ function initJournal() {
     } else if (mine(n)) {
       el.innerHTML = `<div class="row"><button data-cmd="back">‹ notas</button><span class="grow"></span><label class="chk"><input type="checkbox" id="jshared" ${n.shared ? 'checked' : ''}><span>Compartilhar com a mesa</span></label><button class="x" data-cmd="del" title="Apagar nota">✕</button></div>
         <input type="text" id="jtitle" maxlength="80" value="${esc(n.title)}" placeholder="Título">
+        <div class="row wrap jimg">${n.img ? `<img src="${esc(n.img)}" alt="" class="jthumb">` : ''}<button data-cmd="jimg">${n.img ? 'Trocar imagem' : '🖼 Pôr imagem'}</button>${n.img ? '<button data-cmd="jnoimg" class="ghost">Tirar</button>' : ''}${isGM() ? '<span class="grow"></span><button data-cmd="jshow" class="primary" title="Abre esta nota (imagem e texto) na tela de todos">👁 Mostrar a todos</button>' : ''}</div>
         <textarea id="jtext" maxlength="20000" placeholder="Escreva aqui…">${esc(n.text)}</textarea>
         <p class="hint" id="jstate">Salva sozinho enquanto você escreve.</p>`;
     } else {
       el.innerHTML = `<div class="row"><button data-cmd="back">‹ notas</button><span class="grow"></span>${isGM() ? '<button class="x" data-cmd="del" title="Apagar nota compartilhada">✕</button>' : ''}</div>
-        <h4 style="color:${esc(n.color || '#4aa3ff')}">${esc(n.title)}</h4><p class="hint">${esc(n.author)} · ${when(n.ts)}</p><div class="jread">${esc(n.text)}</div>`;
+        <h4 style="color:${esc(n.color || '#4aa3ff')}">${esc(n.title)}</h4><p class="hint">${esc(n.author)} · ${when(n.ts)}</p>${n.img ? `<img src="${esc(n.img)}" alt="" class="jthumb big" data-cmd="jview">` : ''}${isGM() ? '<div class="row"><button data-cmd="jshow" class="primary">👁 Mostrar a todos</button></div>' : ''}<div class="jread">${esc(n.text)}</div>`;
     }
   };
   const save = () => {
     clearTimeout(timer);
     if (!cur || !$('#jtitle')) return;
-    send('journal.set', { id: cur, title: $('#jtitle').value, text: $('#jtext').value, shared: $('#jshared').checked });
+    send('journal.set', { id: cur, title: $('#jtitle').value, text: $('#jtext').value, shared: $('#jshared').checked, img: S.world.journal[cur]?.img || '' });
     const st = $('#jstate');
     if (st) st.textContent = 'Salvo às ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   };
@@ -1253,6 +1258,18 @@ function initJournal() {
     const row = e.target.closest('.jn');
     if (b?.dataset.cmd === 'new') return send('journal.set', { title: 'Nova nota', text: '', shared: false });
     if (b?.dataset.cmd === 'back') { save(); cur = null; return draw(); }
+    if (b?.dataset.cmd === 'jimg') {
+      pickFile('image/png,image/jpeg,image/webp,image/gif').then(uploadImage).then((url) => { if (url && S.world.journal[cur]) { S.world.journal[cur].img = url; save(); draw(); } });
+      return;
+    }
+    if (b?.dataset.cmd === 'jnoimg') { if (S.world.journal[cur]) { S.world.journal[cur].img = ''; save(); draw(); } return; }
+    if (b?.dataset.cmd === 'jshow' || e.target.dataset.cmd === 'jview') {
+      const n = S.world.journal[cur];
+      if (!n) return;
+      if (e.target.dataset.cmd === 'jview' && !isGM()) return emit('show', { title: n.title, img: n.img, text: '', by: n.author });
+      if ($('#jtitle')) save();
+      return send('show', { title: n.title, img: n.img || '', text: $('#jtext')?.value ?? n.text });
+    }
     if (b?.dataset.cmd === 'del') {
       const n = S.world.journal[cur];
       if (n && confirm(`Apagar a nota "${n.title}"?`)) { clearTimeout(timer); send('journal.delete', { id: cur }); cur = null; }
@@ -1373,6 +1390,7 @@ export function initUI() {
   initDND();
   initDA();
   initLancer();
+  initTable2();
   initHome(); initJournal(); initLogin(); initTools(); initEditor(); initTpl(); initExtras(); initHud(); initTabs(); initChat(); initCombat(); initActors(); initScenes(); initTable();
   initCamCtl(); initSideToggle(); initTurnBar();
 }

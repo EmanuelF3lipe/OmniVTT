@@ -58,7 +58,118 @@ export const V = {
   tplDrag: null,
   tplMove: null,
   tplPending: null,
+  fogB: { mode: 'hide', size: 2, shape: 'brush' },
+  ink: { color: '#ff4d6a', lw: 3, mode: 'pen', size: 1 },
+  fogStroke: null,
+  sketch: null,
 };
+
+// ------------------------------------------------- 2.0: névoa de guerra e desenhos
+/** Célula coberta pela névoa? (sem névoa na cena = tudo visível) */
+export const fogged = (sc, i) => !!sc?.fog && sc.fog.charCodeAt(i) === 49;
+/** O jogador vê esta célula? O Mestre vê tudo. */
+const hiddenByFog = (sc, x, y) => !isGM() && fogged(sc, clamp(y, 0, sc.h - 1) * sc.w + clamp(x, 0, sc.w - 1));
+function fogCells(sc, cell) {
+  const n = V.fogB.size, out = [];
+  const x0 = cell.x - Math.floor((n - 1) / 2), y0 = cell.y - Math.floor((n - 1) / 2);
+  for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) out.push(y * sc.w + x);
+  return out;
+}
+function fogRectCells(sc, a, b) {
+  const out = [];
+  for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) out.push(y * sc.w + x);
+  return out;
+}
+/** Muda células da névoa na cópia local (o envio é no soltar). */
+export function fogSet(sc, cells, val) {
+  const n = sc.w * sc.h;
+  const arr = (sc.fog && sc.fog.length === n ? sc.fog : '0'.repeat(n)).split('');
+  let ch = false;
+  for (const i of cells) if (i >= 0 && i < n && arr[i] !== val) { arr[i] = val; ch = true; }
+  if (ch) { sc.fog = arr.join(''); mapDirty = true; dirty = true; }
+  return ch;
+}
+export function fogSend(sc) { send('scene.update', { id: sc.id, patch: { fog: sc.fog || '' } }); }
+function drawFog(sc, e) {
+  const gm = isGM();
+  const flat = !gm; // para o jogador a névoa é chata: não entrega a forma do terreno
+  const hgt = flat ? 0 : sc.cells[e.i][0];
+  let pts;
+  if (is2d(sc)) { const x0 = e.rx * CS, y0 = e.ry * CS; pts = [[x0, y0], [x0 + CS, y0], [x0 + CS, y0 + CS], [x0, y0 + CS]]; }
+  else {
+    const X = (e.rx - e.ry) * TW / 2, B = (e.rx + e.ry) * TH / 2, Yt = B - hgt * HZ, Yb = B + 0.75 * HZ;
+    pts = [[X, Yt], [X + TW / 2, Yt + TH / 2], [X + TW / 2, Yb + TH / 2], [X, Yb + TH], [X - TW / 2, Yb + TH / 2], [X - TW / 2, Yt + TH / 2]];
+  }
+  if (gm) {
+    poly(pts, 'rgba(18,10,40,.5)', null);
+    ctx.strokeStyle = 'rgba(170,140,255,.22)'; ctx.lineWidth = Math.max(0.6, U * 0.6);
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.stroke();
+    return;
+  }
+  const hsh = (Math.imul(e.x + 1, 73856093) ^ Math.imul(e.y + 1, 19349663)) >>> 0;
+  const c = 9 + (hsh % 4);
+  const col = `rgb(${c - 3},${c},${c + 6})`;
+  poly(pts, col, col, 1.2);
+}
+/** Ponto do mapa -> tela, na altura do chão daquela célula. */
+function groundPt(sc, u, v) {
+  const x = clamp(Math.floor(u), 0, sc.w - 1), y = clamp(Math.floor(v), 0, sc.h - 1);
+  return wpt(sc, u, v, sc.cells[y * sc.w + x]?.[0] || 0);
+}
+function drawSketch(sc, t) {
+  const pts = t.pts || [];
+  if (!pts.length) return;
+  if (!isGM() && pts.every(([u, v]) => hiddenByFog(sc, Math.floor(u), Math.floor(v)))) return;
+  const col = validHex(t.ink || t.color);
+  if (t.text) {
+    const [x, y] = groundPt(sc, pts[0][0], pts[0][1]);
+    const fs0 = 13 * (+t.size || 1);
+    ctx.font = `700 ${fs0}px "Segoe UI", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineJoin = 'round';
+    for (const [i, ln] of String(t.text).split('\n').entries()) { ctx.strokeText(ln, x, y + i * fs0 * 1.15); ctx.fillStyle = col; ctx.fillText(ln, x, y + i * fs0 * 1.15); }
+    return;
+  }
+  const scr = pts.map(([u, v]) => groundPt(sc, u, v));
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (t.shape === 'rect' && scr.length >= 2) {
+    const [a, b] = pts;
+    const cs = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]].map(([u, v]) => groundPt(sc, u, v));
+    cs.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+  } else if (t.shape === 'circle' && scr.length >= 2) {
+    const [a, b] = pts, r = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let k = 0; k <= 48; k++) { const an = (k / 48) * Math.PI * 2; const [x, y] = groundPt(sc, a[0] + Math.cos(an) * r, a[1] + Math.sin(an) * r); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  } else scr.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  const lw = +t.lw || 3;
+  ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = lw + 2.5; ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.stroke();
+  if (t.shape === 'arrow' && scr.length >= 2) {
+    const [x1, y1] = scr[scr.length - 1], [x0, y0] = scr[scr.length - 2], an = Math.atan2(y1 - y0, x1 - x0), L = 10 + lw * 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - L * Math.cos(an - 0.45), y1 - L * Math.sin(an - 0.45)); ctx.lineTo(x1 - L * Math.cos(an + 0.45), y1 - L * Math.sin(an + 0.45)); ctx.closePath();
+    ctx.fillStyle = col; ctx.fill();
+  }
+  ctx.restore();
+}
+/** Desenho mais perto do ponto (para a borracha). */
+function sketchAt(sc, u, v) {
+  let best = null, bd = 0.45;
+  const seg = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-9; const k = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L, 0, 1); return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy); };
+  for (const t of Object.values(sc.templates || {})) {
+    if (t.kind !== 'draw' || !(isGM() || t.user === S.me.id)) continue;
+    const P = t.pts || [];
+    let d = 99;
+    if (t.text) d = Math.hypot(P[0][0] - u, P[0][1] - v) - 0.3;
+    else if (t.shape === 'rect' && P.length >= 2) { const [a, b] = P; const c = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]; for (let i = 0; i < 4; i++) d = Math.min(d, seg([u, v], c[i], c[(i + 1) % 4])); }
+    else if (t.shape === 'circle' && P.length >= 2) d = Math.abs(Math.hypot(u - P[0][0], v - P[0][1]) - Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]));
+    else for (let i = 1; i < P.length; i++) d = Math.min(d, seg([u, v], P[i - 1], P[i]));
+    if (P.length === 1 && !t.text) d = Math.hypot(P[0][0] - u, P[0][1] - v);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
 
 // ------------------------------------------------- unidades e áreas geométricas
 /** Unidade de medida por sistema: D&D em pés (5 por quadrado), Cyberpunk 2 m, Shadow Ops 1,5 m, LANCER em espaços. */
@@ -184,6 +295,7 @@ const tokPos = new Map();
 
 /** Células cobertas por uma área de efeito (Blast, Burst, Cone, Line do LANCER, ou geométricas). */
 export function tplCells(sc, t) {
+  if (t?.kind === 'draw') return [];
   if (t?.geo) return geoCells(sc, t);
   const out = [];
   const add = (x, y) => { if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) out.push(y * sc.w + x); };
@@ -728,6 +840,10 @@ function aboard(sc, t) {
 function prepTokens(sc) {
   const out = [];
   for (const t0 of Object.values(sc.tokens)) {
+    if (sc.fog && !isGM() && S.world.actors[t0.actor]?.owner !== S.me.id) {
+      const s0 = footprint(t0), cx = t0.x + Math.floor((s0 - 1) / 2), cy = t0.y + Math.floor((s0 - 1) / 2);
+      if (hiddenByFog(sc, cx, cy)) continue;
+    }
     const ab = aboard(sc, t0);
     const t = ab ? { ...t0, size: 0.5, x: ab.vt.x, y: ab.vt.y } : t0;
     const s = ab ? ab.fp : footprint(t);
@@ -937,8 +1053,10 @@ function highlights(sc) {
     for (const i of tplCells(sc, t)) m.set(i, [c + '55', c]);
   }
   if (V.ruler) for (const p of [...V.ruler.pts, V.ruler.live ? V.ruler.cur : null]) if (p) put(p.x, p.y, 'rgba(255,220,90,.4)', '#ffdc5a');
+  if (V.fogStroke?.rect && V.hover) for (const i of fogRectCells(sc, V.fogStroke.rect, V.hover)) m.set(i, [V.fogStroke.val === '1' ? 'rgba(120,90,255,.35)' : 'rgba(255,255,255,.3)', '#b9a6ff']);
   if (V.hover && !dg) {
-    if (V.tool === 'edit') for (const i of brushCells(sc, V.hover)) m.set(i, ['rgba(255,255,255,.25)', '#fff']);
+    if (V.tool === 'fog' && isGM() && !V.fogStroke?.rect) for (const i of fogCells(sc, V.hover)) m.set(i, ['rgba(160,130,255,.22)', '#b9a6ff']);
+    else if (V.tool === 'edit') for (const i of brushCells(sc, V.hover)) m.set(i, ['rgba(255,255,255,.25)', '#fff']);
     else put(V.hover.x, V.hover.y, 'rgba(255,255,255,.14)', 'rgba(255,255,255,.6)');
   }
   return m;
@@ -980,7 +1098,13 @@ function renderMap(sc, w, h) {
   drawMapImage(sc);
   const ord = getOrder(sc);
   const hl = highlights(sc);
-  for (let k = 0; k < ord.length; k++) drawCell(sc, ord[k], hl.get(ord[k].i));
+  const fogOn = !!sc.fog && sc.fog.length === sc.w * sc.h, gm = isGM();
+  for (let k = 0; k < ord.length; k++) {
+    const e = ord[k];
+    if (fogOn && !gm && fogged(sc, e.i)) { drawFog(sc, e); continue; }
+    drawCell(sc, e, hl.get(e.i));
+    if (fogOn && gm && fogged(sc, e.i)) drawFog(sc, e);
+  }
   if (PX > 1) posterize();
 }
 
@@ -1006,6 +1130,8 @@ function render() {
   ctx.imageSmoothingEnabled = true;
 
   const ord = getOrder(sc);
+  for (const t of Object.values(sc.templates || {})) if (t.kind === 'draw') drawSketch(sc, t);
+  if (V.sketch) drawSketch(sc, V.sketch);
   const toks = prepTokens(sc);
   let ti = 0;
   if (toks.length) {
@@ -1024,7 +1150,7 @@ function render() {
   for (const f of labels) f();
 
   for (const t of [...Object.values(sc.templates || {}), dragTpl()]) {
-    if (!t) continue;
+    if (!t || t.kind === 'draw') continue;
     if (t.geo) {
       const col = validHex(t.color);
       const pts = geoOutline(sc, t).map(([u, v]) => wpt(sc, u, v, 0));
@@ -1076,6 +1202,9 @@ function render() {
     if (hd && isCPRKind(ha.kind) && (isGM() || ha.owner)) {
       const D = cprDerived(ha);
       tag(`HP ${hd.hp?.cur ?? '-'}/${D.hpMax} · SP ${hd.armor?.head?.cur ?? 0}/${hd.armor?.body?.cur ?? 0} · REF ${D.ref} · MOVE ${D.move}${D.wound === 'grave' ? ' · GRAVE' : D.wound === 'mortal' ? ' · MORTAL' : ''}`, hp0.X, hp0.Y + 22, '#19f0ff');
+    } else if (hd && ha.kind === 'cveh' && (isGM() || ha.owner)) {
+      const on = Object.values(S.world.actors).filter((p) => p.data?.ride?.v === ha.id).length;
+      tag(`PDE ${hd.sdp?.cur ?? '-'}/${hd.sdp?.max ?? '-'} · SP ${hd.sp ?? 0} · MOVE ${hd.move ?? '-'}${on ? ` · ${on} a bordo` : ''}`, hp0.X, hp0.Y + 22, '#ffb000');
     } else if (hd && isSOKind(ha.kind) && (isGM() || ha.owner)) {
       const cs = ht.conds || [], cov = cs.includes('CBF') ? 4 : cs.includes('CBP') ? 2 : 0;
       const rd = Math.max(ha.kind === 'fig' ? +hd.rd || 0 : 0, ...(hd.items || []).filter((i) => i.worn !== false).map((i) => +i.rd || 0));
@@ -1262,6 +1391,7 @@ export function setTool(t) {
   V.ruler = null;
   if (t !== 'template') document.body.classList.remove('placing');
   cv.style.cursor = t === 'select' ? 'default' : 'crosshair';
+  V.fogStroke = null; V.sketch = null;
   emit('tool');
   redraw();
 }
@@ -1308,6 +1438,29 @@ function onDown(ev) {
     return;
   }
   const cell = pick(sc, mx, my);
+  if (V.tool === 'fog' && isGM()) {
+    if (!cell) return;
+    const val = (V.fogB.mode === 'hide') !== ev.shiftKey ? '1' : '0';
+    if (V.fogB.shape === 'rect') V.fogStroke = { val, rect: { x: cell.x, y: cell.y }, scene: sc.id };
+    else { V.fogStroke = { val, scene: sc.id }; fogSet(sc, fogCells(sc, cell), val); }
+    redraw();
+    return;
+  }
+  if (V.tool === 'draw') {
+    const [u, v] = mapPt(sc, mx, my);
+    const p = [Math.round(u * 100) / 100, Math.round(v * 100) / 100];
+    const ink = V.ink;
+    if (ink.mode === 'erase') { const hit = sketchAt(sc, u, v); if (hit) send('template.delete', { scene: sc.id, id: hit.id }); return; }
+    if (ink.mode === 'text') {
+      const text = (prompt('Texto no mapa:') || '').trim().slice(0, 200);
+      if (text) send('template.create', { scene: sc.id, tpl: { kind: 'draw', text, pts: [p], ink: ink.color, size: ink.size } });
+      return;
+    }
+    V.sketch = { kind: 'draw', shape: ink.mode, pts: [p, p], ink: ink.color, lw: ink.lw };
+    if (ink.mode === 'pen') V.sketch.pts = [p];
+    redraw();
+    return;
+  }
   if (V.tool === 'edit' && isGM()) {
     if (cell) {
       stroke = { seen: new Set(), undo: [], scene: sc.id };
@@ -1414,7 +1567,16 @@ function onMove(ev) {
   const prev = V.hover;
   V.hover = cell;
   if (cell?.i !== prev?.i) redraw();
+  if (V.sketch) {
+    const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
+    const p = [Math.round(u * 100) / 100, Math.round(v * 100) / 100], P = V.sketch.pts;
+    if (V.sketch.shape === 'pen') { const l = P[P.length - 1]; if (Math.hypot(l[0] - p[0], l[1] - p[1]) > 0.08 && P.length < 600) P.push(p); }
+    else P[1] = p;
+    redraw();
+    return;
+  }
   if (!cell) return;
+  if (V.fogStroke) { if (!V.fogStroke.rect) fogSet(sc, fogCells(sc, cell), V.fogStroke.val); return; }
   if (V.tplDrag?.geo) {
     const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
     const g = V.tplDrag;
@@ -1471,6 +1633,26 @@ function onUp(ev) {
       } else lastTap = { t: now, tok: tapStart.tok };
     }
     tapStart = null;
+  }
+  if (V.fogStroke && sc) {
+    const fsx = V.fogStroke;
+    V.fogStroke = null;
+    if (fsx.rect && V.hover) fogSet(sc, fogRectCells(sc, fsx.rect, V.hover), fsx.val);
+    fogSend(sc);
+    redraw();
+  }
+  if (V.sketch && sc) {
+    const k = V.sketch;
+    V.sketch = null;
+    const P = k.pts;
+    const big = P.length > 1 && Math.hypot(P[P.length - 1][0] - P[0][0], P[P.length - 1][1] - P[0][1]) > 0.15;
+    if (big || (k.shape === 'pen' && P.length > 2)) send('template.create', { scene: sc.id, tpl: k });
+    redraw();
+  }
+  if (pan?.ctx && !pan.moved && sc && V.tool === 'draw') {
+    const [u, v] = mapPt(sc, pan.x - cv.getBoundingClientRect().left, pan.y - cv.getBoundingClientRect().top);
+    const hit = sketchAt(sc, u, v);
+    if (hit) { send('template.delete', { scene: sc.id, id: hit.id }); pan = null; return; }
   }
   if (pan?.ctx && !pan.moved && sc) {
     const { tok, cell } = pan.ctx;
@@ -1603,6 +1785,8 @@ function onKey(ev) {
     setTarget(V.hoverTok && V.hoverTok !== V.target ? V.hoverTok : null);
   }
   else if (k === 'm' && isGM()) setTool('edit');
+  else if (k === 'n' && isGM()) setTool(V.tool === 'fog' ? 'select' : 'fog');
+  else if (k === 'd') setTool(V.tool === 'draw' ? 'select' : 'draw');
   else if (k === 'g') { V.grid = !V.grid; redraw(); }
   else if (k === 'c') centerCamera();
   else if (k === 'escape') {

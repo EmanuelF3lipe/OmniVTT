@@ -1,0 +1,348 @@
+// Omni VTT 2.0: névoa de guerra e desenho (painéis), trilha sonora sincronizada, pausa,
+// "mostrar aos jogadores" (handouts), relógio de sessão e a tela de atalhos.
+import { S, on, send, isGM, viewScene } from './net.js';
+import { V, fogSet, fogSend, redraw } from './iso.js';
+import { $, esc, toast, pickFile, uploadImage, clamp } from './util.js';
+
+const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem('lvtt.' + k); localStorage.setItem('lvtt.' + k, v); } catch { return null; } return null; };
+export const VERSION = '2.0';
+
+// ------------------------------------------------------------ painel da névoa
+/** Células em volta dos tokens dos jogadores (raio em quadrados). */
+function aroundCells(sc, r) {
+  const cells = [];
+  for (const tk of Object.values(sc.tokens)) {
+    const a = S.world.actors[tk.actor];
+    if (!a?.owner || !S.world.users[a.owner] || S.world.users[a.owner].role === 'gm') continue;
+    const s0 = Math.max(1, Math.round(tk.size >= 1 ? tk.size : 1));
+    for (let y = tk.y - r; y < tk.y + s0 + r; y++) for (let x = tk.x - r; x < tk.x + s0 + r; x++) if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) cells.push(y * sc.w + x);
+  }
+  return cells;
+}
+const fogR = () => clamp(+LS('fogr') || 4, 1, 20);
+const fogAuto = (sc) => !!sc && LS('fogauto.' + sc.id) === '1';
+function fogPanel() {
+  const el = document.createElement('div');
+  el.id = 'fogpanel'; el.className = 'panel hidden toolpanel';
+  document.body.append(el);
+  const draw = () => {
+    const on1 = V.tool === 'fog' && isGM();
+    el.classList.toggle('hidden', !on1);
+    if (!on1) return;
+    const b = V.fogB, sc = viewScene();
+    const n = (sc?.fog || '').split('1').length - 1;
+    el.innerHTML = `<h3>☁ NÉVOA DE GUERRA</h3>
+      <div class="modes"><button data-fm="hide" class="${b.mode === 'hide' ? 'on' : ''}">■ Cobrir</button><button data-fm="reveal" class="${b.mode === 'reveal' ? 'on' : ''}">□ Revelar</button></div>
+      <div class="modes"><button data-fs="brush" class="${b.shape === 'brush' ? 'on' : ''}">● Pincel</button><button data-fs="rect" class="${b.shape === 'rect' ? 'on' : ''}">▭ Retângulo</button></div>
+      ${b.shape === 'brush' ? `<label class="fld"><span>PINCEL</span><input type="range" min="1" max="8" value="${b.size}" data-fz="1"><b class="fzv">${b.size}×${b.size}</b></label>` : ''}
+      <div class="row wrap"><button data-fc="all">Cobrir o mapa todo</button><button data-fc="none">Revelar tudo</button></div>
+      <div class="row wrap"><button data-fc="around" title="Revela as células em volta dos tokens dos jogadores">◉ Revelar ao redor dos jogadores</button>
+        <label class="fld sm"><span>RAIO</span><input type="number" min="1" max="20" value="${fogR()}" data-fr="1"></label></div>
+      <label class="chk"><input type="checkbox" data-fa="1" ${fogAuto(sc) ? 'checked' : ''}><span>Revelar sozinho quando os jogadores andam</span></label>
+      <p class="hint">${sc?.fog ? `${n} de ${sc.w * sc.h} células cobertas.` : 'Sem névoa nesta cena.'} Shift inverte (cobre ↔ revela). Os jogadores não veem o terreno nem os tokens embaixo da névoa — só os próprios. Você vê tudo, com a névoa em roxo.</p>`;
+  };
+  el.onclick = (e) => {
+    const t = e.target.closest('button'), sc = viewScene();
+    if (!t || !sc) return;
+    const d = t.dataset;
+    if (d.fm) V.fogB.mode = d.fm;
+    else if (d.fs) V.fogB.shape = d.fs;
+    else if (d.fc === 'all') { sc.fog = '1'.repeat(sc.w * sc.h); fogSend(sc); }
+    else if (d.fc === 'none') { sc.fog = ''; fogSend(sc); }
+    else if (d.fc === 'around') {
+      const cells = aroundCells(sc, fogR());
+      if (!cells.length) return toast('Nenhum token de jogador nesta cena');
+      if (fogSet(sc, cells, '0')) fogSend(sc);
+    }
+    redraw(); draw();
+  };
+  el.oninput = (e) => {
+    if (e.target.dataset.fz) { V.fogB.size = +e.target.value; const v = el.querySelector('.fzv'); if (v) v.textContent = `${V.fogB.size}×${V.fogB.size}`; }
+    if (e.target.dataset.fr) LS('fogr', clamp(+e.target.value || 4, 1, 20));
+  };
+  // revelar ao andar: o cliente do Mestre abre a névoa em volta dos tokens dos jogadores na cena ativa
+  let tm = 0;
+  const autoReveal = () => {
+    const sc = S.world?.scenes[S.world.activeScene];
+    if (!isGM() || !sc?.fog || !fogAuto(sc)) return;
+    if (fogSet(sc, aroundCells(sc, fogR()), '0')) fogSend(sc);
+  };
+  el.onchange = (e) => { const sc = viewScene(); if (e.target.dataset.fa && sc) { LS('fogauto.' + sc.id, e.target.checked ? '1' : '0'); if (e.target.checked) autoReveal(); } };
+  on('tokens', () => { clearTimeout(tm); tm = setTimeout(autoReveal, 250); });
+  for (const ev of ['tool', 'reset', 'scenes']) on(ev, draw);
+}
+
+// ----------------------------------------------------------- painel de desenho
+const INKS = ['#ff4d6a', '#ffb020', '#ffe45a', '#4dff88', '#3ad6ff', '#4a7dff', '#c86bff', '#ffffff', '#20242c'];
+function drawPanel() {
+  const el = document.createElement('div');
+  el.id = 'drawpanel'; el.className = 'panel hidden toolpanel';
+  document.body.append(el);
+  const MODES = [['pen', '✎ Livre'], ['line', '╱ Reta'], ['arrow', '➚ Seta'], ['rect', '▭ Retângulo'], ['circle', '◯ Círculo'], ['text', 'T Texto'], ['erase', '⌫ Borracha']];
+  const draw = () => {
+    el.classList.toggle('hidden', V.tool !== 'draw');
+    if (V.tool !== 'draw') return;
+    const k = V.ink;
+    el.innerHTML = `<h3>✎ DESENHO</h3>
+      <div class="modes m3">${MODES.map(([m, n]) => `<button data-im="${m}" class="${k.mode === m ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="inks">${INKS.map((c) => `<button data-ic="${c}" class="${k.color === c ? 'on' : ''}" style="background:${c}" title="${c}"></button>`).join('')}<input type="color" value="${k.color}" data-icc="1" title="Outra cor"></div>
+      ${k.mode === 'text' ? `<label class="fld"><span>TAMANHO DO TEXTO</span><input type="range" min="0.7" max="3" step="0.1" value="${k.size}" data-isz="1"></label>`
+        : `<label class="fld"><span>ESPESSURA</span><input type="range" min="1" max="12" value="${k.lw}" data-ilw="1"></label>`}
+      <div class="row wrap"><button data-iclr="mine">Apagar os meus</button>${isGM() ? '<button data-iclr="all" class="danger">Apagar todos</button>' : ''}</div>
+      <p class="hint">Todos na mesa veem os desenhos. Clique direito num desenho apaga (os seus; o Mestre apaga qualquer um). Atalho: D.</p>`;
+  };
+  el.onclick = (e) => {
+    const t = e.target.closest('button'), sc = viewScene();
+    if (!t) return;
+    const d = t.dataset;
+    if (d.im) V.ink.mode = d.im;
+    else if (d.ic) V.ink.color = d.ic;
+    else if (d.iclr && sc) {
+      const ids = Object.values(sc.templates || {}).filter((x) => x.kind === 'draw' && (d.iclr === 'all' ? isGM() : x.user === S.me.id)).map((x) => x.id);
+      if (ids.length && (d.iclr !== 'all' || confirm(`Apagar os ${ids.length} desenhos desta cena?`))) for (const id of ids) send('template.delete', { scene: sc.id, id });
+    }
+    LS('ink', JSON.stringify(V.ink));
+    draw();
+  };
+  el.oninput = (e) => {
+    const d = e.target.dataset;
+    if (d.ilw) V.ink.lw = +e.target.value;
+    if (d.isz) V.ink.size = +e.target.value;
+    if (d.icc) { V.ink.color = e.target.value; }
+    LS('ink', JSON.stringify(V.ink));
+  };
+  el.onchange = (e) => { if (e.target.dataset.icc) draw(); };
+  try { Object.assign(V.ink, JSON.parse(LS('ink') || '{}')); } catch { /* preferência velha */ }
+  if (V.ink.mode === 'erase') V.ink.mode = 'pen';
+  for (const ev of ['tool', 'reset']) on(ev, draw);
+}
+
+// ----------------------------------------------------------- trilha sonora
+const audio = new Audio();
+audio.preload = 'auto';
+let skew = 0; // relógio do servidor − relógio local
+let needClick = false;
+const musicVol = () => clamp(+(LS('musvol') ?? 0.6), 0, 1);
+const M = () => S.world?.music || {};
+const curTrack = () => (M().list || []).find((x) => x.id === M().cur);
+
+function syncAudio() {
+  const m = M(), tr = curTrack();
+  audio.loop = !!m.loop;
+  audio.volume = clamp((m.vol ?? 1) * musicVol(), 0, 1);
+  if (!tr || !m.playing) { audio.pause(); return; }
+  const src = new URL(tr.url, location.href).href;
+  const pos = (m.off || 0) + Math.max(0, (Date.now() + skew - (m.at || 0)) / 1000);
+  const start = () => {
+    let p = pos;
+    if (audio.duration && isFinite(audio.duration)) p = m.loop ? p % audio.duration : Math.min(p, audio.duration);
+    if (Math.abs(audio.currentTime - p) > 1.5) audio.currentTime = p;
+    audio.play().then(() => { needClick = false; badge(); }).catch(() => { needClick = true; badge(); });
+  };
+  if (audio.src !== src) { audio.src = src; audio.addEventListener('loadedmetadata', start, { once: true }); audio.load(); }
+  else start();
+}
+// faixa acabou (sem repetir): o Mestre passa para a próxima
+audio.addEventListener('ended', () => {
+  if (!isGM()) return;
+  const m = M(), l = m.list || [];
+  const i = l.findIndex((x) => x.id === m.cur);
+  if (m.loop || i < 0) return;
+  if (m.shuffle && l.length > 1) return setMusic({ cur: l[(i + 1 + Math.floor(Math.random() * (l.length - 1))) % l.length].id, off: 0, playing: true }, true);
+  if (i + 1 < l.length) setMusic({ cur: l[i + 1].id, off: 0, playing: true }, true);
+  else setMusic({ playing: false, off: 0 }, false);
+});
+function setMusic(patch, stamp) {
+  const m = { list: [], vol: 1, ...M(), ...patch };
+  if (m.playing && !stamp) stamp = true;
+  send('music.set', { music: m, stamp });
+}
+function badge() {
+  const b = $('#tb-music');
+  if (!b) return;
+  const m = M();
+  b.classList.toggle('on', !!(m.playing && curTrack()));
+  b.classList.toggle('warn', needClick && !!m.playing);
+  b.title = needClick && m.playing ? 'Clique para ouvir a trilha sonora (o navegador bloqueou o som)' : m.playing && curTrack() ? `Tocando: ${curTrack().name}` : 'Trilha sonora';
+}
+async function uploadAudio(file) {
+  if (!file) return null;
+  if (file.size > 75 * 1024 * 1024) { toast('Áudio muito grande (máx. 75 MB)', 'err'); return null; }
+  const type = file.type || (/\.mp3$/i.test(file.name) ? 'audio/mpeg' : /\.ogg$/i.test(file.name) ? 'audio/ogg' : /\.wav$/i.test(file.name) ? 'audio/wav' : /\.m4a$/i.test(file.name) ? 'audio/mp4' : /\.flac$/i.test(file.name) ? 'audio/flac' : '');
+  const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': type }, body: file });
+  if (!r.ok) { toast(await r.text(), 'err'); return null; }
+  return (await r.json()).url;
+}
+function pickFiles(accept) {
+  return new Promise((res) => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = accept; i.multiple = true;
+    i.onchange = () => res([...i.files]);
+    i.click();
+  });
+}
+const fmtT = (s) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '--:--');
+
+function musicPanel() {
+  const el = document.createElement('div');
+  el.id = 'musicpanel'; el.className = 'panel hidden';
+  document.body.append(el);
+  let open = false, tick = 0;
+  const draw = () => {
+    el.classList.toggle('hidden', !open);
+    badge();
+    if (!open) return;
+    const m = M(), l = m.list || [], tr = curTrack(), gm = isGM();
+    el.innerHTML = `<div class="mhead"><h3>♫ TRILHA SONORA</h3><button class="x" data-mx="close" title="Fechar">✕</button></div>
+      <div class="mnow">${tr ? `<b>${esc(tr.name)}</b><small class="mpos">${fmtT(audio.currentTime)} / ${fmtT(audio.duration)}</small>` : '<small>Nada tocando.</small>'}</div>
+      ${gm ? `<div class="mctl"><button data-mx="prev" title="Anterior">⏮</button><button data-mx="play" class="primary" title="${m.playing ? 'Pausar' : 'Tocar'}">${m.playing ? '⏸' : '▶'}</button><button data-mx="stop" title="Parar">⏹</button><button data-mx="next" title="Próxima">⏭</button>
+        <button data-mx="loop" class="${m.loop ? 'on' : ''}" title="Repetir a faixa">🔁</button><button data-mx="shuf" class="${m.shuffle ? 'on' : ''}" title="Aleatório">🔀</button></div>
+        <label class="fld"><span>VOLUME PARA A MESA</span><input type="range" min="0" max="1" step="0.05" value="${m.vol ?? 1}" data-mv="1"></label>` : ''}
+      <label class="fld"><span>MEU VOLUME</span><input type="range" min="0" max="1" step="0.05" value="${musicVol()}" data-myv="1"></label>
+      ${needClick && m.playing ? '<button data-mx="unlock" class="primary">🔊 Ativar o som</button>' : ''}
+      ${gm ? `<h4>FAIXAS</h4><div class="mlist">${l.map((x) => `<div class="mrow ${x.id === m.cur ? 'cur' : ''}" data-id="${x.id}"><button data-mx="pick" title="Tocar">${x.id === m.cur && m.playing ? '♪' : '▶'}</button><span>${esc(x.name)}</span><button class="x" data-mx="rm" title="Tirar da lista">✕</button></div>`).join('') || '<p class="empty">— nenhuma faixa —</p>'}</div>
+        <div class="row"><button data-mx="add">+ Enviar músicas</button></div>
+        <p class="hint">MP3, OGG, WAV, M4A ou FLAC. Todos ouvem a mesma faixa no mesmo ponto; cada jogador ajusta o próprio volume.</p>`
+        : '<p class="hint">O Mestre escolhe a trilha. Aqui você ajusta só o seu volume.</p>'}`;
+  };
+  el.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const k = b.dataset.mx, m = M(), l = m.list || [];
+    const i = l.findIndex((x) => x.id === m.cur);
+    const pos = () => (m.playing ? (m.off || 0) + (Date.now() + skew - (m.at || 0)) / 1000 : m.off || 0);
+    if (k === 'close') { open = false; draw(); }
+    else if (k === 'unlock') { needClick = false; syncAudio(); draw(); }
+    else if (k === 'play') {
+      if (!l.length) return toast('Envie uma música primeiro');
+      if (m.playing) setMusic({ playing: false, off: audio.currentTime || pos() }, false);
+      else setMusic({ playing: true, cur: m.cur || l[0].id, off: m.cur ? m.off || 0 : 0 }, true);
+    } else if (k === 'stop') setMusic({ playing: false, off: 0 }, false);
+    else if (k === 'next' && l.length) setMusic({ cur: l[(i + 1) % l.length].id, off: 0, playing: true }, true);
+    else if (k === 'prev' && l.length) setMusic({ cur: l[(i - 1 + l.length) % l.length].id, off: 0, playing: true }, true);
+    else if (k === 'loop') setMusic({ loop: !m.loop, off: m.playing ? audio.currentTime : m.off || 0 }, !!m.playing);
+    else if (k === 'shuf') setMusic({ shuffle: !m.shuffle, off: m.playing ? audio.currentTime : m.off || 0 }, !!m.playing);
+    else if (k === 'pick') setMusic({ cur: b.closest('.mrow').dataset.id, off: 0, playing: true }, true);
+    else if (k === 'rm') {
+      const id = b.closest('.mrow').dataset.id;
+      setMusic({ list: l.filter((x) => x.id !== id), ...(id === m.cur ? { cur: null, playing: false, off: 0 } : { off: m.playing ? audio.currentTime : m.off || 0 }) }, !!m.playing && id !== m.cur);
+    } else if (k === 'add') {
+      const files = await pickFiles('audio/*,.mp3,.ogg,.wav,.m4a,.flac');
+      const add = [];
+      for (const f of files) {
+        toast(`Enviando ${f.name}…`);
+        const url = await uploadAudio(f);
+        if (url) add.push({ id: Math.random().toString(36).slice(2, 10), name: f.name.replace(/\.[^.]+$/, '').slice(0, 80), url });
+      }
+      if (add.length) { const mm = M(); setMusic({ list: [...(mm.list || []), ...add], off: mm.playing ? audio.currentTime : mm.off || 0 }, !!mm.playing); toast(`${add.length} faixa(s) adicionada(s)`); }
+    }
+  };
+  el.oninput = (e) => {
+    if (e.target.dataset.myv) { LS('musvol', e.target.value); audio.volume = clamp((M().vol ?? 1) * musicVol(), 0, 1); }
+  };
+  el.onchange = (e) => {
+    if (e.target.dataset.mv) { const m = M(); setMusic({ vol: +e.target.value, off: m.playing ? audio.currentTime : m.off || 0 }, !!m.playing); }
+  };
+  setInterval(() => { if (open && !el.classList.contains('hidden')) { const p = el.querySelector('.mpos'); if (p) p.textContent = `${fmtT(audio.currentTime)} / ${fmtT(audio.duration)}`; } if (++tick % 20 === 0 && M().playing && !audio.paused) syncAudio(); }, 500);
+  on('music', () => { syncAudio(); draw(); });
+  on('reset', () => { syncAudio(); draw(); });
+  return { toggle: () => { open = !open; if (needClick) { needClick = false; syncAudio(); } draw(); } };
+}
+
+// --------------------------------------------------- mostrar aos jogadores
+export function showToAll(o) { send('show', o); }
+function showWin(m) {
+  const old = $('#showwin');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'showwin';
+  el.innerHTML = `<div class="shbox">${m.title ? `<h3>${esc(m.title)}</h3>` : ''}${m.img ? `<img src="${esc(m.img)}" alt="">` : ''}${m.text ? `<div class="shtext">${esc(m.text)}</div>` : ''}
+    <small>Mostrado por ${esc(m.by || 'Mestre')} · clique fora para fechar</small></div>`;
+  el.onclick = (e) => { if (!e.target.closest('.shbox') || e.target.tagName === 'IMG') el.remove(); };
+  document.body.append(el);
+}
+async function showImagePrompt() {
+  const f = await pickFile('image/png,image/jpeg,image/webp,image/gif');
+  const url = await uploadImage(f);
+  if (!url) return;
+  const title = (prompt('Título (opcional):') || '').trim();
+  showToAll({ img: url, title });
+}
+
+// ------------------------------------------------------------------ pausa
+function pauseBanner() {
+  const el = document.createElement('div');
+  el.id = 'pausebar';
+  el.innerHTML = '<b>⏸ JOGO PAUSADO</b><small>O Mestre pausou a mesa — os tokens não se movem.</small>';
+  document.body.append(el);
+  const draw = () => { el.classList.toggle('on', !!S.world?.paused); $('#tb-pause')?.classList.toggle('on', !!S.world?.paused); };
+  on('paused', draw); on('reset', draw);
+}
+const togglePause = () => { if (isGM()) send('pause.set', { paused: !S.world?.paused }); };
+
+// --------------------------------------------------------------- atalhos
+const KEYS = [
+  ['Mapa', [['V', 'Selecionar / mover'], ['R', 'Régua (clique: pontos; Espaço move o token pela régua)'], ['P', 'Sinalizar (Mestre + Shift: leva a câmera de todos)'], ['A', 'Área de efeito'], ['D', 'Desenho'], ['T', 'Mirar no token sob o mouse'], ['G', 'Grade'], ['Q / E', 'Girar a câmera'], ['C', 'Centralizar'], ['F', 'Ver o mapa inteiro'], ['H', 'Meu token'], ['+ / −', 'Zoom'], ['Setas', 'Mover a câmera (Shift: mais rápido)'], ['Esc', 'Cancelar / tirar a seleção'], ['Del', 'Apagar o token selecionado']]],
+  ['Mestre', [['M', 'Editor de mapa'], ['N', 'Névoa de guerra'], ['Ctrl+Z', 'Desfazer edição do mapa'], ['Pause', 'Pausar / continuar o jogo']]],
+  ['Mouse', [['Botão direito / do meio', 'Arrastar o mapa'], ['Clique direito num token', 'Mirar'], ['Duplo clique', 'Abrir a ficha'], ['Ctrl + roda', 'Zoom (ou girar uma área)']]],
+  ['Chat', [['/r 2d6+3', 'Rolar dados'], ['/r 1d20 # motivo', 'Rolar com descrição'], ['/gr 1d20', 'Rolagem secreta (só você e o Mestre)'], ['🔒', 'Botão do chat: todas as rolagens secretas'], ['?', 'Esta tela']]],
+];
+function helpWin() {
+  const old = $('#helpwin');
+  if (old) return old.remove();
+  const el = document.createElement('div');
+  el.id = 'helpwin';
+  el.innerHTML = `<div class="hbox"><div class="mhead"><h3>⌨ ATALHOS · Omni VTT ${VERSION}</h3><button class="x" title="Fechar">✕</button></div>
+    <div class="hcols">${KEYS.filter(([g]) => g !== 'Mestre' || isGM()).map(([g, l]) => `<section><h4>${g}</h4>${l.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join('')}</section>`).join('')}</div></div>`;
+  el.onclick = (e) => { if (!e.target.closest('.hbox') || e.target.closest('.x')) el.remove(); };
+  document.body.append(el);
+}
+
+// ----------------------------------------------------- relógio da sessão
+function sessionClock() {
+  const t0 = Date.now();
+  setInterval(() => {
+    const b = $('#tb-clock');
+    if (!b) return;
+    const s = Math.floor((Date.now() - t0) / 1000);
+    b.textContent = `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+  }, 15000);
+}
+
+// ----------------------------------------------------------------- barra
+export function initTable2() {
+  fogPanel(); drawPanel(); pauseBanner(); sessionClock();
+  const mp = musicPanel();
+  const bar = document.createElement('div');
+  bar.id = 'topx';
+  $('#topbar').insertBefore(bar, $('#conn'));
+  const draw = () => {
+    bar.innerHTML = `<button id="tb-clock" class="ghost" title="Tempo desta sessão">0:00</button>
+      <button id="tb-music" title="Trilha sonora">♫</button>
+      ${isGM() ? `<button id="tb-show" title="Mostrar uma imagem para todos (handout)">🖼</button><button id="tb-pause" class="${S.world?.paused ? 'on' : ''}" title="Pausar o jogo (Pause)">⏸</button>` : ''}
+      <button id="tb-help" title="Atalhos do teclado (?)">?</button>`;
+    badge();
+  };
+  bar.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'tb-music') mp.toggle();
+    else if (b.id === 'tb-pause') togglePause();
+    else if (b.id === 'tb-show') showImagePrompt();
+    else if (b.id === 'tb-help') helpWin();
+  };
+  on('reset', draw);
+  // rolagens secretas: o cadeado do chat liga/desliga para todas as rolagens deste jogador
+  const privBtn = () => { const b = $('#quick [data-priv]'); if (b) { b.classList.toggle('on', !!S.rollPriv); b.title = S.rollPriv ? 'Rolagens SECRETAS ligadas: só você e o Mestre veem. Clique para voltar ao público.' : 'Rolagens secretas: só você e o Mestre veem (ou /gr no chat)'; } };
+  $('#quick')?.addEventListener('click', (e) => { if (e.target.closest('[data-priv]')) { S.rollPriv = !S.rollPriv; privBtn(); toast(S.rollPriv ? '🔒 Rolagens secretas: só você e o Mestre veem' : 'Rolagens públicas'); } });
+  on('show', showWin);
+  on('skew', (v) => { skew = v; });
+  window.addEventListener('keydown', (ev) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || !S.world) return;
+    if (ev.key === '?') { helpWin(); ev.preventDefault(); }
+    else if (ev.key === 'Pause') togglePause();
+    else if (ev.key === 'Escape') { $('#showwin')?.remove(); $('#helpwin')?.remove(); }
+  });
+  // destrava o som no primeiro clique (os navegadores bloqueiam áudio antes de uma interação)
+  window.addEventListener('pointerdown', () => { if (needClick) { needClick = false; syncAudio(); } }, { capture: true });
+}

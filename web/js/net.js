@@ -38,6 +38,7 @@ function open() {
 }
 
 export function send(t, o = {}) {
+  if (t === 'roll' && S.rollPriv && o.priv === undefined) o = { ...o, priv: true };
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t, ...o }));
   else toast('Sem conexão com o servidor', 'err');
 }
@@ -65,6 +66,7 @@ function apply(m) {
     case 'welcome':
       S.world = m.state;
       S.me = m.you;
+      if (m.state?.now) emit('skew', m.state.now - Date.now());
       S.connected = true;
       emit('reset');
       emit('conn');
@@ -230,6 +232,18 @@ function apply(m) {
       break;
     case 'ping':
       emit('ping', m);
+      break;
+    case 'music':
+      if (W) W.music = m.music;
+      if (m.now) emit('skew', m.now - Date.now());
+      emit('music');
+      break;
+    case 'paused':
+      if (W) W.paused = m.paused;
+      emit('paused');
+      break;
+    case 'show':
+      emit('show', m);
       break;
     case 'combat':
       W.combat = m.combat;

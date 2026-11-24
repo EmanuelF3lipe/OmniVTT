@@ -297,7 +297,7 @@ async fn main() {
     let router = Router::new()
         .route("/ws", get(ws_handler))
         .route("/api/info", get(info))
-        .route("/api/upload", post(upload))
+        .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(80 * 1024 * 1024)))
         .route("/api/modules", post(set_modules))
         .route("/api/tables", post(tables_api))
         .route("/api/book", post(book).layer(DefaultBodyLimit::max(300 * 1024 * 1024)))
@@ -375,7 +375,7 @@ async fn info(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<Socket
     let t = app.tables.lock().unwrap();
     let mesa = t.list.iter().find(|x| x.id == t.active).cloned();
     Json(json!({
-        "urls": lan_urls(app.port), "port": app.port, "modules": modules, "host": host,
+        "urls": lan_urls(app.port), "port": app.port, "version": env!("CARGO_PKG_VERSION"), "modules": modules, "host": host,
         "mesa": mesa, "accounts": accounts,
         // a lista completa de mesas só interessa ao anfitrião
         "tables": if host { json!(t.list) } else { json!([]) },
@@ -529,7 +529,13 @@ async fn upload(State(app): State<Arc<App>>, headers: HeaderMap, body: Bytes) ->
         "image/jpeg" => "jpg",
         "image/webp" => "webp",
         "image/gif" => "gif",
-        _ => return Err((StatusCode::UNSUPPORTED_MEDIA_TYPE, "Envie PNG, JPG, WEBP ou GIF".into())),
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/ogg" => "ogg",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        "audio/webm" => "webm",
+        "audio/mp4" | "audio/x-m4a" | "audio/aac" => "m4a",
+        "audio/flac" | "audio/x-flac" => "flac",
+        _ => return Err((StatusCode::UNSUPPORTED_MEDIA_TYPE, "Envie PNG, JPG, WEBP, GIF ou áudio (MP3, OGG, WAV, M4A, FLAC)".into())),
     };
     if body.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "Arquivo vazio".into()));
