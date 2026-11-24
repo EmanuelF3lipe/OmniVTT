@@ -13,9 +13,9 @@ export const KINDS = [
   ['flash', '⚡', 'Clarão'], ['shake', '💥', 'Tremor'], ['black', '⬛', 'Tela preta'], ['show', '🖼', 'Mostrar'], ['scene', '🗺', 'Trocar cena'], ['pause', '⏸', 'Pausa'],
 ];
 const SHOW = ['title', 'sfx', 'flash', 'shake', 'black', 'show'];
-const SNDS = [['thunder', 'Trovão'], ['boom', 'Explosão'], ['gong', 'Gongo'], ['alarm', 'Alarme'], ['whoosh', 'Rajada'], ['heart', 'Coração']];
+export const SNDS = [['thunder', 'Trovão'], ['boom', 'Explosão'], ['gong', 'Gongo'], ['alarm', 'Alarme'], ['whoosh', 'Rajada'], ['heart', 'Coração']];
 const DARK = [[0, 'Dia'], [0.35, 'Entardecer'], [0.65, 'Noite'], [0.92, 'Breu']];
-const DEF = {
+export const DEF = {
   title: { text: 'Título', sub: '', ms: 3000 }, sfx: { snd: 'thunder', url: '', name: '', vol: 0.8 }, music: { op: 'play', track: '', vol: 1 },
   weather: { wk: 'rain', i: 0.6 }, dark: { v: 0.65 }, flash: { color: '#ffffff', ms: 600 }, shake: { i: 0.6, ms: 700 }, black: { ms: 2000 },
   show: { title: '', text: '', img: '' }, scene: { id: '' }, pause: { on: true },

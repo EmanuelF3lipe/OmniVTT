@@ -137,7 +137,7 @@ pub fn public_run(run: &Value) -> Value {
     }
 }
 
-fn director_user() -> User {
+pub fn director_user() -> User {
     User { id: "diretor".into(), name: "Diretor".into(), color: "#ffd23a".into(), role: Role::Gm }
 }
 

@@ -5,6 +5,7 @@
 
 mod dice;
 mod director;
+mod map;
 mod world;
 
 use axum::{

@@ -253,6 +253,17 @@ function apply(m) {
       }
       emit('director', m);
       break;
+    case 'walls': // mapa vivo (2.2)
+    case 'triggers': {
+      const sc = W?.scenes[m.scene];
+      if (sc) sc[m.t] = m[m.t];
+      emit(m.t, m);
+      break;
+    }
+    case 'trigger.fired':
+    case 'trap.roll':
+      emit(m.t, m);
+      break;
     case 'dstep':
       emit('dstep', m);
       break;

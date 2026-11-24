@@ -12,7 +12,8 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - `src/world.rs` — estado da mesa e todas as operações (`op`) que os clientes mandam pelo WebSocket.
   O servidor valida permissão (Mestre x dono do token/ator) e retransmite eventos (`{"t":"..."}`).
 - `src/dice.rs` — rolagem de dados no servidor.
-- `src/director.rs` — Modo Diretor (sequências com hora marcada). Tem os únicos testes do projeto: `cargo test`.
+- `src/director.rs` — Modo Diretor (sequências com hora marcada). `src/map.rs` — mapa vivo (paredes, portas, gatilhos).
+  Os dois têm os testes do projeto: `cargo test`.
 - `web/index.html`, `web/style.css` — página única. O CSS por sistema usa `body.sys-dnd`, `body.sys-cpr` etc.
 - `web/js/`
   - `main.js` (entrada), `net.js` (WebSocket, `send`, `on`, estado global `S`), `ui.js` (painéis, combate, barra de turno),
@@ -74,6 +75,26 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - **Dados animados** (`dice3d.js`, canvas `#dicefx`) e **cinema** (`cinema.js`: cartão de cena ao trocar a cena ativa,
   "COMBATE!", holofote de turno / "SUA VEZ"). Liga/desliga por jogador na tela de atalhos (`lvtt.fx2.*`).
 - Barra de cima (`#topx`): relógio da sessão, trilha, Diretor (🎬, e ⏹ enquanto uma sequência roda), mostrar imagem, pausa, atalhos (tecla `?`).
+
+### Mapa vivo (2.2: `src/map.rs` + `web/js/mapx.js` + `iso.js`)
+
+- **Paredes**: `Scene.walls = {id: {x1, y1, x2, y2, k, open, lock}}` nos vértices da grade (0..=w, 0..=h), sempre retas.
+  `k`: `wall` (bloqueia passagem e visão), `window` (só a passagem), `door` (bloqueia fechada), `secret` (para o jogador vira
+  `wall` enquanto fechada e `door` aberta — `player_walls`). Ops: `wall.add {walls}`, `wall.update {id, patch}`, `wall.delete
+  {ids | all}` (Mestre) e `wall.door {id, open}` (qualquer um; trancada só o Mestre). Broadcast `walls` (versão do Mestre e dos jogadores).
+- **Movimento**: `token.update` com x/y chama `plan_move`: caminho reto (diagonal primeiro, como a régua); se cruzar parede/porta
+  fechada (`Edges`, arestas por célula), BFS em 8 direções; sem caminho = erro "🧱". Mestre e tokens com a condição `VEI` (a bordo de
+  veículo, andam com ele) não são barrados.
+- **Gatilhos**: `Scene.triggers = {id: {name, cells, mode: enter|click, who: pc|any, once, used, stop, vis, icon, on, acts}}`.
+  `enter` dispara quando o token *entra* nas células ao longo do caminho (`stop` para o token ali); `click` = alavanca (o jogador
+  clica com um token dele a até 1 quadrado: `trigger.use`; o Mestre dispara qualquer um para testar). Ações (`clean_act`, catálogo
+  fechado): `fx` (passo de apresentação do Diretor, vira `dstep`), `msg` (sussurro), `roll` (`trap.roll` → janela "faça o teste"
+  no jogador), `dmg` (o servidor rola e põe no chat; **não** aplica na ficha), `door`, `reveal` (tokens ocultos), `tp`, `seq` (sequência do
+  Diretor). `to`: all | owner (só quem ativou) | gm. O Mestre recebe `trigger.fired`. Jogadores só recebem os gatilhos com `vis`, sem
+  `acts` (`player_triggers`, aplicado em `scene_value` e no `snapshot`).
+- Cliente: ferramentas `wall` (W) e `trig` (K) só do Mestre; clique no ícone 🚪 abre/fecha (`doorHits`), clique no 🕹 usa a alavanca.
+  `vision.js` corta a linha de visão e a luz nas paredes (`crossWall`) — só com a visão dinâmica ligada. `V.pickPt` = escolher um ponto
+  no mapa (destino do teleporte, porta da alavanca).
 
 ### Modo Diretor (2.1: `src/director.rs` + `web/js/director.js`)
 

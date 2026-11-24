@@ -2,7 +2,7 @@
 import { S, on, emit, send, isGM, viewScene, canControl, createActor } from './net.js';
 import { modOn, fxOn } from './modules.js';
 import { pickLine } from './voice.js';
-import { clamp, CONDS } from './util.js';
+import { clamp, CONDS, toast } from './util.js';
 import { M_PER_CELL, soMoveCells, isSOKind } from './so-data.js';
 import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf, statusFx, drawWorldFx, drawOverlayFx } from './fx.js';
 import { drawCprFx } from './cpr-fx.js';
@@ -64,6 +64,9 @@ export const V = {
   ink: { color: '#ff4d6a', lw: 3, mode: 'pen', size: 1 },
   fogStroke: null,
   sketch: null,
+  // 2.2 mapa vivo
+  wallK: 'wall', wallDraw: null, wallHover: null, wallSel: null,
+  trigEd: null, trigPaint: null, pickPt: null,
 };
 
 // ------------------------------------------------- 2.0: névoa de guerra e desenhos
@@ -194,6 +197,182 @@ function sketchAt(sc, u, v) {
   return best;
 }
 
+
+// ------------------------------------------- 2.2: mapa vivo (paredes, portas, janelas, gatilhos)
+const WALLC = { wall: ['#3a3f48', '#8a93a3'], window: ['rgba(120,190,255,.28)', '#9fd4ff'], door: ['#7a4a22', '#d49a5a'], secret: ['rgba(150,90,255,.30)', '#b48cff'] };
+const WALL_H = 1.7;
+const doorHits = [];
+const SAMP = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]];
+/** Altura do chão num trecho de parede (a maior das células dos dois lados). */
+function pieceH(sc, u, v) {
+  let h = 0;
+  for (const [dx, dy] of SAMP) { const x = Math.floor(u + dx), y = Math.floor(v + dy); if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) h = Math.max(h, sc.cells[y * sc.w + x][0]); }
+  return h;
+}
+const fogAll = (sc, u, v) => SAMP.every(([dx, dy]) => hiddenByFog(sc, Math.floor(u + dx), Math.floor(v + dy)));
+function wallPieces(w) {
+  const out = [];
+  if (w.x1 === w.x2) for (let y = w.y1; y < w.y2; y++) out.push([w.x1, y, w.x1, y + 1]);
+  else for (let x = w.x1; x < w.x2; x++) out.push([x, w.y1, x + 1, w.y1]);
+  return out;
+}
+function doorIcon(x, y, w) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, 11, 0, 7);
+  ctx.fillStyle = w.open ? 'rgba(16,16,20,.78)' : '#2a1a0c'; ctx.fill();
+  ctx.lineWidth = 1.6; ctx.strokeStyle = w.lock ? '#ff5a4a' : w.k === 'secret' ? '#b48cff' : '#ffb45a'; ctx.stroke();
+  ctx.font = '13px "Segoe UI Emoji", "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff'; ctx.fillText(w.lock ? '🔒' : w.open ? '◫' : '🚪', x, y + 0.5);
+  ctx.restore();
+}
+function drawWalls(sc) {
+  doorHits.length = 0;
+  if (!sc.walls) return;
+  const gm = isGM(), flat = is2d(sc);
+  for (const [id, w] of Object.entries(sc.walls)) {
+    const door = w.k === 'door' || w.k === 'secret';
+    const [fill, edge] = WALLC[w.k] || WALLC.wall;
+    const sel = V.wallSel === id && V.tool === 'wall';
+    let shown = false;
+    for (const [u1, v1, u2, v2] of wallPieces(w)) {
+      const mu = (u1 + u2) / 2, mv = (v1 + v2) / 2;
+      if (!gm && fogAll(sc, mu, mv)) continue;
+      shown = true;
+      const h = pieceH(sc, mu, mv);
+      const b1 = wpt(sc, u1, v1, h), b2 = wpt(sc, u2, v2, h);
+      ctx.save();
+      if (door && w.open) {
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = edge; ctx.globalAlpha = 0.75; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
+      } else if (flat) {
+        ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
+        ctx.strokeStyle = { wall: '#e6ebf2', window: '#7fd4ff', door: '#ffb45a', secret: '#c9a6ff' }[w.k] || edge; ctx.lineWidth = w.k === 'window' ? 3.5 : 5;
+        if (w.k === 'secret') ctx.setLineDash([6, 4]);
+        ctx.stroke();
+      } else {
+        const t1 = wpt(sc, u1, v1, h + WALL_H), t2 = wpt(sc, u2, v2, h + WALL_H);
+        if (w.k === 'secret') ctx.setLineDash([5, 4]);
+        poly([b1, b2, t2, t1], fill, edge, 1);
+        ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t1[0], t1[1]); ctx.lineTo(t2[0], t2[1]); ctx.stroke();
+        if (w.k === 'window') { const m1 = wpt(sc, u1, v1, h + WALL_H * 0.5), m2 = wpt(sc, u2, v2, h + WALL_H * 0.5); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m1[0], m1[1]); ctx.lineTo(m2[0], m2[1]); ctx.stroke(); }
+      }
+      if (sel) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (door && shown) {
+      const mu = (w.x1 + w.x2) / 2, mv = (w.y1 + w.y2) / 2;
+      const p = wpt(sc, mu, mv, pieceH(sc, mu, mv) + (flat ? 0 : WALL_H * 0.55));
+      doorHits.push({ id, x: p[0], y: p[1], r: 12 });
+      doorIcon(p[0], p[1], w);
+    }
+  }
+}
+function wallPreview(sc) {
+  if (V.tool !== 'wall' || !isGM() || !V.wallHover) return;
+  const hv = V.wallHover;
+  const dot = (x, y, c) => { const p = wpt(sc, x, y, pieceH(sc, x, y)); ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 7); ctx.fillStyle = c; ctx.fill(); };
+  if (V.wallDraw) {
+    const a = V.wallDraw;
+    let { x, y } = hv;
+    if (Math.abs(x - a.x) >= Math.abs(y - a.y)) y = a.y; else x = a.x;
+    const p1 = wpt(sc, a.x, a.y, pieceH(sc, a.x, a.y)), p2 = wpt(sc, x, y, pieceH(sc, x, y));
+    ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = (WALLC[V.wallK] || WALLC.wall)[1]; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke(); ctx.restore();
+    dot(a.x, a.y, '#ffd23a'); dot(x, y, '#fff');
+  } else dot(hv.x, hv.y, 'rgba(255,255,255,.8)');
+}
+function cellQuad(sc, i, inset = 0.05) {
+  const x = i % sc.w, y = Math.floor(i / sc.w), h = sc.cells[i]?.[0] || 0;
+  return [[x + inset, y + inset], [x + 1 - inset, y + inset], [x + 1 - inset, y + 1 - inset], [x + inset, y + 1 - inset]].map(([u, v]) => wpt(sc, u, v, h));
+}
+function drawTriggers(sc) {
+  const gm = isGM(), tool = V.tool === 'trig' && gm, ed = tool ? V.trigEd : null;
+  for (const t of Object.values(sc.triggers || {})) {
+    if (ed && ed.id === t.id) continue;
+    const off = t.on === false || (t.once !== false && t.used), click = t.mode === 'click';
+    if (gm) {
+      if (off && !tool) continue;
+      const a = tool ? 1 : 0.55;
+      const col = off ? `rgba(140,140,150,${0.2 * a})` : click ? `rgba(255,210,58,${0.24 * a})` : `rgba(255,70,50,${0.26 * a})`;
+      const ec = off ? '#8a8f99' : click ? '#ffd23a' : '#ff5a3a';
+      for (const c of t.cells) poly(cellQuad(sc, c), col, tool ? ec : null, 0.8);
+    } else if (t.vis) for (const c of t.cells) { if (!hiddenByFog(sc, c % sc.w, Math.floor(c / sc.w))) poly(cellQuad(sc, c), 'rgba(255,210,58,.13)', 'rgba(255,210,58,.5)', 0.8); }
+    if (!gm && !t.vis) continue;
+    const c0 = t.cells[0], x = c0 % sc.w, y = Math.floor(c0 / sc.w);
+    if (!gm && hiddenByFog(sc, x, y)) continue;
+    const p = wpt(sc, x + 0.5, y + 0.5, (sc.cells[c0]?.[0] || 0) + 0.7);
+    ctx.save();
+    ctx.globalAlpha = off ? 0.45 : 1;
+    ctx.font = '15px "Segoe UI Emoji", "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+    ctx.fillText(t.icon || (click ? '🕹' : '⚠'), p[0], p[1]);
+    ctx.shadowBlur = 0;
+    if (tool) { ctx.font = '700 10px "Segoe UI", sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(t.name || '', p[0], p[1] + 14); ctx.fillStyle = '#fff'; ctx.fillText(t.name || '', p[0], p[1] + 14); }
+    ctx.restore();
+  }
+  if (ed) for (const c of ed.cells) poly(cellQuad(sc, c), 'rgba(25,240,255,.28)', '#19f0ff', 1);
+}
+/** Parede mais perto de um ponto do mapa (para selecionar / escolher porta). */
+export function wallAt(sc, u, v, onlyDoor = false, maxD = 0.3) {
+  let best = null, bd = maxD;
+  for (const [id, w] of Object.entries(sc.walls || {})) {
+    if (onlyDoor && w.k !== 'door' && w.k !== 'secret') continue;
+    const d = w.x1 === w.x2 ? Math.hypot(u - w.x1, Math.max(0, w.y1 - v, v - w.y2)) : Math.hypot(v - w.y1, Math.max(0, w.x1 - u, u - w.x2));
+    if (d < bd) { bd = d; best = id; }
+  }
+  return best;
+}
+function wallDown(sc, mx, my) {
+  const [u, v] = mapPt(sc, mx, my);
+  const vx = clamp(Math.round(u), 0, sc.w), vy = clamp(Math.round(v), 0, sc.h);
+  if (V.wallDraw) {
+    const a = V.wallDraw;
+    let nx = vx, ny = vy;
+    if (Math.abs(vx - a.x) >= Math.abs(vy - a.y)) ny = a.y; else nx = a.x;
+    if (nx !== a.x || ny !== a.y) { send('wall.add', { scene: sc.id, walls: [{ x1: a.x, y1: a.y, x2: nx, y2: ny, k: V.wallK }] }); V.wallDraw = { x: nx, y: ny }; }
+    else V.wallDraw = null; // clicar de novo no mesmo ponto termina
+  } else {
+    const hit = wallAt(sc, u, v);
+    V.wallSel = hit;
+    if (!hit) V.wallDraw = { x: vx, y: vy };
+    emit('wallsel');
+  }
+  redraw();
+}
+export function doorAt(mx, my) {
+  const [X, Y] = toWorld(mx, my);
+  return doorHits.find((h) => Math.hypot(h.x - X, h.y - Y) <= h.r + 2)?.id || null;
+}
+function toggleDoor(sc, id) {
+  const w = sc.walls?.[id];
+  if (!w) return;
+  if (w.lock && !isGM()) { toast('🔒 A porta está trancada', 'err'); return; }
+  send('wall.door', { scene: sc.id, id, open: !w.open });
+}
+function trigPaintCell(cell) {
+  const ed = V.trigEd;
+  if (!ed || !V.trigPaint) return;
+  if (V.trigPaint === 'add') { if (ed.cells.size < 400) ed.cells.add(cell.i); } else ed.cells.delete(cell.i);
+  emit('trigcells'); redraw();
+}
+function trigDown(sc, cell, ev) {
+  if (V.trigEd) { V.trigPaint = ev.shiftKey || V.trigEd.cells.has(cell.i) ? 'rm' : 'add'; trigPaintCell(cell); return; }
+  const t = Object.values(sc.triggers || {}).find((g) => g.cells.includes(cell.i));
+  emit('trigpick', t?.id || null);
+}
+/** Jogador clica numa alavanca/botão visível: usa com o token dele (o selecionado ou o mais perto). */
+function clickTrig(sc, cell, mx, my) {
+  if (!cell || isGM() || tokenAt(mx, my)) return false;
+  const t = Object.values(sc.triggers || {}).find((g) => g.mode === 'click' && g.vis && g.cells.includes(cell.i));
+  if (!t) return false;
+  const mine = (tk) => tk && S.world.actors[tk.actor]?.owner === S.me.id;
+  let tok = V.sel && mine(sc.tokens[V.sel]) ? V.sel : null;
+  if (!tok) tok = Object.values(sc.tokens).filter(mine).sort((a, b) => Math.hypot(a.x - cell.x, a.y - cell.y) - Math.hypot(b.x - cell.x, b.y - cell.y))[0]?.id || null;
+  if (!tok) { toast('Você não tem um token nesta cena', 'err'); return true; }
+  send('trigger.use', { scene: sc.id, id: t.id, token: tok });
+  return true;
+}
 
 // ------------------------------------------------- unidades e áreas geométricas
 /** Unidade de medida por sistema: D&D em pés (5 por quadrado), Cyberpunk 2 m, Shadow Ops 1,5 m, LANCER em espaços. */
@@ -1180,6 +1359,7 @@ function render() {
     ctx.restore();
     animated = true;
   }
+  drawTriggers(sc); drawWalls(sc); wallPreview(sc);
   for (const t of Object.values(sc.templates || {})) if (t.kind === 'draw') drawSketch(sc, t);
   if (V.sketch) drawSketch(sc, V.sketch);
   const toks = prepTokens(sc);
@@ -1446,6 +1626,7 @@ export function setTool(t) {
   if (t !== 'template') document.body.classList.remove('placing');
   cv.style.cursor = t === 'select' ? 'default' : 'crosshair';
   V.fogStroke = null; V.sketch = null;
+  V.wallDraw = null; V.wallSel = null; V.trigPaint = null; V.pickPt = null;
   emit('tool');
   redraw();
 }
@@ -1487,11 +1668,20 @@ function onDown(ev) {
       try { navigator.vibrate?.(25); } catch { /* sem vibração */ }
     }, 550);
   }
+  if (ev.button === 2 && V.tool === 'wall' && V.wallDraw) { V.wallDraw = null; redraw(); return; }
   if (ev.button !== 0) {
     pan = { x: ev.clientX, y: ev.clientY, cx: V.cam.x, cy: V.cam.y, ctx: ev.button === 2 ? { tok: tokenAt(mx, my), cell: pick(sc, mx, my) } : null };
     return;
   }
   const cell = pick(sc, mx, my);
+  if (V.pickPt) { const f = V.pickPt; V.pickPt = null; const [u, v] = mapPt(sc, mx, my); f(u, v, cell); cv.style.cursor = V.tool === 'select' ? 'default' : 'crosshair'; redraw(); return; }
+  if (V.tool === 'wall' && isGM()) { wallDown(sc, mx, my); return; }
+  if (V.tool === 'trig' && isGM()) { if (cell) trigDown(sc, cell, ev); return; }
+  if (V.tool === 'select') {
+    const d = doorAt(mx, my);
+    if (d) { toggleDoor(sc, d); return; }
+    if (clickTrig(sc, cell, mx, my)) return;
+  }
   if (V.tool === 'light') { select(tokenAt(mx, my)); return; }
   if (V.tool === 'fog' && isGM()) {
     if (!cell) return;
@@ -1622,6 +1812,12 @@ function onMove(ev) {
   const prev = V.hover;
   V.hover = cell;
   if (cell?.i !== prev?.i) redraw();
+  if (V.tool === 'wall') {
+    const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
+    const hp = { x: clamp(Math.round(u), 0, sc.w), y: clamp(Math.round(v), 0, sc.h) };
+    if (hp.x !== V.wallHover?.x || hp.y !== V.wallHover?.y) { V.wallHover = hp; redraw(); }
+  } else if (V.tool === 'select' && !V.drag && !V.pickPt) cv.style.cursor = doorAt(ev.offsetX, ev.offsetY) ? 'pointer' : 'default';
+  if (V.trigPaint && cell) trigPaintCell(cell);
   if (V.sketch) {
     const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
     const p = [Math.round(u * 100) / 100, Math.round(v * 100) / 100], P = V.sketch.pts;
@@ -1674,6 +1870,7 @@ function overwatchCheck(sc, d) {
 function onUp(ev) {
   const sc = viewScene();
   edge = null;
+  V.trigPaint = null;
   if (ev?.pointerType === 'touch') {
     touches.delete(ev.pointerId);
     clearTimeout(lp); lp = 0;
@@ -1843,9 +2040,12 @@ function onKey(ev) {
   else if (k === 'n' && isGM()) setTool(V.tool === 'fog' ? 'select' : 'fog');
   else if (k === 'd') setTool(V.tool === 'draw' ? 'select' : 'draw');
   else if (k === 'l') setTool(V.tool === 'light' ? 'select' : 'light');
+  else if (k === 'w' && isGM()) setTool(V.tool === 'wall' ? 'select' : 'wall');
+  else if (k === 'k' && isGM()) setTool(V.tool === 'trig' ? 'select' : 'trig');
   else if (k === 'g') { V.grid = !V.grid; redraw(); }
   else if (k === 'c') centerCamera();
   else if (k === 'escape') {
+    if (V.wallDraw || V.pickPt) { V.wallDraw = null; V.pickPt = null; redraw(); return; }
     if (V.tplPending || V.tplDrag) { V.tplPending = null; V.tplDrag = null; setTool(V.tplPrevTool && V.tplPrevTool !== 'template' ? V.tplPrevTool : 'select'); return; }
     select(null); V.ruler = null; redraw();
   }

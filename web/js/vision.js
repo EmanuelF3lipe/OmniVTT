@@ -28,8 +28,30 @@ export function forgetSeen(id) { seenMem.delete(id); try { localStorage.removeIt
 const isPlayerTok = (t) => { const a = S.world.actors[t.actor]; return !!a?.owner && S.world.users[a.owner]?.role !== 'gm'; };
 const fp = (t) => Math.max(1, Math.round(t.size >= 1 ? t.size : 1));
 
+// Paredes (2.2): parede, porta fechada e porta secreta fechada bloqueiam a vista e a luz; janela e porta aberta, não.
+let SEGS = [];
+function sightSegs(sc) {
+  return Object.values(sc.walls || {}).filter((w) => w.k !== 'window' && !((w.k === 'door' || w.k === 'secret') && w.open));
+}
+function crossWall(ax, ay, bx, by) {
+  for (const w of SEGS) {
+    if (w.x1 === w.x2) {
+      const X = w.x1;
+      if ((ax - X) * (bx - X) >= 0) continue;
+      const y = ay + ((X - ax) / (bx - ax)) * (by - ay);
+      if (y >= w.y1 - 1e-6 && y <= w.y2 + 1e-6) return true;
+    } else {
+      const Y = w.y1;
+      if ((ay - Y) * (by - Y) >= 0) continue;
+      const x = ax + ((Y - ay) / (by - ay)) * (bx - ax);
+      if (x >= w.x1 - 1e-6 && x <= w.x2 + 1e-6) return true;
+    }
+  }
+  return false;
+}
 /** Linha de visão de (ax, ay, altura do olho) até o centro da célula (bx, by). */
 function los(sc, ax, ay, eye, bx, by, wall) {
+  if (SEGS.length && crossWall(ax, ay, bx + 0.5, by + 0.5)) return false;
   const dx = bx + 0.5 - ax, dy = by + 0.5 - ay, d = Math.hypot(dx, dy);
   const n = Math.ceil(d * 2.2);
   let px = -1, py = -1;
@@ -54,8 +76,9 @@ export function computeVision(sc) {
   const toks = Object.values(sc.tokens);
   let hs = 0;
   for (let i = 0; i < sc.cells.length; i += 1) hs = (hs * 31 + sc.cells[i][0] * (i + 7)) | 0;
-  const key = [sc.id, S.me?.id, gm, sc.w, sc.h, hs, JSON.stringify(vs), toks.map((t) => `${t.id}:${t.x},${t.y},${t.elev | 0},${t.light || 0},${t.lightc || ''},${S.world.actors[t.actor]?.owner || ''},${t.size}`).join('|')].join('#');
+  const key = [sc.id, S.me?.id, gm, sc.w, sc.h, hs, JSON.stringify(vs), JSON.stringify(sc.walls || null), toks.map((t) => `${t.id}:${t.x},${t.y},${t.elev | 0},${t.light || 0},${t.lightc || ''},${S.world.actors[t.actor]?.owner || ''},${t.size}`).join('|')].join('#');
   if (cache.key === key) return cache.res;
+  SEGS = sightSegs(sc);
   const N = sc.w * sc.h;
   const H = (x, y) => sc.cells[y * sc.w + x][0];
   // luzes

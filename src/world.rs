@@ -124,6 +124,12 @@ pub struct Scene {
     /// Clima animado: { k: "rain" | "snow" | "fog" | "neon" | "ash" | "storm" | "leaves" | "sand", i: 0..1 }.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub weather: Value,
+    /// Paredes, portas e janelas nas linhas da grade (`map.rs`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub walls: BTreeMap<String, Value>,
+    /// Gatilhos: armadilhas, alavancas, teleportes (`map.rs`). Jogadores só recebem os visíveis, sem as ações.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub triggers: BTreeMap<String, Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -224,6 +230,7 @@ pub fn hash_pw(salt: &str, pw: &str) -> String {
 }
 
 /// Para quem uma mensagem deve ser entregue.
+#[derive(Debug)]
 pub enum Aud {
     All,
     Gm,
@@ -232,6 +239,7 @@ pub enum Aud {
     User(String),
 }
 
+#[derive(Debug)]
 pub struct Out(pub Aud, pub Value);
 
 fn all(v: Value) -> Vec<Out> {
@@ -263,6 +271,7 @@ fn set_path(cur: &mut Value, parts: &[&str], val: Value) -> Result<(), String> {
 fn scene_value(s: &Scene, gm: bool) -> Value {
     let mut v = serde_json::to_value(s).unwrap_or(Value::Null);
     if !gm {
+        crate::map::strip_scene(&mut v, s);
         if let Some(t) = v["tokens"].as_object_mut() {
             t.retain(|_, tk| !tk["hidden"].as_bool().unwrap_or(false));
         }
@@ -319,7 +328,7 @@ fn cpr_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null,
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
     }
 }
 
@@ -388,7 +397,7 @@ fn dnd_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null,
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
     }
 }
 
@@ -468,7 +477,7 @@ fn da_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null,
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
     }
 }
 
@@ -538,7 +547,7 @@ fn demo_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null,
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
     }
 }
 
@@ -665,7 +674,10 @@ impl World {
         v["now"] = json!(now_ms()); // relógio do servidor (sincroniza a trilha sonora)
         if !gm {
             if let Some(scenes) = v["scenes"].as_object_mut() {
-                for (_, s) in scenes.iter_mut() {
+                for (id, s) in scenes.iter_mut() {
+                    if let Some(sc) = self.scenes.get(id) {
+                        crate::map::strip_scene(s, sc);
+                    }
                     if let Some(t) = s["tokens"].as_object_mut() {
                         t.retain(|_, tk| !tk["hidden"].as_bool().unwrap_or(false));
                     }
@@ -675,7 +687,7 @@ impl World {
         v
     }
 
-    fn push_chat(&mut self, msg: Value) {
+    pub(crate) fn push_chat(&mut self, msg: Value) {
         self.chat.push(msg);
         if self.chat.len() > 250 {
             let cut = self.chat.len() - 250;
@@ -793,7 +805,7 @@ impl World {
                         img: if m["img"].is_object() && m["img"]["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { m["img"].clone() } else { Value::Null },
                         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null,
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
                     }
                 };
                 let v = json!({ "t": "scene.create", "scene": scene, "by": u.id });
@@ -968,6 +980,16 @@ impl World {
                         return Err("⏸ O Mestre pausou o jogo".into());
                     }
                 }
+                // Mapa vivo: paredes bloqueiam o jogador e o caminho pode pisar em gatilhos (map.rs)
+                let plan = if patch.contains_key("x") || patch.contains_key("y") {
+                    let tk = &self.scenes.get(&sid).ok_or("Cena não encontrada")?.tokens[&id];
+                    let (w, h) = { let sc = &self.scenes[&sid]; (sc.w as i32, sc.h as i32) };
+                    let nx = patch.get("x").and_then(|v| v.as_f64()).map(|v| v as i32).unwrap_or(tk.x).clamp(0, w - 1);
+                    let ny = patch.get("y").and_then(|v| v.as_f64()).map(|v| v as i32).unwrap_or(tk.y).clamp(0, h - 1);
+                    Some(self.plan_move(&sid, &id, nx, ny, gm)?)
+                } else {
+                    None
+                };
                 let sc = self.scenes.get_mut(&sid).ok_or("Cena não encontrada")?;
                 let tk = sc.tokens.get_mut(&id).ok_or("Token não encontrado")?;
                 let was_hidden = tk.hidden;
@@ -982,6 +1004,10 @@ impl World {
                 nt.y = nt.y.clamp(0, sc.h as i32 - 1);
                 nt.size = nt.size.clamp(0.5, 6.0);
                 nt.elev = nt.elev.clamp(0, 30);
+                if let Some(p) = &plan {
+                    nt.x = p.x;
+                    nt.y = p.y;
+                }
                 *tk = nt.clone();
                 // Reenvia o patch já saneado.
                 let full = serde_json::to_value(&nt).map_err(|e| e.to_string())?;
@@ -992,7 +1018,7 @@ impl World {
                     }
                 }
                 let upd = json!({ "t": "token.update", "scene": sid, "id": id, "patch": clean });
-                Ok(match (was_hidden, nt.hidden) {
+                let mut outs = match (was_hidden, nt.hidden) {
                     (false, false) => all(upd),
                     (true, true) => vec![Out(Aud::Gm, upd)],
                     (false, true) => vec![
@@ -1003,7 +1029,11 @@ impl World {
                         Out(Aud::Gm, upd),
                         Out(Aud::Players, json!({ "t": "token.create", "scene": sid, "token": nt })),
                     ],
-                })
+                };
+                if let Some(p) = plan.filter(|p| !p.fired.is_empty()) {
+                    outs.extend(self.fire_triggers(&sid, &p.fired, Some(&id)));
+                }
+                Ok(outs)
             }
             "token.delete" => {
                 let sid = s("scene");
@@ -1191,6 +1221,7 @@ impl World {
                 Ok(all(json!({ "t": "music", "music": self.music, "now": now_ms() })))
             }
             t if t.starts_with("director.") => self.director_op(u, m),
+            t if t.starts_with("wall.") || t.starts_with("trigger.") => self.map_op(u, m),
             "pause.set" => {
                 need_gm()?;
                 self.paused = m["paused"].as_bool().unwrap_or(false);
