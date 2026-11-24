@@ -63,6 +63,15 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - **Mostrar a todos**: op `show {title, img, text}` (Mestre) abre `#showwin` para todos; o Diário tem imagem (`img`) e o botão.
 - **Rolagem secreta**: `roll {priv: true}` (chat `/gr`, ou o cadeado do chat liga `S.rollPriv` no `send`) vai só para quem rolou
   e para o Mestre; `snapshot_for` filtra do histórico.
+- **Visão dinâmica** (`vision.js`): `Scene.vision = {on, dark, wall, range}`; luz no token (`Token.light` em quadrados,
+  `Token.lightc`; o jogador muda a dos próprios). `computeVision` (com cache) faz a linha de visão pelo relevo (bloco com
+  `wall`+ de altura acima dos olhos bloqueia), as luzes e a memória do explorado (`localStorage lvtt.seen.<cena>`; op `fx`
+  `kind: "vis:reset"` apaga de todos). `iso.js`: `shadeVision` no `renderMap`, halo das luzes no `render`, tokens fora da vista
+  somem para o jogador. Ferramenta `light` (tecla L, painel `#envpanel`).
+- **Clima** (`weather.js`): `Scene.weather = {k, i}` (rain, storm, snow, fog, neon, ash, leaves, sand), partículas em
+  coordenadas de tela no fim do `render`.
+- **Dados animados** (`dice3d.js`, canvas `#dicefx`) e **cinema** (`cinema.js`: cartão de cena ao trocar a cena ativa,
+  "COMBATE!", holofote de turno / "SUA VEZ"). Liga/desliga por jogador na tela de atalhos (`lvtt.fx2.*`).
 - Barra de cima (`#topx`): relógio da sessão, trilha, mostrar imagem, pausa, atalhos (tecla `?`).
 
 ### Tela inicial (`initHome` em `ui.js`)

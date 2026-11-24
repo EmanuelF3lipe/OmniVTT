@@ -2,6 +2,10 @@
 // "mostrar aos jogadores" (handouts), relógio de sessão e a tela de atalhos.
 import { S, on, send, isGM, viewScene } from './net.js';
 import { V, fogSet, fogSend, redraw } from './iso.js';
+import { LIGHTS, forgetSeen } from './vision.js';
+import { WEATHER } from './weather.js';
+import { initDice3d } from './dice3d.js';
+import { initCinema } from './cinema.js';
 import { $, esc, toast, pickFile, uploadImage, clamp } from './util.js';
 
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem('lvtt.' + k); localStorage.setItem('lvtt.' + k, v); } catch { return null; } return null; };
@@ -70,6 +74,66 @@ function fogPanel() {
   el.onchange = (e) => { const sc = viewScene(); if (e.target.dataset.fa && sc) { LS('fogauto.' + sc.id, e.target.checked ? '1' : '0'); if (e.target.checked) autoReveal(); } };
   on('tokens', () => { clearTimeout(tm); tm = setTimeout(autoReveal, 250); });
   for (const ev of ['tool', 'reset', 'scenes']) on(ev, draw);
+}
+
+// ------------------------------------------------------- luz, visão e clima
+const LCOL = [['#ffb45a', 'Fogo'], ['#fff4d8', 'Branca'], ['#7fc8ff', 'Fria'], ['#19f0ff', 'Neon ciano'], ['#ff2a8a', 'Neon rosa'], ['#ff3a2a', 'Emergência'], ['#7dff8a', 'Química'], ['#b48cff', 'Arcana']];
+const DARK = [[0, 'Dia'], [0.35, 'Entardecer'], [0.65, 'Noite'], [0.92, 'Breu']];
+function envPanel() {
+  const el = document.createElement('div');
+  el.id = 'envpanel'; el.className = 'panel hidden toolpanel wide';
+  document.body.append(el);
+  const draw = () => {
+    el.classList.toggle('hidden', V.tool !== 'light');
+    if (V.tool !== 'light') return;
+    const sc = viewScene();
+    if (!sc) return;
+    const vs = sc.vision || {}, wx = sc.weather || {}, gm = isGM();
+    const t = sc.tokens[V.sel], a = t && S.world.actors[t.actor];
+    const mine = t && (gm || a?.owner === S.me.id);
+    el.innerHTML = `<h3>💡 LUZ E AMBIENTE</h3>
+      ${gm ? `<h4>VISÃO DINÂMICA</h4>
+      <label class="chk big"><input type="checkbox" data-vo="1" ${vs.on ? 'checked' : ''}><span>Ligada nesta cena</span></label>
+      ${vs.on ? `<div class="modes m4">${DARK.map(([v, n]) => `<button data-vd="${v}" class="${Math.abs((+vs.dark || 0) - v) < 0.06 ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <label class="fld"><span>ESCURIDÃO</span><input type="range" min="0" max="1" step="0.05" value="${+vs.dark || 0}" data-vk="dark"></label>
+        <label class="fld"><span>PAREDE</span><input type="range" min="1" max="5" step="1" value="${+vs.wall || 2}" data-vk="wall"><b>${+vs.wall || 2} alt.</b></label>
+        <label class="fld"><span>ALCANCE</span><input type="range" min="4" max="60" step="1" value="${+vs.range || 40}" data-vk="range"><b>${+vs.range || 40} q.</b></label>
+        <div class="row wrap"><button data-vx="reset" title="Todos os jogadores esquecem o que já exploraram nesta cena">↺ Reiniciar exploração</button></div>
+        <p class="hint">Blocos com ${+vs.wall || 2}+ de altura acima dos olhos bloqueiam a visão. Cada jogador vê o que os próprios tokens veem, lembra (escurecido) do que já explorou, e no escuro (Noite/Breu) só enxerga o que está iluminado. Você vê tudo; o que nenhum jogador vê fica sombreado.</p>` : ''}
+      <h4>CLIMA</h4>
+      <div class="modes m3 wx">${WEATHER.map(([k, i, n]) => `<button data-wk="${k}" class="${(wx.k || '') === k ? 'on' : ''}" title="${n}">${i} ${n}</button>`).join('')}</div>
+      ${wx.k ? `<label class="fld"><span>INTENSIDADE</span><input type="range" min="0.1" max="1" step="0.05" value="${wx.i ?? 0.6}" data-wi="1"></label>` : ''}` : ''}
+      <h4>LUZ DO TOKEN</h4>
+      ${!t ? '<p class="hint">Clique num token no mapa para dar luz a ele (tocha, lanterna, farol de carro…).</p>' : !mine ? '<p class="hint">Você só muda a luz dos seus tokens.</p>'
+        : `<p class="tsel"><b>${esc(a?.name || t.name)}</b> · luz ${+t.light || 0} q.</p>
+        <div class="modes m4">${LIGHTS.map(([r, n]) => `<button data-lr="${r}" class="${(+t.light || 0) === r ? 'on' : ''}">${n}${r ? ` <small>${r}</small>` : ''}</button>`).join('')}</div>
+        <label class="fld"><span>RAIO</span><input type="range" min="0" max="20" step="0.5" value="${+t.light || 0}" data-lrr="1"></label>
+        <div class="inks">${LCOL.map(([c, n]) => `<button data-lc="${c}" class="${(t.lightc || '#ffb45a') === c ? 'on' : ''}" style="background:${c}" title="${n}"></button>`).join('')}</div>`}
+      <p class="hint">Tecla L. A luz só aparece com a visão dinâmica ligada e alguma escuridão.</p>`;
+  };
+  const upd = (patch) => { const sc = viewScene(); if (sc) send('scene.update', { id: sc.id, patch }); };
+  const tok = (patch) => { const sc = viewScene(); if (sc && V.sel) send('token.update', { scene: sc.id, id: V.sel, patch }); };
+  el.onclick = (e) => {
+    const b = e.target.closest('button'), sc = viewScene();
+    if (!b || !sc) return;
+    const d = b.dataset, vs = sc.vision || {};
+    if (d.vd !== undefined) upd({ vision: { ...vs, on: true, dark: +d.vd } });
+    else if (d.vx === 'reset') { send('fx', { kind: 'vis:reset', scene: sc.id }); toast('Exploração reiniciada para todos'); }
+    else if (d.wk !== undefined) upd({ weather: d.wk ? { k: d.wk, i: sc.weather?.i ?? 0.6 } : null });
+    else if (d.lr !== undefined) tok({ light: +d.lr });
+    else if (d.lc) tok({ light: +(sc.tokens[V.sel]?.light) || 4, lightc: d.lc });
+  };
+  el.onchange = (e) => {
+    const sc = viewScene(), d = e.target.dataset;
+    if (!sc) return;
+    const vs = sc.vision || {};
+    if (d.vo) upd({ vision: e.target.checked ? { dark: 0, wall: 2, range: 40, ...vs, on: true } : { ...vs, on: false } });
+    else if (d.vk) upd({ vision: { ...vs, [d.vk]: +e.target.value } });
+    else if (d.wi) upd({ weather: { ...(sc.weather || {}), i: +e.target.value } });
+    else if (d.lrr) tok({ light: +e.target.value });
+  };
+  for (const ev of ['tool', 'reset', 'scenes', 'sel', 'tokens']) on(ev, () => { if (!el.contains(document.activeElement) || document.activeElement.type !== 'range') draw(); });
+  on('fx', (m) => { if (m.kind === 'vis:reset') { forgetSeen(m.scene); redraw(); } });
 }
 
 // ----------------------------------------------------------- painel de desenho
@@ -282,7 +346,7 @@ const togglePause = () => { if (isGM()) send('pause.set', { paused: !S.world?.pa
 
 // --------------------------------------------------------------- atalhos
 const KEYS = [
-  ['Mapa', [['V', 'Selecionar / mover'], ['R', 'Régua (clique: pontos; Espaço move o token pela régua)'], ['P', 'Sinalizar (Mestre + Shift: leva a câmera de todos)'], ['A', 'Área de efeito'], ['D', 'Desenho'], ['T', 'Mirar no token sob o mouse'], ['G', 'Grade'], ['Q / E', 'Girar a câmera'], ['C', 'Centralizar'], ['F', 'Ver o mapa inteiro'], ['H', 'Meu token'], ['+ / −', 'Zoom'], ['Setas', 'Mover a câmera (Shift: mais rápido)'], ['Esc', 'Cancelar / tirar a seleção'], ['Del', 'Apagar o token selecionado']]],
+  ['Mapa', [['V', 'Selecionar / mover'], ['R', 'Régua (clique: pontos; Espaço move o token pela régua)'], ['P', 'Sinalizar (Mestre + Shift: leva a câmera de todos)'], ['A', 'Área de efeito'], ['D', 'Desenho'], ['L', 'Luz e ambiente (luz do token; Mestre: visão e clima)'], ['T', 'Mirar no token sob o mouse'], ['G', 'Grade'], ['Q / E', 'Girar a câmera'], ['C', 'Centralizar'], ['F', 'Ver o mapa inteiro'], ['H', 'Meu token'], ['+ / −', 'Zoom'], ['Setas', 'Mover a câmera (Shift: mais rápido)'], ['Esc', 'Cancelar / tirar a seleção'], ['Del', 'Apagar o token selecionado']]],
   ['Mestre', [['M', 'Editor de mapa'], ['N', 'Névoa de guerra'], ['Ctrl+Z', 'Desfazer edição do mapa'], ['Pause', 'Pausar / continuar o jogo']]],
   ['Mouse', [['Botão direito / do meio', 'Arrastar o mapa'], ['Clique direito num token', 'Mirar'], ['Duplo clique', 'Abrir a ficha'], ['Ctrl + roda', 'Zoom (ou girar uma área)']]],
   ['Chat', [['/r 2d6+3', 'Rolar dados'], ['/r 1d20 # motivo', 'Rolar com descrição'], ['/gr 1d20', 'Rolagem secreta (só você e o Mestre)'], ['🔒', 'Botão do chat: todas as rolagens secretas'], ['?', 'Esta tela']]],
@@ -293,8 +357,10 @@ function helpWin() {
   const el = document.createElement('div');
   el.id = 'helpwin';
   el.innerHTML = `<div class="hbox"><div class="mhead"><h3>⌨ ATALHOS · Omni VTT ${VERSION}</h3><button class="x" title="Fechar">✕</button></div>
+    <div class="fxopts"><b>Efeitos:</b>${[['dice', '🎲 Dados animados'], ['cine', '🎬 Cenas e turnos'], ['cinesnd', '🔔 Sons das cenas'], ['weather', '🌧 Clima']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-fx2="${k}" ${LS('fx2.' + k) === '0' ? '' : 'checked'}><span>${n}</span></label>`).join('')}</div>
     <div class="hcols">${KEYS.filter(([g]) => g !== 'Mestre' || isGM()).map(([g, l]) => `<section><h4>${g}</h4>${l.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join('')}</section>`).join('')}</div></div>`;
   el.onclick = (e) => { if (!e.target.closest('.hbox') || e.target.closest('.x')) el.remove(); };
+  el.onchange = (e) => { const k = e.target.dataset.fx2; if (k) { LS('fx2.' + k, e.target.checked ? '1' : '0'); redraw(); } };
   document.body.append(el);
 }
 
@@ -311,7 +377,7 @@ function sessionClock() {
 
 // ----------------------------------------------------------------- barra
 export function initTable2() {
-  fogPanel(); drawPanel(); pauseBanner(); sessionClock();
+  fogPanel(); drawPanel(); envPanel(); pauseBanner(); sessionClock(); initDice3d(); initCinema();
   const mp = musicPanel();
   const bar = document.createElement('div');
   bar.id = 'topx';

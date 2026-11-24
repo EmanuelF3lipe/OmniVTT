@@ -169,7 +169,7 @@ function initTools() {
   const el = $('#tools');
   const draw = () => {
     const t = (k, ico, tip, gm) => (gm && !isGM() ? '' : `<button data-tool="${k}" class="${V.tool === k ? 'on' : ''}" title="${tip}">${ico}</button>`);
-    el.innerHTML = `${t('select', '➤', 'Selecionar / mover (V)')}${t('ruler', '📏', 'Régua (R)')}${t('ping', '◎', 'Sinalizar no mapa (P)')}${t('template', '◈', 'Área de efeito: círculo, cone, linha, cubo (A)')}${t('draw', '✎', 'Desenho: traço livre, reta, seta, formas e texto (D)')}${t('fog', '☁', 'Névoa de guerra (N)', true)}${t('edit', '⛏', 'Editor de mapa (M)', true)}
+    el.innerHTML = `${t('select', '➤', 'Selecionar / mover (V)')}${t('ruler', '📏', 'Régua (R)')}${t('ping', '◎', 'Sinalizar no mapa (P)')}${t('template', '◈', 'Área de efeito: círculo, cone, linha, cubo (A)')}${t('draw', '✎', 'Desenho: traço livre, reta, seta, formas e texto (D)')}${t('fog', '☁', 'Névoa de guerra (N)', true)}${t('light', '💡', 'Luz e ambiente: luz dos tokens, visão dinâmica, escuridão e clima (L)')}${t('edit', '⛏', 'Editor de mapa (M)', true)}
       <hr><button data-cmd="rl" title="Girar câmera (Q)">⟲</button><button data-cmd="rr" title="Girar câmera (E)">⟳</button>
       <button data-cmd="center" title="Centralizar (C)">⌖</button><button data-cmd="grid" title="Grade (G)" class="${V.grid ? 'on' : ''}">▦</button>`;
     $('#editor').classList.toggle('hidden', V.tool !== 'edit');

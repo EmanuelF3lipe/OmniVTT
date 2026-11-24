@@ -6,6 +6,8 @@ import { clamp, CONDS } from './util.js';
 import { M_PER_CELL, soMoveCells, isSOKind } from './so-data.js';
 import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf, statusFx, drawWorldFx, drawOverlayFx } from './fx.js';
 import { drawCprFx } from './cpr-fx.js';
+import { computeVision } from './vision.js';
+import { drawWeather } from './weather.js';
 import { drawDndFx, initDndFx } from './dnd-fx.js';
 import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
 import { drawLwfx, initLwfx, lwfxLock } from './lwfx.js';
@@ -90,6 +92,28 @@ export function fogSet(sc, cells, val) {
   return ch;
 }
 export function fogSend(sc) { send('scene.update', { id: sc.id, patch: { fog: sc.fog || '' } }); }
+/** Polígono da célula (topo + laterais até o chão); chato = na altura 0. */
+function cellPrism(sc, e, flat) {
+  const hgt = flat ? 0 : sc.cells[e.i][0];
+  if (is2d(sc)) { const x0 = e.rx * CS, y0 = e.ry * CS; return [[x0, y0], [x0 + CS, y0], [x0 + CS, y0 + CS], [x0, y0 + CS]]; }
+  const X = (e.rx - e.ry) * TW / 2, B = (e.rx + e.ry) * TH / 2, Yt = B - hgt * HZ, Yb = B + 0.75 * HZ;
+  return [[X, Yt], [X + TW / 2, Yt + TH / 2], [X + TW / 2, Yb + TH / 2], [X, Yb + TH], [X - TW / 2, Yb + TH / 2], [X - TW / 2, Yt + TH / 2]];
+}
+/** Escuridão, memória (já explorado) e brilho das luzes por cima de uma célula. */
+function shadeVision(sc, e, VS, gm) {
+  const i = e.i, L = VS.lit[i];
+  let a = 0;
+  if (!VS.vis[i]) a = gm ? 0.3 : 0.66; // fora da vista: memória (jogador) ou ninguém vê (Mestre)
+  if (VS.dark > 0) a = Math.max(a, VS.dark * (gm ? 0.5 : 0.85) * (1 - L));
+  const pts = cellPrism(sc, e, false);
+  if (a > 0.01) poly(pts, `rgba(3,5,14,${a.toFixed(3)})`, null);
+  if (L > 0.02 && VS.dark > 0 && (gm || VS.vis[i])) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    poly(pts, hexA(VS.litc[i], 0.13 * L * VS.dark), null);
+    ctx.restore();
+  }
+}
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`; }
 function drawFog(sc, e) {
   const gm = isGM();
   const flat = !gm; // para o jogador a névoa é chata: não entrega a forma do terreno
@@ -844,6 +868,12 @@ function prepTokens(sc) {
       const s0 = footprint(t0), cx = t0.x + Math.floor((s0 - 1) / 2), cy = t0.y + Math.floor((s0 - 1) / 2);
       if (hiddenByFog(sc, cx, cy)) continue;
     }
+    if (sc.vision?.on && !isGM() && S.world.actors[t0.actor]?.owner !== S.me.id) {
+      const VS = computeVision(sc), s0 = footprint(t0);
+      let seenIt = false;
+      for (let dy = 0; dy < s0 && !seenIt; dy++) for (let dx = 0; dx < s0; dx++) if (VS.vis[clamp(t0.y + dy, 0, sc.h - 1) * sc.w + clamp(t0.x + dx, 0, sc.w - 1)]) { seenIt = true; break; }
+      if (!seenIt) continue;
+    }
     const ab = aboard(sc, t0);
     const t = ab ? { ...t0, size: 0.5, x: ab.vt.x, y: ab.vt.y } : t0;
     const s = ab ? ab.fp : footprint(t);
@@ -1099,11 +1129,14 @@ function renderMap(sc, w, h) {
   const ord = getOrder(sc);
   const hl = highlights(sc);
   const fogOn = !!sc.fog && sc.fog.length === sc.w * sc.h, gm = isGM();
+  const VS = computeVision(sc);
   for (let k = 0; k < ord.length; k++) {
     const e = ord[k];
     if (fogOn && !gm && fogged(sc, e.i)) { drawFog(sc, e); continue; }
+    if (VS && !gm && !VS.vis[e.i] && !VS.seen[e.i]) { drawFog(sc, e); continue; } // nunca explorado: breu
     drawCell(sc, e, hl.get(e.i));
     if (fogOn && gm && fogged(sc, e.i)) drawFog(sc, e);
+    if (VS) shadeVision(sc, e, VS, gm);
   }
   if (PX > 1) posterize();
 }
@@ -1130,6 +1163,23 @@ function render() {
   ctx.imageSmoothingEnabled = true;
 
   const ord = getOrder(sc);
+  const VS0 = sc.vision?.on ? computeVision(sc) : null;
+  if (VS0 && VS0.dark > 0 && VS0.lights.length) { // halo das luzes (tocha tremula)
+    const cellPx = is2d(sc) ? CS : TW / Math.SQRT2;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const l of VS0.lights) {
+      const ci = clamp(Math.floor(l.y), 0, sc.h - 1) * sc.w + clamp(Math.floor(l.x), 0, sc.w - 1);
+      if (!isGM() && !VS0.vis[ci]) continue;
+      const [x, y] = groundPt(sc, l.x, l.y);
+      const fl = l.c.toLowerCase() === '#ffb45a' || l.c.toLowerCase() === '#ff7a2a' ? 1 + Math.sin(frameNow / 90 + l.x * 7) * 0.035 + Math.sin(frameNow / 37 + l.y) * 0.02 : 1;
+      const R = l.r * cellPx * 0.75 * fl;
+      const g = ctx.createRadialGradient(x, y - 10, 0, x, y - 10, R);
+      g.addColorStop(0, hexA(l.c, 0.24 * VS0.dark)); g.addColorStop(0.5, hexA(l.c, 0.12 * VS0.dark)); g.addColorStop(1, hexA(l.c, 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y - 10, R, is2d(sc) ? R : R * 0.6, 0, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+    animated = true;
+  }
   for (const t of Object.values(sc.templates || {})) if (t.kind === 'draw') drawSketch(sc, t);
   if (V.sketch) drawSketch(sc, V.sketch);
   const toks = prepTokens(sc);
@@ -1278,6 +1328,10 @@ function render() {
   }
   if (drawCprFx(ctx, tokPos, frameNow)) animated = true;
   if (drawOverlayFx(ctx, tokPos, frameNow)) animated = true;
+  if (sc.weather?.k && localStorage.getItem('lvtt.fx2.weather') !== '0') {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (drawWeather(ctx, sc.weather, w, h, frameNow, V.cam)) animated = true;
+  }
 }
 
 function loop(now) {
@@ -1438,6 +1492,7 @@ function onDown(ev) {
     return;
   }
   const cell = pick(sc, mx, my);
+  if (V.tool === 'light') { select(tokenAt(mx, my)); return; }
   if (V.tool === 'fog' && isGM()) {
     if (!cell) return;
     const val = (V.fogB.mode === 'hide') !== ev.shiftKey ? '1' : '0';
@@ -1787,6 +1842,7 @@ function onKey(ev) {
   else if (k === 'm' && isGM()) setTool('edit');
   else if (k === 'n' && isGM()) setTool(V.tool === 'fog' ? 'select' : 'fog');
   else if (k === 'd') setTool(V.tool === 'draw' ? 'select' : 'draw');
+  else if (k === 'l') setTool(V.tool === 'light' ? 'select' : 'light');
   else if (k === 'g') { V.grid = !V.grid; redraw(); }
   else if (k === 'c') centerCamera();
   else if (k === 'escape') {

@@ -84,6 +84,11 @@ pub struct Token {
     /// Cyberpunk: ponto de acesso de uma arquitetura NET (id da arquitetura).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<String>,
+    /// Luz que o token carrega (raio em quadrados) e a cor dela.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lightc: Option<String>,
 }
 
 /// Célula do mapa: (altura, terreno, decoração).
@@ -113,6 +118,12 @@ pub struct Scene {
     /// Névoa de guerra: uma letra por célula ('1' = coberta). Vazia = sem névoa.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fog: String,
+    /// Visão dinâmica: { on, dark (0..1), wall (diferença de altura que bloqueia), range }.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub vision: Value,
+    /// Clima animado: { k: "rain" | "snow" | "fog" | "neon" | "ash" | "storm" | "leaves" | "sand", i: 0..1 }.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub weather: Value,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -304,6 +315,8 @@ fn cpr_scene() -> Scene {
         view: "2d".into(),
         img: Value::Null,
         fog: String::new(),
+                        vision: Value::Null,
+                        weather: Value::Null,
     }
 }
 
@@ -371,6 +384,8 @@ fn dnd_scene() -> Scene {
         view: "2d".into(),
         img: Value::Null,
         fog: String::new(),
+                        vision: Value::Null,
+                        weather: Value::Null,
     }
 }
 
@@ -449,6 +464,8 @@ fn da_scene() -> Scene {
         view: "2d".into(),
         img: Value::Null,
         fog: String::new(),
+                        vision: Value::Null,
+                        weather: Value::Null,
     }
 }
 
@@ -517,6 +534,8 @@ fn demo_scene() -> Scene {
         view: "iso".into(),
         img: Value::Null,
         fog: String::new(),
+                        vision: Value::Null,
+                        weather: Value::Null,
     }
 }
 
@@ -761,6 +780,8 @@ impl World {
                         view: if s("view") == "2d" { "2d".into() } else { "iso".into() },
                         img: if m["img"].is_object() && m["img"]["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { m["img"].clone() } else { Value::Null },
                         fog: String::new(),
+                        vision: Value::Null,
+                        weather: Value::Null,
                     }
                 };
                 let v = json!({ "t": "scene.create", "scene": scene, "by": u.id });
@@ -788,6 +809,16 @@ impl World {
                 if let Some(b) = m["patch"]["bg"].as_str() {
                     sc.bg = trunc(b, 16);
                     patch["bg"] = json!(sc.bg);
+                }
+                for key in ["vision", "weather"] {
+                    if let Some(v) = m["patch"].get(key) {
+                        let ok = v.is_null() || (v.is_object() && v.to_string().len() <= 1000);
+                        if !ok {
+                            return Err("Configuração inválida".into());
+                        }
+                        if key == "vision" { sc.vision = v.clone(); } else { sc.weather = v.clone(); }
+                        patch[key] = v.clone();
+                    }
                 }
                 if let Some(f) = m["patch"]["fog"].as_str() {
                     if !f.is_empty() && (f.len() != sc.w * sc.h || f.bytes().any(|c| c != b'0' && c != b'1')) {
@@ -918,7 +949,7 @@ impl World {
                     if !self.owns(u, actor.as_ref()) {
                         return Err("Você não controla este token".into());
                     }
-                    if patch.keys().any(|k| !["x", "y", "elev", "conds", "acts"].contains(&k.as_str())) {
+                    if patch.keys().any(|k| !["x", "y", "elev", "conds", "acts", "light", "lightc"].contains(&k.as_str())) {
                         return Err("Apenas o Mestre pode alterar isso".into());
                     }
                     if self.paused && (patch.contains_key("x") || patch.contains_key("y")) {
