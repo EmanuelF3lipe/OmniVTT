@@ -14,7 +14,7 @@ pub fn new_id() -> String {
     format!("{:012x}", rand::random::<u64>() & 0xffff_ffff_ffff)
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -166,6 +166,9 @@ pub struct World {
     /// Jogo pausado pelo Mestre: jogadores não movem tokens.
     #[serde(default)]
     pub paused: bool,
+    /// Modo Diretor (`director.rs`): { seqs: { id: sequência }, run: execução em andamento ou null }.
+    #[serde(default = "empty_obj")]
+    pub director: Value,
 }
 
 pub const SYSTEMS: [&str; 5] = ["lancer", "shadowops", "cyberpunk", "dnd", "dragonage"];
@@ -580,6 +583,7 @@ impl World {
             folders: BTreeMap::new(),
             music: json!({}),
             paused: false,
+            director: json!({ "seqs": {}, "run": null }),
         }
     }
 
@@ -609,6 +613,10 @@ impl World {
         }
         if !self.ops.is_object() {
             self.ops = json!({});
+        }
+        self.director_sanitize();
+        if self.director["run"]["end"].as_u64().map(|e| e < now_ms()).unwrap_or(false) {
+            self.director["run"] = Value::Null; // execução que acabou com o servidor fechado
         }
         if !self.clocks.is_array() {
             self.clocks = json!([]);
@@ -640,6 +648,10 @@ impl World {
             if let Some(c) = v["chat"].as_array_mut() {
                 c.retain(|m| !m["priv"].as_bool().unwrap_or(false) || m["user"] == u.id.as_str());
             }
+        }
+        if u.role != Role::Gm {
+            // Modo Diretor: o jogador só sabe que há uma sequência rodando, nunca os passos
+            v["director"] = json!({ "run": crate::director::public_run(&self.director["run"]) });
         }
         if let Some(f) = v["folders"].as_object_mut() {
             f.retain(|k, _| k == &u.id);
@@ -1178,6 +1190,7 @@ impl World {
                 self.music = mu;
                 Ok(all(json!({ "t": "music", "music": self.music, "now": now_ms() })))
             }
+            t if t.starts_with("director.") => self.director_op(u, m),
             "pause.set" => {
                 need_gm()?;
                 self.paused = m["paused"].as_bool().unwrap_or(false);

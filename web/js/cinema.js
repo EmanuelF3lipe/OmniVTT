@@ -33,9 +33,9 @@ function chime(notes) {
   } catch { /* sem áudio */ }
 }
 
-export function sceneCard(name, sub = 'NOVA CENA') {
+export function sceneCard(name, sub = 'NOVA CENA', ms = 2600) {
   if (!cineOn()) return;
-  show(`<i class="bar t"></i><i class="bar b"></i><div class="ctitle"><small>${esc(sub)}</small><h1>${esc(name)}</h1><em></em></div>`, 'scene', 2600);
+  show(`<i class="bar t"></i><i class="bar b"></i><div class="ctitle"><small>${esc(sub)}</small><h1>${esc(name)}</h1><em></em></div>`, 'scene', ms);
   chime([[196, 0, 0.08], [294, 0.15, 0.07], [392, 0.3, 0.06]]);
 }
 

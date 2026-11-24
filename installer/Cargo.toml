@@ -1,6 +1,6 @@
 [package]
 name = "omni-setup"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 
 # Pacote separado (não faz parte do servidor): o instalador e a ferramenta de ícone.

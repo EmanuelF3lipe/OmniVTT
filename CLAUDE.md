@@ -12,6 +12,7 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - `src/world.rs` — estado da mesa e todas as operações (`op`) que os clientes mandam pelo WebSocket.
   O servidor valida permissão (Mestre x dono do token/ator) e retransmite eventos (`{"t":"..."}`).
 - `src/dice.rs` — rolagem de dados no servidor.
+- `src/director.rs` — Modo Diretor (sequências com hora marcada). Tem os únicos testes do projeto: `cargo test`.
 - `web/index.html`, `web/style.css` — página única. O CSS por sistema usa `body.sys-dnd`, `body.sys-cpr` etc.
 - `web/js/`
   - `main.js` (entrada), `net.js` (WebSocket, `send`, `on`, estado global `S`), `ui.js` (painéis, combate, barra de turno),
@@ -72,7 +73,26 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   coordenadas de tela no fim do `render`.
 - **Dados animados** (`dice3d.js`, canvas `#dicefx`) e **cinema** (`cinema.js`: cartão de cena ao trocar a cena ativa,
   "COMBATE!", holofote de turno / "SUA VEZ"). Liga/desliga por jogador na tela de atalhos (`lvtt.fx2.*`).
-- Barra de cima (`#topx`): relógio da sessão, trilha, mostrar imagem, pausa, atalhos (tecla `?`).
+- Barra de cima (`#topx`): relógio da sessão, trilha, Diretor (🎬, e ⏹ enquanto uma sequência roda), mostrar imagem, pausa, atalhos (tecla `?`).
+
+### Modo Diretor (2.1: `src/director.rs` + `web/js/director.js`)
+
+- `World.director = {seqs: {id: {id, name, steps}}, run}`. Passo = `{at (ms desde o início), k, ...}` de um **catálogo fechado**
+  validado por `clean_step` (no máximo 40 passos, 5 min, 60 sequências; arquivos só de `/assets/`; sons embutidos sintetizados
+  no cliente: thunder, boom, gong, alarm, whoosh, heart).
+- Passos de **estado** (`music` play/vol/stop, `weather`, `dark` — liga a visão dinâmica da cena ativa —, `scene`, `pause`):
+  o servidor aplica na hora certa chamando o próprio `apply` como um Mestre "diretor" — mesmas validações, fica gravado,
+  quem reconecta já recebe o resultado. Erro num passo vai só para o Mestre (`error`) e a sequência segue.
+- Passos de **apresentação** (`title`, `sfx`, `flash`, `shake`, `black`, `show`): o servidor manda `{t:"dstep", run, i, at, step}`
+  ~350 ms antes (`LEAD_MS`) com a hora absoluta do servidor; o cliente agenda com o `skew` e não repete (`run:i`); chegou
+  mais de 1,5 s atrasado = pula. Preferências: título segue `lvtt.fx2.cine`, clarão/tremor/tela preta `lvtt.fx2.dirfx`, sons o som
+  dos efeitos (`OPT`).
+- Ops (só Mestre): `director.save {seq}`, `director.delete {id}`, `director.run {id}` (começa em +400 ms), `director.stop`.
+  O laço de 50 ms em `main.rs` chama `director_tick(now)`. Jogadores recebem só `run` público (`{id, seq, name, start, end}`) —
+  nunca as sequências nem os passos futuros (`snapshot_for`). Execução que terminou com o servidor fechado é limpa no `sanitize`.
+- Cliente: painel `#dirpanel` (lista, editor em lista com tempo em segundos, ↑↓ trocam os tempos, "Testar só para mim" toca
+  a apresentação localmente e mostra o resto como aviso), camada `#dirfx`. `sceneCard(name, sub, ms)` em `cinema.js` faz o título.
+  A trilha muda de volume suavemente (`rampVol` em `table2.js`).
 
 ### Tela inicial (`initHome` em `ui.js`)
 

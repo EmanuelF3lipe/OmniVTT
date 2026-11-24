@@ -4,6 +4,7 @@
 //! O estado do jogo vive aqui, é salvo em `data/world.json` e sincronizado por WebSocket.
 
 mod dice;
+mod director;
 mod world;
 
 use axum::{
@@ -278,6 +279,28 @@ async fn main() {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 if app.dirty.swap(false, Ordering::Relaxed) {
                     app.save().await;
+                }
+            }
+        });
+    }
+    // Modo Diretor: avança a sequência em andamento (passos com hora marcada).
+    {
+        let app = app.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let outs = {
+                    let mut w = app.world.lock().unwrap();
+                    if !w.director["run"].is_object() {
+                        continue;
+                    }
+                    w.director_tick(world::now_ms())
+                };
+                if !outs.is_empty() {
+                    for Out(aud, v) in outs {
+                        app.cast(aud, v);
+                    }
+                    app.dirty.store(true, Ordering::Relaxed);
                 }
             }
         });

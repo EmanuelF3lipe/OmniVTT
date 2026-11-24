@@ -245,6 +245,17 @@ function apply(m) {
     case 'show':
       emit('show', m);
       break;
+    case 'director': // Modo Diretor: sequências (só o Mestre recebe) e a execução em andamento
+      if (W) {
+        W.director ||= {};
+        if (m.seqs !== undefined) W.director.seqs = m.seqs;
+        if ('run' in m) W.director.run = m.run;
+      }
+      emit('director', m);
+      break;
+    case 'dstep':
+      emit('dstep', m);
+      break;
     case 'combat':
       W.combat = m.combat;
       emit('combat');

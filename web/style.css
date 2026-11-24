@@ -2368,3 +2368,36 @@ body.sys-da .dccats button { font-family: var(--serif); }
 .toolpanel label.fld > span { flex: 0 0 64px; margin: 0; }
 .toolpanel .modes.wx { grid-template-columns: 1fr 1fr; } .toolpanel .modes.wx button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toolpanel .hint { font-size: 11px; line-height: 1.35; }
+
+/* ---------------------------------------------------------------- Modo Diretor (2.1) */
+#dirpanel { position: fixed; top: 46px; right: calc(var(--sw) + 12px); width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 70px); overflow: auto; z-index: 45; padding: 12px 14px; }
+#dirpanel .drun { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; }
+#dirpanel .drun b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+#dirpanel .dprog { flex: 1; height: 6px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
+#dirpanel .dprog > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s linear; }
+#dirpanel .drow { display: flex; align-items: center; gap: 6px; padding: 6px 4px; border-bottom: 1px solid #ffffff12; }
+#dirpanel .drow > span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#dirpanel .drow small, #dirpanel .dadd small { opacity: .65; }
+#dirpanel .dsteps { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+#dirpanel .dstep { display: grid; grid-template-columns: 62px 104px 1fr auto; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: #ffffff08; border-left: 3px solid #7fc8ff; }
+#dirpanel .dstep.state { border-left-color: #ffb45a; }
+#dirpanel .dstep .dt { width: 100%; }
+#dirpanel .dstep .dk { font-size: 12px; white-space: nowrap; }
+#dirpanel .dpar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+#dirpanel .dpar input:not([type]), #dirpanel .dpar select { flex: 1 1 110px; min-width: 0; }
+#dirpanel .dpar input.dsub { flex: 2 1 100%; }
+#dirpanel .dpar input.dsec { width: 58px; flex: none; }
+#dirpanel .dpar input[type=range] { flex: 1 1 80px; }
+#dirpanel .dpar input[type=color] { width: 40px; height: 26px; padding: 0; }
+#dirpanel .dmv { display: flex; gap: 2px; }
+#dirpanel .dmv button, #dirpanel .dpar button { padding: 2px 7px; }
+#dirpanel .dadd { align-items: center; }
+#tb-dstop { background: #b3201a; color: #fff; animation: dpulse 1.2s infinite; }
+@keyframes dpulse { 50% { box-shadow: 0 0 0 4px #ff3a2a55; } }
+#dirfx { position: fixed; inset: 0; pointer-events: none; z-index: 1490; }
+#dirfx .dfx { position: absolute; inset: 0; }
+#dirfx .dfx.flash { opacity: 0; animation: dflash var(--ms) ease-out forwards; }
+@keyframes dflash { 0% { opacity: .9; } 100% { opacity: 0; } }
+#dirfx .dfx.black { background: #000; opacity: 0; animation: dblack var(--ms) ease-in-out forwards; }
+@keyframes dblack { 0% { opacity: 0; } 22% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 640px) { #dirpanel .dstep { grid-template-columns: 56px 1fr auto; } #dirpanel .dpar { grid-column: 1 / -1; } }

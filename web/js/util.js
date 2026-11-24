@@ -55,6 +55,16 @@ export async function uploadImage(file) {
   return (await r.json()).url;
 }
 
+/** Envia um áudio (trilha, sons do Diretor) e devolve a URL em /assets/. */
+export async function uploadAudio(file) {
+  if (!file) return null;
+  if (file.size > 75 * 1024 * 1024) { toast('Áudio muito grande (máx. 75 MB)', 'err'); return null; }
+  const type = file.type || (/\.mp3$/i.test(file.name) ? 'audio/mpeg' : /\.ogg$/i.test(file.name) ? 'audio/ogg' : /\.wav$/i.test(file.name) ? 'audio/wav' : /\.m4a$/i.test(file.name) ? 'audio/mp4' : /\.flac$/i.test(file.name) ? 'audio/flac' : '');
+  const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': type }, body: file });
+  if (!r.ok) { toast(await r.text(), 'err'); return null; }
+  return (await r.json()).url;
+}
+
 export function pickFile(accept) {
   return new Promise((res) => {
     const i = document.createElement('input');

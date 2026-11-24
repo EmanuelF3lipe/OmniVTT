@@ -6,10 +6,11 @@ import { LIGHTS, forgetSeen } from './vision.js';
 import { WEATHER } from './weather.js';
 import { initDice3d } from './dice3d.js';
 import { initCinema } from './cinema.js';
-import { $, esc, toast, pickFile, uploadImage, clamp } from './util.js';
+import { initDirector, dirBar, toggleDirector } from './director.js';
+import { $, esc, toast, pickFile, uploadImage, uploadAudio, clamp } from './util.js';
 
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem('lvtt.' + k); localStorage.setItem('lvtt.' + k, v); } catch { return null; } return null; };
-export const VERSION = '2.0';
+export const VERSION = '2.1';
 
 // ------------------------------------------------------------ painel da névoa
 /** Células em volta dos tokens dos jogadores (raio em quadrados). */
@@ -193,7 +194,7 @@ const curTrack = () => (M().list || []).find((x) => x.id === M().cur);
 function syncAudio() {
   const m = M(), tr = curTrack();
   audio.loop = !!m.loop;
-  audio.volume = clamp((m.vol ?? 1) * musicVol(), 0, 1);
+  rampVol(clamp((m.vol ?? 1) * musicVol(), 0, 1));
   if (!tr || !m.playing) { audio.pause(); return; }
   const src = new URL(tr.url, location.href).href;
   const pos = (m.off || 0) + Math.max(0, (Date.now() + skew - (m.at || 0)) / 1000);
@@ -205,6 +206,13 @@ function syncAudio() {
   };
   if (audio.src !== src) { audio.src = src; audio.addEventListener('loadedmetadata', start, { once: true }); audio.load(); }
   else start();
+}
+let rampT = 0;
+function rampVol(to) {
+  clearInterval(rampT);
+  const from = audio.volume, t0 = performance.now(), dur = Math.abs(to - from) > 0.05 && !audio.paused ? 1200 : 0;
+  if (!dur) { audio.volume = to; return; }
+  rampT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / dur); audio.volume = clamp(from + (to - from) * k, 0, 1); if (k >= 1) clearInterval(rampT); }, 50);
 }
 // faixa acabou (sem repetir): o Mestre passa para a próxima
 audio.addEventListener('ended', () => {
@@ -228,14 +236,6 @@ function badge() {
   b.classList.toggle('on', !!(m.playing && curTrack()));
   b.classList.toggle('warn', needClick && !!m.playing);
   b.title = needClick && m.playing ? 'Clique para ouvir a trilha sonora (o navegador bloqueou o som)' : m.playing && curTrack() ? `Tocando: ${curTrack().name}` : 'Trilha sonora';
-}
-async function uploadAudio(file) {
-  if (!file) return null;
-  if (file.size > 75 * 1024 * 1024) { toast('Áudio muito grande (máx. 75 MB)', 'err'); return null; }
-  const type = file.type || (/\.mp3$/i.test(file.name) ? 'audio/mpeg' : /\.ogg$/i.test(file.name) ? 'audio/ogg' : /\.wav$/i.test(file.name) ? 'audio/wav' : /\.m4a$/i.test(file.name) ? 'audio/mp4' : /\.flac$/i.test(file.name) ? 'audio/flac' : '');
-  const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': type }, body: file });
-  if (!r.ok) { toast(await r.text(), 'err'); return null; }
-  return (await r.json()).url;
 }
 function pickFiles(accept) {
   return new Promise((res) => {
@@ -357,7 +357,7 @@ function helpWin() {
   const el = document.createElement('div');
   el.id = 'helpwin';
   el.innerHTML = `<div class="hbox"><div class="mhead"><h3>⌨ ATALHOS · Omni VTT ${VERSION}</h3><button class="x" title="Fechar">✕</button></div>
-    <div class="fxopts"><b>Efeitos:</b>${[['dice', '🎲 Dados animados'], ['cine', '🎬 Cenas e turnos'], ['cinesnd', '🔔 Sons das cenas'], ['weather', '🌧 Clima']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-fx2="${k}" ${LS('fx2.' + k) === '0' ? '' : 'checked'}><span>${n}</span></label>`).join('')}</div>
+    <div class="fxopts"><b>Efeitos:</b>${[['dice', '🎲 Dados animados'], ['cine', '🎬 Cenas e turnos'], ['cinesnd', '🔔 Sons das cenas'], ['weather', '🌧 Clima'], ['dirfx', '⚡ Clarões e tremores']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-fx2="${k}" ${LS('fx2.' + k) === '0' ? '' : 'checked'}><span>${n}</span></label>`).join('')}</div>
     <div class="hcols">${KEYS.filter(([g]) => g !== 'Mestre' || isGM()).map(([g, l]) => `<section><h4>${g}</h4>${l.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join('')}</section>`).join('')}</div></div>`;
   el.onclick = (e) => { if (!e.target.closest('.hbox') || e.target.closest('.x')) el.remove(); };
   el.onchange = (e) => { const k = e.target.dataset.fx2; if (k) { LS('fx2.' + k, e.target.checked ? '1' : '0'); redraw(); } };
@@ -377,7 +377,7 @@ function sessionClock() {
 
 // ----------------------------------------------------------------- barra
 export function initTable2() {
-  fogPanel(); drawPanel(); envPanel(); pauseBanner(); sessionClock(); initDice3d(); initCinema();
+  fogPanel(); drawPanel(); envPanel(); pauseBanner(); sessionClock(); initDice3d(); initCinema(); initDirector();
   const mp = musicPanel();
   const bar = document.createElement('div');
   bar.id = 'topx';
@@ -385,6 +385,7 @@ export function initTable2() {
   const draw = () => {
     bar.innerHTML = `<button id="tb-clock" class="ghost" title="Tempo desta sessão">0:00</button>
       <button id="tb-music" title="Trilha sonora">♫</button>
+      ${dirBar()}
       ${isGM() ? `<button id="tb-show" title="Mostrar uma imagem para todos (handout)">🖼</button><button id="tb-pause" class="${S.world?.paused ? 'on' : ''}" title="Pausar o jogo (Pause)">⏸</button>` : ''}
       <button id="tb-help" title="Atalhos do teclado (?)">?</button>`;
     badge();
@@ -396,8 +397,11 @@ export function initTable2() {
     else if (b.id === 'tb-pause') togglePause();
     else if (b.id === 'tb-show') showImagePrompt();
     else if (b.id === 'tb-help') helpWin();
+    else if (b.id === 'tb-dir') toggleDirector();
+    else if (b.id === 'tb-dstop') send('director.stop');
   };
   on('reset', draw);
+  on('director', draw);
   // rolagens secretas: o cadeado do chat liga/desliga para todas as rolagens deste jogador
   const privBtn = () => { const b = $('#quick [data-priv]'); if (b) { b.classList.toggle('on', !!S.rollPriv); b.title = S.rollPriv ? 'Rolagens SECRETAS ligadas: só você e o Mestre veem. Clique para voltar ao público.' : 'Rolagens secretas: só você e o Mestre veem (ou /gr no chat)'; } };
   $('#quick')?.addEventListener('click', (e) => { if (e.target.closest('[data-priv]')) { S.rollPriv = !S.rollPriv; privBtn(); toast(S.rollPriv ? '🔒 Rolagens secretas: só você e o Mestre veem' : 'Rolagens públicas'); } });
