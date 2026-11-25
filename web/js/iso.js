@@ -65,7 +65,7 @@ export const V = {
   fogStroke: null,
   sketch: null,
   // 2.2 mapa vivo
-  wallK: 'wall', wallDraw: null, wallHover: null, wallSel: null,
+  wallK: 'wall', wallDrag: null, wallChain: null, wallHover: null, wallSel: [], wallEnd: null,
   trigEd: null, trigPaint: null, pickPt: null,
 };
 
@@ -199,40 +199,56 @@ function sketchAt(sc, u, v) {
 
 
 // ------------------------------------------- 2.2: mapa vivo (paredes, portas, janelas, gatilhos)
-const WALLC = { wall: ['#3a3f48', '#8a93a3'], window: ['rgba(120,190,255,.28)', '#9fd4ff'], door: ['#7a4a22', '#d49a5a'], secret: ['rgba(150,90,255,.30)', '#b48cff'] };
+// Paredes como no Foundry: segmentos em qualquer ângulo, com tipo (aparência) e restrições. Ver src/map.rs.
+const WALLC = {
+  wall: ['#3a3f48', '#e6ebf2'], terrain: ['rgba(90,170,80,.35)', '#8fe07f'], invisible: ['rgba(120,190,255,.12)', '#7fd4ff'],
+  ethereal: ['rgba(170,120,255,.25)', '#c9a6ff'], door: ['#7a4a22', '#ffb45a'], secret: ['rgba(150,90,255,.30)', '#c9a6ff'], window: ['rgba(120,190,255,.28)', '#7fd4ff'],
+};
 const WALL_H = 1.7;
 const doorHits = [];
-const SAMP = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]];
-/** Altura do chão num trecho de parede (a maior das células dos dois lados). */
+let lastWallClick = { id: null, t: 0 };
+const isDoor = (w) => !!w && w.door && w.door !== 'none';
+const wOpen = (w) => isDoor(w) && w.ds === 'open';
+const wLocked = (w) => isDoor(w) && w.ds === 'locked';
+/** Altura do chão num ponto de parede (a maior das células em volta). */
 function pieceH(sc, u, v) {
   let h = 0;
-  for (const [dx, dy] of SAMP) { const x = Math.floor(u + dx), y = Math.floor(v + dy); if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) h = Math.max(h, sc.cells[y * sc.w + x][0]); }
+  for (const [dx, dy] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) {
+    const x = Math.floor(u + dx), y = Math.floor(v + dy);
+    if (x >= 0 && y >= 0 && x < sc.w && y < sc.h) h = Math.max(h, sc.cells[y * sc.w + x][0]);
+  }
   return h;
 }
-const fogAll = (sc, u, v) => SAMP.every(([dx, dy]) => hiddenByFog(sc, Math.floor(u + dx), Math.floor(v + dy)));
+const fogAll = (sc, u, v) => [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].every(([dx, dy]) => hiddenByFog(sc, Math.floor(u + dx), Math.floor(v + dy)));
+/** Divide a parede em pedaços de até 1 quadrado (cada um acompanha a altura do chão). */
 function wallPieces(w) {
+  const n = Math.max(1, Math.ceil(Math.hypot(w.x2 - w.x1, w.y2 - w.y1)));
   const out = [];
-  if (w.x1 === w.x2) for (let y = w.y1; y < w.y2; y++) out.push([w.x1, y, w.x1, y + 1]);
-  else for (let x = w.x1; x < w.x2; x++) out.push([x, w.y1, x + 1, w.y1]);
+  for (let i = 0; i < n; i++) out.push([w.x1 + ((w.x2 - w.x1) * i) / n, w.y1 + ((w.y2 - w.y1) * i) / n, w.x1 + ((w.x2 - w.x1) * (i + 1)) / n, w.y1 + ((w.y2 - w.y1) * (i + 1)) / n]);
   return out;
 }
 function doorIcon(x, y, w) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, 11, 0, 7);
-  ctx.fillStyle = w.open ? 'rgba(16,16,20,.78)' : '#2a1a0c'; ctx.fill();
-  ctx.lineWidth = 1.6; ctx.strokeStyle = w.lock ? '#ff5a4a' : w.k === 'secret' ? '#b48cff' : '#ffb45a'; ctx.stroke();
+  ctx.fillStyle = wOpen(w) ? 'rgba(16,16,20,.78)' : '#2a1a0c'; ctx.fill();
+  ctx.lineWidth = 1.6; ctx.strokeStyle = wLocked(w) ? '#ff5a4a' : w.door === 'secret' ? '#c9a6ff' : '#ffb45a'; ctx.stroke();
   ctx.font = '13px "Segoe UI Emoji", "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff'; ctx.fillText(w.lock ? '🔒' : w.open ? '◫' : '🚪', x, y + 0.5);
+  ctx.fillStyle = '#fff'; ctx.fillText(wLocked(w) ? '🔒' : wOpen(w) ? '◫' : '🚪', x, y + 0.5);
   ctx.restore();
 }
+/** Coordenadas da parede, já com a ponta sendo arrastada (prévia). */
+const wallCoords = (id, w) => (V.wallEnd?.id === id ? { ...w, ...(V.wallEnd.end === 1 ? { x1: V.wallEnd.x, y1: V.wallEnd.y } : { x2: V.wallEnd.x, y2: V.wallEnd.y }) } : w);
 function drawWalls(sc) {
   doorHits.length = 0;
   if (!sc.walls) return;
-  const gm = isGM(), flat = is2d(sc);
-  for (const [id, w] of Object.entries(sc.walls)) {
-    const door = w.k === 'door' || w.k === 'secret';
+  const gm = isGM(), flat = is2d(sc), tool = V.tool === 'wall' && gm;
+  for (const [id, w0] of Object.entries(sc.walls)) {
+    const w = wallCoords(id, w0);
+    const door = isDoor(w), open = wOpen(w);
     const [fill, edge] = WALLC[w.k] || WALLC.wall;
-    const sel = V.wallSel === id && V.tool === 'wall';
+    const sel = tool && V.wallSel.includes(id);
+    const ghost = w.k === 'invisible' || w.k === 'ethereal';
+    if (!gm && w.k === 'invisible') continue;
     let shown = false;
     for (const [u1, v1, u2, v2] of wallPieces(w)) {
       const mu = (u1 + u2) / 2, mv = (v1 + v2) / 2;
@@ -241,14 +257,14 @@ function drawWalls(sc) {
       const h = pieceH(sc, mu, mv);
       const b1 = wpt(sc, u1, v1, h), b2 = wpt(sc, u2, v2, h);
       ctx.save();
-      if (door && w.open) {
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = edge; ctx.globalAlpha = 0.75; ctx.lineWidth = 2;
+      if (open || (ghost && !tool && gm)) {
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = edge; ctx.globalAlpha = open ? 0.75 : 0.45; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
-      } else if (flat) {
-        ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 10;
+      } else if (flat || ghost) {
+        ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = ghost ? 6 : 10;
         ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke();
-        ctx.strokeStyle = { wall: '#e6ebf2', window: '#7fd4ff', door: '#ffb45a', secret: '#c9a6ff' }[w.k] || edge; ctx.lineWidth = w.k === 'window' ? 3.5 : 5;
-        if (w.k === 'secret') ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = edge; ctx.lineWidth = w.k === 'window' || ghost ? 3 : 5;
+        if (w.k === 'secret' || ghost) ctx.setLineDash([6, 4]);
         ctx.stroke();
       } else {
         const t1 = wpt(sc, u1, v1, h + WALL_H), t2 = wpt(sc, u2, v2, h + WALL_H);
@@ -260,27 +276,38 @@ function drawWalls(sc) {
       if (sel) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b1[0], b1[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); }
       ctx.restore();
     }
-    if (door && shown) {
-      const mu = (w.x1 + w.x2) / 2, mv = (w.y1 + w.y2) / 2;
-      const p = wpt(sc, mu, mv, pieceH(sc, mu, mv) + (flat ? 0 : WALL_H * 0.55));
+    if (!shown) continue;
+    const mu = (w.x1 + w.x2) / 2, mv = (w.y1 + w.y2) / 2, hm = pieceH(sc, mu, mv);
+    if (tool) {
+      // pontas (arrastáveis) e a seta de "um lado só"
+      for (const [u, v] of [[w.x1, w.y1], [w.x2, w.y2]]) { const p = wpt(sc, u, v, pieceH(sc, u, v)); ctx.beginPath(); ctx.arc(p[0], p[1], sel ? 5 : 3, 0, 7); ctx.fillStyle = sel ? '#ffd23a' : edge; ctx.fill(); }
+      if (w.dir && w.dir !== 'both') {
+        const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1, nx = (w.y2 - w.y1) / L, ny = -(w.x2 - w.x1) / L; // normal à esquerda (y para baixo)
+        const s = w.dir === 'left' ? 1 : -1;
+        const a = wpt(sc, mu, mv, hm), b = wpt(sc, mu + nx * 0.45 * s, mv + ny * 0.45 * s, hm);
+        ctx.save(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        ctx.beginPath(); ctx.arc(b[0], b[1], 3, 0, 7); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.restore();
+      }
+    }
+    if (door) {
+      const p = wpt(sc, mu, mv, hm + (flat ? 0 : WALL_H * 0.55));
       doorHits.push({ id, x: p[0], y: p[1], r: 12 });
       doorIcon(p[0], p[1], w);
     }
   }
 }
 function wallPreview(sc) {
-  if (V.tool !== 'wall' || !isGM() || !V.wallHover) return;
-  const hv = V.wallHover;
+  if (V.tool !== 'wall' || !isGM()) return;
   const dot = (x, y, c) => { const p = wpt(sc, x, y, pieceH(sc, x, y)); ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, 7); ctx.fillStyle = c; ctx.fill(); };
-  if (V.wallDraw) {
-    const a = V.wallDraw;
-    let { x, y } = hv;
-    if (Math.abs(x - a.x) >= Math.abs(y - a.y)) y = a.y; else x = a.x;
-    const p1 = wpt(sc, a.x, a.y, pieceH(sc, a.x, a.y)), p2 = wpt(sc, x, y, pieceH(sc, x, y));
+  const line = (a, b) => {
+    const p1 = wpt(sc, a.x, a.y, pieceH(sc, a.x, a.y)), p2 = wpt(sc, b.x, b.y, pieceH(sc, b.x, b.y));
     ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = (WALLC[V.wallK] || WALLC.wall)[1]; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke(); ctx.restore();
-    dot(a.x, a.y, '#ffd23a'); dot(x, y, '#fff');
-  } else dot(hv.x, hv.y, 'rgba(255,255,255,.8)');
+    dot(a.x, a.y, '#ffd23a'); dot(b.x, b.y, '#fff');
+  };
+  if (V.wallDrag) line(V.wallDrag.a, V.wallDrag.b);
+  else if (V.wallChain && V.wallHover) line(V.wallChain, V.wallHover);
+  else if (V.wallHover && V.wallK !== 'select') dot(V.wallHover.x, V.wallHover.y, 'rgba(255,255,255,.8)');
 }
 function cellQuad(sc, i, inset = 0.05) {
   const x = i % sc.w, y = Math.floor(i / sc.w), h = sc.cells[i]?.[0] || 0;
@@ -313,31 +340,74 @@ function drawTriggers(sc) {
   }
   if (ed) for (const c of ed.cells) poly(cellQuad(sc, c), 'rgba(25,240,255,.28)', '#19f0ff', 1);
 }
+const segDist = (u, v, w) => {
+  const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L = dx * dx + dy * dy || 1e-9;
+  const k = clamp(((u - w.x1) * dx + (v - w.y1) * dy) / L, 0, 1);
+  return Math.hypot(u - w.x1 - k * dx, v - w.y1 - k * dy);
+};
 /** Parede mais perto de um ponto do mapa (para selecionar / escolher porta). */
 export function wallAt(sc, u, v, onlyDoor = false, maxD = 0.3) {
   let best = null, bd = maxD;
   for (const [id, w] of Object.entries(sc.walls || {})) {
-    if (onlyDoor && w.k !== 'door' && w.k !== 'secret') continue;
-    const d = w.x1 === w.x2 ? Math.hypot(u - w.x1, Math.max(0, w.y1 - v, v - w.y2)) : Math.hypot(v - w.y1, Math.max(0, w.x1 - u, u - w.x2));
+    if (onlyDoor && !isDoor(w)) continue;
+    const d = segDist(u, v, w);
     if (d < bd) { bd = d; best = id; }
   }
   return best;
 }
-function wallDown(sc, mx, my) {
+/** Encaixe na grade: vértices e meios (como o Foundry); Shift = livre. */
+const snapW = (sc, u, v, free) => (free ? { x: clamp(Math.round(u * 100) / 100, 0, sc.w), y: clamp(Math.round(v * 100) / 100, 0, sc.h) } : { x: clamp(Math.round(u * 2) / 2, 0, sc.w), y: clamp(Math.round(v * 2) / 2, 0, sc.h) });
+function wallDown(sc, mx, my, ev) {
   const [u, v] = mapPt(sc, mx, my);
-  const vx = clamp(Math.round(u), 0, sc.w), vy = clamp(Math.round(v), 0, sc.h);
-  if (V.wallDraw) {
-    const a = V.wallDraw;
-    let nx = vx, ny = vy;
-    if (Math.abs(vx - a.x) >= Math.abs(vy - a.y)) ny = a.y; else nx = a.x;
-    if (nx !== a.x || ny !== a.y) { send('wall.add', { scene: sc.id, walls: [{ x1: a.x, y1: a.y, x2: nx, y2: ny, k: V.wallK }] }); V.wallDraw = { x: nx, y: ny }; }
-    else V.wallDraw = null; // clicar de novo no mesmo ponto termina
-  } else {
-    const hit = wallAt(sc, u, v);
-    V.wallSel = hit;
-    if (!hit) V.wallDraw = { x: vx, y: vy };
-    emit('wallsel');
+  const sp = snapW(sc, u, v, ev.shiftKey);
+  const hit = wallAt(sc, u, v), now = performance.now();
+  // duplo clique numa parede: configurar (qualquer ferramenta de parede)
+  if (hit && lastWallClick.id === hit && now - lastWallClick.t < 400) {
+    lastWallClick = { id: null, t: 0 }; V.wallDrag = null; V.wallChain = null;
+    if (!V.wallSel.includes(hit)) V.wallSel = [hit];
+    emit('wallcfg', hit); redraw(); return;
   }
+  lastWallClick = { id: hit, t: now };
+  // ponta de uma parede selecionada: arrastar
+  for (const id of V.wallSel) {
+    const w = sc.walls?.[id];
+    if (!w) continue;
+    for (const end of [1, 2]) if (Math.hypot(u - w['x' + end], v - w['y' + end]) < 0.3) { V.wallEnd = { id, end, x: w['x' + end], y: w['y' + end] }; return; }
+  }
+  if (V.wallK === 'select') {
+    if (hit) V.wallSel = ev.shiftKey ? (V.wallSel.includes(hit) ? V.wallSel.filter((x) => x !== hit) : [...V.wallSel, hit]) : [hit];
+    else if (!ev.shiftKey) V.wallSel = [];
+    emit('wallsel'); redraw(); return;
+  }
+  V.wallDrag = { a: V.wallChain || sp, b: sp, chain: !!V.wallChain, sx: mx, sy: my, moved: false };
+  redraw();
+}
+function wallMove(sc, ev) {
+  const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
+  const sp = snapW(sc, u, v, ev.shiftKey);
+  if (V.wallEnd) { V.wallEnd.x = sp.x; V.wallEnd.y = sp.y; redraw(); return; }
+  if (V.wallDrag) {
+    if (Math.hypot(ev.offsetX - V.wallDrag.sx, ev.offsetY - V.wallDrag.sy) > 6) V.wallDrag.moved = true;
+    V.wallDrag.b = sp; redraw(); return;
+  }
+  if (sp.x !== V.wallHover?.x || sp.y !== V.wallHover?.y) { V.wallHover = sp; redraw(); }
+}
+function wallUp(sc, ev) {
+  if (V.wallEnd) {
+    const e = V.wallEnd;
+    V.wallEnd = null;
+    const w = sc.walls?.[e.id];
+    if (w && (w['x' + e.end] !== e.x || w['y' + e.end] !== e.y)) send('wall.update', { scene: sc.id, id: e.id, patch: { ['x' + e.end]: e.x, ['y' + e.end]: e.y } });
+    redraw(); return;
+  }
+  if (!V.wallDrag) return;
+  const { a, b, chain, moved } = V.wallDrag;
+  V.wallDrag = null;
+  if (Math.hypot(b.x - a.x, b.y - a.y) >= 0.1) {
+    send('wall.add', { scene: sc.id, walls: [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y, k: V.wallK }] });
+    // clique a clique (ou Ctrl ao soltar) continua a corrente; arrastar sem Ctrl faz um trecho só
+    V.wallChain = chain || !moved || ev.ctrlKey ? b : null;
+  } else V.wallChain = chain ? null : b; // clique parado começa a corrente; no mesmo ponto termina
   redraw();
 }
 export function doorAt(mx, my) {
@@ -347,8 +417,13 @@ export function doorAt(mx, my) {
 function toggleDoor(sc, id) {
   const w = sc.walls?.[id];
   if (!w) return;
-  if (w.lock && !isGM()) { toast('🔒 A porta está trancada', 'err'); return; }
-  send('wall.door', { scene: sc.id, id, open: !w.open });
+  if (wLocked(w) && !isGM()) { toast('🔒 A porta está trancada', 'err'); return; }
+  send('wall.door', { scene: sc.id, id, open: !wOpen(w) });
+}
+/** Mestre, botão direito no 🚪: tranca / destranca (como no Foundry). */
+function lockDoor(sc, id) {
+  const w = sc.walls?.[id];
+  if (w) send('wall.update', { scene: sc.id, id, patch: { ds: wLocked(w) ? 'closed' : 'locked' } });
 }
 function trigPaintCell(cell) {
   const ed = V.trigEd;
@@ -372,6 +447,50 @@ function clickTrig(sc, cell, mx, my) {
   if (!tok) { toast('Você não tem um token nesta cena', 'err'); return true; }
   send('trigger.use', { scene: sc.id, id: t.id, token: tok });
   return true;
+}
+
+window.addEventListener('dblclick', (e) => {
+  if (e.target?.id !== 'stage' || V.tool !== 'wall' || !isGM() || document.querySelector('#wallcfg')) return;
+  const sc = viewScene();
+  if (!sc) return;
+  const [u, v] = mapPt(sc, e.offsetX, e.offsetY), id = wallAt(sc, u, v);
+  if (id) { V.wallChain = null; V.wallDrag = null; emit('wallcfg', id); }
+});
+
+// ------------------------------------------- setas do teclado movem o token selecionado (como no Foundry)
+const held = new Set(), pend = new Set(); // pend: setas apertadas desde o último passo (um toque rápido conta)
+let arrowT = 0, lastArrow = 0;
+window.addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => held.clear());
+function arrowToken(k) {
+  const sc = viewScene(), t = V.sel && sc?.tokens[V.sel];
+  if (!t || !(isGM() || canControl(S.world.actors[t.actor]))) return false;
+  held.add(k); pend.add(k);
+  if (!arrowT) arrowT = setTimeout(arrowStep, 35); // espera um instante para juntar duas setas (diagonal)
+  return true;
+}
+function arrowStep() {
+  arrowT = 0;
+  const wait = 130 - (performance.now() - lastArrow);
+  if (wait > 0) { arrowT = setTimeout(arrowStep, wait); return; }
+  const sc = viewScene(), t = V.sel && sc?.tokens[V.sel];
+  const keys = new Set([...held, ...pend]);
+  pend.clear();
+  if (!t || !keys.size) return;
+  let sx = 0, sy = 0; // direção na tela
+  if (keys.has('arrowleft')) sx--;
+  if (keys.has('arrowright')) sx++;
+  if (keys.has('arrowup')) sy--;
+  if (keys.has('arrowdown')) sy++;
+  if (!sx && !sy) return;
+  // tela → grade: na isométrica "para cima" é a diagonal da grade; depois desfaz o giro da câmera
+  const rx = is2d(sc) ? sx : Math.sign(sx + sy), ry = is2d(sc) ? sy : Math.sign(sy - sx);
+  const [ox, oy] = rot(sc, t.x, t.y);
+  const [nx, ny] = unrot(sc, ox + rx, oy + ry);
+  const x = clamp(nx, 0, sc.w - 1), y = clamp(ny, 0, sc.h - 1);
+  if (x === t.x && y === t.y) return;
+  lastArrow = performance.now();
+  send('token.update', { scene: sc.id, id: t.id, patch: { x, y } });
 }
 
 // ------------------------------------------------- unidades e áreas geométricas
@@ -1626,7 +1745,7 @@ export function setTool(t) {
   if (t !== 'template') document.body.classList.remove('placing');
   cv.style.cursor = t === 'select' ? 'default' : 'crosshair';
   V.fogStroke = null; V.sketch = null;
-  V.wallDraw = null; V.wallSel = null; V.trigPaint = null; V.pickPt = null;
+  V.wallDrag = null; V.wallChain = null; V.wallEnd = null; V.wallSel = []; V.trigPaint = null; V.pickPt = null;
   emit('tool');
   redraw();
 }
@@ -1668,14 +1787,15 @@ function onDown(ev) {
       try { navigator.vibrate?.(25); } catch { /* sem vibração */ }
     }, 550);
   }
-  if (ev.button === 2 && V.tool === 'wall' && V.wallDraw) { V.wallDraw = null; redraw(); return; }
+  if (ev.button === 2 && V.tool === 'wall' && (V.wallChain || V.wallDrag)) { V.wallChain = null; V.wallDrag = null; redraw(); return; }
+  if (ev.button === 2 && isGM()) { const d = doorAt(mx, my); if (d) { lockDoor(sc, d); return; } }
   if (ev.button !== 0) {
     pan = { x: ev.clientX, y: ev.clientY, cx: V.cam.x, cy: V.cam.y, ctx: ev.button === 2 ? { tok: tokenAt(mx, my), cell: pick(sc, mx, my) } : null };
     return;
   }
   const cell = pick(sc, mx, my);
   if (V.pickPt) { const f = V.pickPt; V.pickPt = null; const [u, v] = mapPt(sc, mx, my); f(u, v, cell); cv.style.cursor = V.tool === 'select' ? 'default' : 'crosshair'; redraw(); return; }
-  if (V.tool === 'wall' && isGM()) { wallDown(sc, mx, my); return; }
+  if (V.tool === 'wall' && isGM()) { wallDown(sc, mx, my, ev); return; }
   if (V.tool === 'trig' && isGM()) { if (cell) trigDown(sc, cell, ev); return; }
   if (V.tool === 'select') {
     const d = doorAt(mx, my);
@@ -1812,11 +1932,8 @@ function onMove(ev) {
   const prev = V.hover;
   V.hover = cell;
   if (cell?.i !== prev?.i) redraw();
-  if (V.tool === 'wall') {
-    const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
-    const hp = { x: clamp(Math.round(u), 0, sc.w), y: clamp(Math.round(v), 0, sc.h) };
-    if (hp.x !== V.wallHover?.x || hp.y !== V.wallHover?.y) { V.wallHover = hp; redraw(); }
-  } else if (V.tool === 'select' && !V.drag && !V.pickPt) cv.style.cursor = doorAt(ev.offsetX, ev.offsetY) ? 'pointer' : 'default';
+  if (V.tool === 'wall' && isGM()) wallMove(sc, ev);
+  else if (V.tool === 'select' && !V.drag && !V.pickPt) cv.style.cursor = doorAt(ev.offsetX, ev.offsetY) ? 'pointer' : 'default';
   if (V.trigPaint && cell) trigPaintCell(cell);
   if (V.sketch) {
     const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY);
@@ -1871,6 +1988,7 @@ function onUp(ev) {
   const sc = viewScene();
   edge = null;
   V.trigPaint = null;
+  if (sc && V.tool === 'wall') wallUp(sc, ev || {});
   if (ev?.pointerType === 'touch') {
     touches.delete(ev.pointerId);
     clearTimeout(lp); lp = 0;
@@ -2022,6 +2140,7 @@ function onKey(ev) {
   else if ((k === '-' || k === '_') && !inUI) zoomBy(1 / 1.2);
   else if (k === 'f') fitCamera();
   else if (k === 'h') focusMine();
+  else if (k.startsWith('arrow') && !inUI && !ev.shiftKey && arrowToken(k)) ev.preventDefault(); // setas movem o token selecionado
   else if (k.startsWith('arrow') && !inUI) {
     ev.preventDefault();
     const s = ev.shiftKey ? 240 : 80;
@@ -2045,12 +2164,17 @@ function onKey(ev) {
   else if (k === 'g') { V.grid = !V.grid; redraw(); }
   else if (k === 'c') centerCamera();
   else if (k === 'escape') {
-    if (V.wallDraw || V.pickPt) { V.wallDraw = null; V.pickPt = null; redraw(); return; }
+    if (V.wallChain || V.wallDrag || V.wallEnd || V.pickPt) { V.wallChain = null; V.wallDrag = null; V.wallEnd = null; V.pickPt = null; redraw(); return; }
     if (V.tplPending || V.tplDrag) { V.tplPending = null; V.tplDrag = null; setTool(V.tplPrevTool && V.tplPrevTool !== 'template' ? V.tplPrevTool : 'select'); return; }
     select(null); V.ruler = null; redraw();
   }
   else if (k === 'enter' && V.ruler?.live) { V.ruler.live = false; redraw(); }
   else if (k === ' ' && V.ruler && V.ruler.pts.length) { ev.preventDefault(); moveAlongRuler(); }
+  else if ((k === 'delete' || k === 'backspace') && V.tool === 'wall' && isGM() && V.wallSel.length) {
+    const sc = viewScene();
+    if (sc) send('wall.delete', { scene: sc.id, ids: V.wallSel });
+    V.wallSel = []; emit('wallsel');
+  }
   else if ((k === 'delete' || k === 'backspace') && V.sel) {
     const sc = viewScene();
     const t = sc?.tokens[V.sel];

@@ -28,30 +28,29 @@ export function forgetSeen(id) { seenMem.delete(id); try { localStorage.removeIt
 const isPlayerTok = (t) => { const a = S.world.actors[t.actor]; return !!a?.owner && S.world.users[a.owner]?.role !== 'gm'; };
 const fp = (t) => Math.max(1, Math.round(t.size >= 1 ? t.size : 1));
 
-// Paredes (2.2): parede, porta fechada e porta secreta fechada bloqueiam a vista e a luz; janela e porta aberta, não.
-let SEGS = [];
-function sightSegs(sc) {
-  return Object.values(sc.walls || {}).filter((w) => w.k !== 'window' && !((w.k === 'door' || w.k === 'secret') && w.open));
+// Paredes (como no Foundry): cada parede restringe visão e luz como "normal" (bloqueia), "limited" (só bloqueia
+// com duas no caminho — terreno) ou "none"; porta aberta não restringe; "dir" faz bloquear só de um lado.
+let SIGHT = [], LIGHT = [];
+function wallSegs(sc, key) {
+  return Object.values(sc.walls || {}).filter((w) => w[key] && w[key] !== 'none' && !(w.door && w.door !== 'none' && w.ds === 'open'))
+    .map((w) => ({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, lim: w[key] === 'limited', dir: w.dir || 'both' }));
 }
-function crossWall(ax, ay, bx, by) {
-  for (const w of SEGS) {
-    if (w.x1 === w.x2) {
-      const X = w.x1;
-      if ((ax - X) * (bx - X) >= 0) continue;
-      const y = ay + ((X - ax) / (bx - ax)) * (by - ay);
-      if (y >= w.y1 - 1e-6 && y <= w.y2 + 1e-6) return true;
-    } else {
-      const Y = w.y1;
-      if ((ay - Y) * (by - Y) >= 0) continue;
-      const x = ax + ((Y - ay) / (by - ay)) * (bx - ax);
-      if (x >= w.x1 - 1e-6 && x <= w.x2 + 1e-6) return true;
-    }
+const crs = (ox, oy, ax, ay, px, py) => (ax - ox) * (py - oy) - (ay - oy) * (px - ox);
+const pos = (d) => d >= -1e-9;
+function crossWall(segs, ax, ay, bx, by) {
+  let lim = 0;
+  for (const w of segs) {
+    const d1 = crs(w.x1, w.y1, w.x2, w.y2, ax, ay), d2 = crs(w.x1, w.y1, w.x2, w.y2, bx, by);
+    if (pos(d1) === pos(d2)) continue;
+    if (pos(crs(ax, ay, bx, by, w.x1, w.y1)) === pos(crs(ax, ay, bx, by, w.x2, w.y2))) continue;
+    if ((w.dir === 'left' && !(d1 < 0)) || (w.dir === 'right' && !(d1 > 0))) continue;
+    if (!w.lim || ++lim >= 2) return true;
   }
   return false;
 }
 /** Linha de visão de (ax, ay, altura do olho) até o centro da célula (bx, by). */
-function los(sc, ax, ay, eye, bx, by, wall) {
-  if (SEGS.length && crossWall(ax, ay, bx + 0.5, by + 0.5)) return false;
+function los(sc, ax, ay, eye, bx, by, wall, segs = SIGHT) {
+  if (segs.length && crossWall(segs, ax, ay, bx + 0.5, by + 0.5)) return false;
   const dx = bx + 0.5 - ax, dy = by + 0.5 - ay, d = Math.hypot(dx, dy);
   const n = Math.ceil(d * 2.2);
   let px = -1, py = -1;
@@ -78,7 +77,7 @@ export function computeVision(sc) {
   for (let i = 0; i < sc.cells.length; i += 1) hs = (hs * 31 + sc.cells[i][0] * (i + 7)) | 0;
   const key = [sc.id, S.me?.id, gm, sc.w, sc.h, hs, JSON.stringify(vs), JSON.stringify(sc.walls || null), toks.map((t) => `${t.id}:${t.x},${t.y},${t.elev | 0},${t.light || 0},${t.lightc || ''},${S.world.actors[t.actor]?.owner || ''},${t.size}`).join('|')].join('#');
   if (cache.key === key) return cache.res;
-  SEGS = sightSegs(sc);
+  SIGHT = wallSegs(sc, 'sight'); LIGHT = wallSegs(sc, 'light');
   const N = sc.w * sc.h;
   const H = (x, y) => sc.cells[y * sc.w + x][0];
   // luzes
@@ -98,7 +97,7 @@ export function computeVision(sc) {
         if (d > r + 0.5) continue;
         const i = y * sc.w + x;
         const v = Math.max(0, 1 - Math.pow(Math.max(0, d - 0.5) / r, 2));
-        if (v <= lit[i] || !los(sc, cx, cy, eye, x, y, wall)) continue;
+        if (v <= lit[i] || !los(sc, cx, cy, eye, x, y, wall, LIGHT)) continue;
         lit[i] = v; litc[i] = c;
       }
   }

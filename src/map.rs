@@ -1,10 +1,12 @@
 //! Mapa vivo (2.2): paredes, portas, janelas e portas secretas nas linhas da grade, e gatilhos
 //! (armadilhas, alavancas, teleportes…) em células do mapa.
 //!
-//! Paredes: `Scene.walls = { id: {x1, y1, x2, y2, k, open, lock} }`, segmentos horizontais ou verticais
-//! nos vértices da grade (0..=w, 0..=h). `k`: "wall" (bloqueia passagem e visão), "window" (bloqueia
-//! passagem, deixa ver), "door" (bloqueia fechada) e "secret" (para o jogador é uma parede até ser aberta).
-//! O servidor recusa o movimento de jogador que atravessa parede ou porta fechada (o Mestre passa).
+//! Paredes (como no Foundry): `Scene.walls = { id: {x1, y1, x2, y2, k, move, sight, light, door, ds, dir} }`,
+//! segmentos em qualquer ângulo (0..=w, 0..=h). `k` = tipo/aparência (wall, terrain, invisible, ethereal, door,
+//! secret, window) com restrições padrão (`PRESETS`) que o Mestre pode mudar: movimento normal|none, visão e luz
+//! normal|limited|none (limitada = só bloqueia com duas no caminho), porta none|door|secret, estado
+//! closed|open|locked e direção both|left|right (só bloqueia quem vem de um lado). O movimento do jogador é
+//! checado como no Foundry: o centro do token vai de célula em célula e não pode cruzar parede.
 //!
 //! Gatilhos: `Scene.triggers = { id: {id, name, cells, mode, who, once, used, stop, vis, icon, on, acts} }`.
 //! `mode` "enter" dispara quando um token entra nas células pelo caminho do movimento (calculado aqui);
@@ -22,7 +24,6 @@ pub const MAX_WALLS: usize = 1500;
 pub const MAX_TRIGGERS: usize = 100;
 pub const MAX_ACTS: usize = 12;
 pub const MAX_CELLS: usize = 400;
-const WALL_KINDS: [&str; 4] = ["wall", "door", "window", "secret"];
 
 fn tr(v: &Value, n: usize) -> String {
     v.as_str().unwrap_or("").chars().take(n).collect()
@@ -32,71 +33,149 @@ fn b(v: &Value, def: bool) -> bool {
 }
 
 // ================================================================= paredes
+/// Tipos de parede (como as ferramentas de parede do Foundry) e as restrições padrão de cada um:
+/// (tipo, movimento, visão, luz, porta). O tipo também decide a aparência.
+const PRESETS: [(&str, &str, &str, &str, &str); 7] = [
+    ("wall", "normal", "normal", "normal", "none"),
+    ("terrain", "normal", "limited", "limited", "none"),
+    ("invisible", "normal", "none", "none", "none"),
+    ("ethereal", "none", "normal", "normal", "none"),
+    ("door", "normal", "normal", "normal", "door"),
+    ("secret", "normal", "normal", "normal", "secret"),
+    ("window", "normal", "none", "none", "none"),
+];
+const RESTR: [&str; 3] = ["normal", "limited", "none"];
+pub const WALL_FIELDS: [&str; 11] = ["x1", "y1", "x2", "y2", "k", "move", "sight", "light", "door", "ds", "dir"];
+
+fn pick(v: &Value, allowed: &[&str], def: &str) -> String {
+    v.as_str().filter(|s| allowed.contains(s)).unwrap_or(def).to_string()
+}
+
+/// Valida e normaliza uma parede: `{x1, y1, x2, y2, k, move, sight, light, door, ds, dir}` (qualquer ângulo).
+/// Aceita o formato antigo da 2.2 (`k` + `open`/`lock`).
 pub fn clean_wall(v: &Value, w: usize, h: usize) -> Result<Value, String> {
-    let g = |k: &str| v[k].as_f64().map(|x| x.round() as i64).ok_or("Parede sem coordenadas");
-    let (mut x1, mut y1, mut x2, mut y2) = (g("x1")?, g("y1")?, g("x2")?, g("y2")?);
-    if [x1, x2].iter().any(|&x| x < 0 || x > w as i64) || [y1, y2].iter().any(|&y| y < 0 || y > h as i64) {
+    let g = |k: &str| v[k].as_f64().filter(|x| x.is_finite()).map(|x| (x * 100.0).round() / 100.0).ok_or("Parede sem coordenadas");
+    let (x1, y1, x2, y2) = (g("x1")?, g("y1")?, g("x2")?, g("y2")?);
+    if [x1, x2].iter().any(|&x| !(0.0..=w as f64).contains(&x)) || [y1, y2].iter().any(|&y| !(0.0..=h as f64).contains(&y)) {
         return Err("Parede fora do mapa".into());
     }
-    if (x1 == x2) == (y1 == y2) {
-        return Err("A parede precisa ser reta (horizontal ou vertical) e ter tamanho".into());
+    if (x2 - x1).hypot(y2 - y1) < 0.1 {
+        return Err("A parede precisa ter tamanho".into());
     }
-    if x1 > x2 || y1 > y2 {
-        std::mem::swap(&mut x1, &mut x2);
-        std::mem::swap(&mut y1, &mut y2);
-    }
-    let k = v["k"].as_str().unwrap_or("wall");
-    if !WALL_KINDS.contains(&k) {
-        return Err("Tipo de parede inválido".into());
-    }
-    let door = k == "door" || k == "secret";
-    Ok(json!({ "x1": x1, "y1": y1, "x2": x2, "y2": y2, "k": k, "open": door && b(&v["open"], false), "lock": door && b(&v["lock"], false) }))
+    let k = v["k"].as_str().filter(|k| PRESETS.iter().any(|p| p.0 == *k)).unwrap_or("wall");
+    let p = PRESETS.iter().find(|p| p.0 == k).copied().unwrap_or(PRESETS[0]);
+    let door = pick(&v["door"], &["none", "door", "secret"], p.4);
+    let ds = if door == "none" {
+        "closed".to_string()
+    } else if let Some(s) = v["ds"].as_str().filter(|s| ["closed", "open", "locked"].contains(s)) {
+        s.to_string()
+    } else if b(&v["lock"], false) {
+        "locked".into()
+    } else if b(&v["open"], false) {
+        "open".into()
+    } else {
+        "closed".into()
+    };
+    Ok(json!({
+        "x1": x1, "y1": y1, "x2": x2, "y2": y2, "k": k,
+        "move": pick(&v["move"], &["normal", "none"], p.1), "sight": pick(&v["sight"], &RESTR, p.2), "light": pick(&v["light"], &RESTR, p.3),
+        "door": door, "ds": ds, "dir": pick(&v["dir"], &["both", "left", "right"], "both"),
+    }))
+}
+/// Porta aberta: não restringe nada.
+pub fn is_open(w: &Value) -> bool {
+    w["door"] != "none" && w["ds"] == "open"
+}
+/// Converte as paredes gravadas (formato antigo ou com lixo) para o formato atual.
+pub fn migrate_walls(sc: &mut Scene) {
+    let (w, h) = (sc.w, sc.h);
+    sc.walls.retain(|_, wl| match clean_wall(wl, w, h) {
+        Ok(n) => {
+            *wl = n;
+            true
+        }
+        Err(_) => false,
+    });
 }
 
-/// Aresta da grade bloqueada para passagem: (x, y, 0) = entre (x,y) e (x+1,y); (x, y, 1) = entre (x,y) e (x,y+1).
-pub struct Edges(HashSet<(i32, i32, u8)>);
+#[derive(Clone, Copy)]
+struct Seg {
+    a: (f64, f64),
+    b: (f64, f64),
+    /// 0 = os dois lados; 1 = só quem vem da esquerda (de a para b); 2 = só da direita.
+    dir: u8,
+}
+fn cr(o: (f64, f64), a: (f64, f64), p: (f64, f64)) -> f64 {
+    (a.0 - o.0) * (p.1 - o.1) - (a.1 - o.1) * (p.0 - o.0)
+}
+fn pos(x: f64) -> bool {
+    x >= -1e-9
+}
+/// O trajeto p→q atravessa a parede? Em cima da linha conta como de um lado só (nada vaza por quinas).
+fn crosses(p: (f64, f64), q: (f64, f64), s: &Seg) -> bool {
+    let (d1, d2) = (cr(s.a, s.b, p), cr(s.a, s.b, q));
+    if pos(d1) == pos(d2) {
+        return false;
+    }
+    if pos(cr(p, q, s.a)) == pos(cr(p, q, s.b)) {
+        return false;
+    }
+    match s.dir {
+        1 => d1 < 0.0,
+        2 => d1 > 0.0,
+        _ => true,
+    }
+}
 
-pub fn move_edges(sc: &Scene) -> Edges {
-    let mut set = HashSet::new();
+/// Paredes que barram o movimento, indexadas por célula (com folga) para checar cada passo depressa.
+pub struct Blk {
+    segs: Vec<Seg>,
+    grid: Vec<Vec<u32>>,
+    w: i32,
+    h: i32,
+}
+
+pub fn move_block(sc: &Scene) -> Blk {
+    let (w, h) = (sc.w as i32, sc.h as i32);
+    let mut segs = Vec::new();
+    let mut grid = vec![Vec::new(); (w * h).max(0) as usize];
     for wl in sc.walls.values() {
-        let blocks = match wl["k"].as_str().unwrap_or("wall") {
-            "door" | "secret" => !b(&wl["open"], false),
-            _ => true, // parede e janela
-        };
-        if !blocks {
+        if wl["move"] != "normal" || is_open(wl) {
             continue;
         }
-        let c = |k: &str| wl[k].as_i64().unwrap_or(0) as i32;
-        let (x1, y1, x2, y2) = (c("x1"), c("y1"), c("x2"), c("y2"));
-        if x1 == x2 {
-            for y in y1..y2 {
-                set.insert((x1 - 1, y, 0));
-            }
-        } else {
-            for x in x1..x2 {
-                set.insert((x, y1 - 1, 1));
+        let f = |k: &str| wl[k].as_f64().unwrap_or(0.0);
+        let s = Seg { a: (f("x1"), f("y1")), b: (f("x2"), f("y2")), dir: match wl["dir"].as_str() { Some("left") => 1, Some("right") => 2, _ => 0 } };
+        let i = segs.len() as u32;
+        let (x0, x1) = (s.a.0.min(s.b.0).floor() as i32 - 1, s.a.0.max(s.b.0).ceil() as i32);
+        let (y0, y1) = (s.a.1.min(s.b.1).floor() as i32 - 1, s.a.1.max(s.b.1).ceil() as i32);
+        for y in y0.max(0)..=y1.min(h - 1) {
+            for x in x0.max(0)..=x1.min(w - 1) {
+                grid[(y * w + x) as usize].push(i);
             }
         }
+        segs.push(s);
     }
-    Edges(set)
+    Blk { segs, grid, w, h }
 }
 
-impl Edges {
-    fn orth_free(&self, x: i32, y: i32, dx: i32, dy: i32) -> bool {
-        match (dx, dy) {
-            (1, 0) => !self.0.contains(&(x, y, 0)),
-            (-1, 0) => !self.0.contains(&(x - 1, y, 0)),
-            (0, 1) => !self.0.contains(&(x, y, 1)),
-            (0, -1) => !self.0.contains(&(x, y - 1, 1)),
-            _ => true,
-        }
-    }
-    /// Um passo (inclusive diagonal) de um token de lado `s` a partir de (x, y).
+impl Blk {
+    /// Um passo (inclusive diagonal) de um token de lado `s`: o centro vai de célula em célula, como no Foundry.
     pub fn step(&self, x: i32, y: i32, s: i32, dx: i32, dy: i32) -> bool {
-        if dx != 0 && dy != 0 {
-            return (self.step(x, y, s, dx, 0) && self.step(x + dx, y, s, 0, dy)) || (self.step(x, y, s, 0, dy) && self.step(x, y + dy, s, dx, 0));
+        if self.segs.is_empty() {
+            return true;
         }
-        (0..s).all(|i| (0..s).all(|j| self.orth_free(x + i, y + j, dx, dy)))
+        let half = s as f64 / 2.0;
+        let p = (x as f64 + half, y as f64 + half);
+        let q = (p.0 + dx as f64, p.1 + dy as f64);
+        let cell = |pt: (f64, f64)| ((pt.1.floor() as i32).clamp(0, self.h - 1) * self.w + (pt.0.floor() as i32).clamp(0, self.w - 1)) as usize;
+        for c in [cell(p), cell(q)] {
+            for &i in &self.grid[c] {
+                if crosses(p, q, &self.segs[i as usize]) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 }
 
@@ -113,7 +192,7 @@ fn straight(a: (i32, i32), bb: (i32, i32)) -> Vec<(i32, i32)> {
 }
 
 /// Menor caminho em 8 direções que respeita as paredes.
-fn bfs(e: &Edges, w: i32, h: i32, s: i32, a: (i32, i32), bb: (i32, i32)) -> Option<Vec<(i32, i32)>> {
+fn bfs(e: &Blk, w: i32, h: i32, s: i32, a: (i32, i32), bb: (i32, i32)) -> Option<Vec<(i32, i32)>> {
     let idx = |p: (i32, i32)| (p.1 * w + p.0) as usize;
     let mut prev = vec![u32::MAX; (w * h) as usize];
     let mut q = VecDeque::new();
@@ -247,16 +326,23 @@ fn active(tg: &Value) -> bool {
     b(&tg["on"], true) && !(b(&tg["once"], true) && b(&tg["used"], false))
 }
 
-/// O que o jogador sabe das paredes: porta secreta fechada é parede; aberta vira porta.
+/// O que o jogador recebe das paredes: porta secreta fechada vira parede comum; paredes que não afetam
+/// nada do que ele vê (invisíveis) nem vão.
 pub fn player_walls(walls: &BTreeMap<String, Value>) -> Value {
     let mut o = serde_json::Map::new();
     for (id, wl) in walls {
+        if wl["sight"] == "none" && wl["light"] == "none" && wl["door"] == "none" && wl["k"] != "window" {
+            continue;
+        }
         let mut w2 = wl.clone();
-        if wl["k"] == "secret" {
-            if b(&wl["open"], false) {
+        if wl["door"] == "secret" {
+            if wl["ds"] == "open" {
+                w2["door"] = json!("door");
                 w2["k"] = json!("door");
             } else {
-                w2 = json!({ "x1": wl["x1"], "y1": wl["y1"], "x2": wl["x2"], "y2": wl["y2"], "k": "wall", "open": false, "lock": false });
+                w2["door"] = json!("none");
+                w2["ds"] = json!("closed");
+                w2["k"] = json!("wall");
             }
         }
         o.insert(id.clone(), w2);
@@ -314,7 +400,7 @@ impl World {
             return Ok(MovePlan { x: nx, y: ny, fired: vec![] });
         }
         let s = (tk.size.round() as i32).max(1);
-        let e = move_edges(sc);
+        let e = move_block(sc);
         let aboard = tk.conds.iter().any(|c| c == "VEI"); // a bordo de um veículo: anda com ele
         let line = straight(a, bb);
         let free = line.windows(2).all(|p| e.step(p[0].0, p[0].1, s, p[1].0 - p[0].0, p[1].1 - p[0].1));
@@ -428,16 +514,16 @@ impl World {
             "door" => {
                 let sc = self.scenes.get_mut(sid).ok_or("Cena não encontrada")?;
                 let wl = sc.walls.get_mut(a["wall"].as_str().unwrap_or("")).ok_or("a porta foi apagada")?;
-                if wl["k"] != "door" && wl["k"] != "secret" {
+                if wl["door"] == "none" {
                     return Err("o alvo não é uma porta".into());
                 }
-                match a["op"].as_str().unwrap_or("toggle") {
-                    "open" => wl["open"] = json!(true),
-                    "close" => wl["open"] = json!(false),
-                    "lock" => wl["lock"] = json!(true),
-                    "unlock" => wl["lock"] = json!(false),
-                    _ => wl["open"] = json!(!b(&wl["open"], false)),
-                }
+                let ds = match a["op"].as_str().unwrap_or("toggle") {
+                    "open" => "open",
+                    "close" | "unlock" => "closed",
+                    "lock" => "locked",
+                    _ => if wl["ds"] == "open" { "closed" } else { "open" },
+                };
+                wl["ds"] = json!(ds);
                 outs.extend(self.walls_out(sid));
             }
             "reveal" => {
@@ -493,10 +579,21 @@ impl World {
                 let sc = self.scenes.get_mut(&sid).ok_or("Cena não encontrada")?;
                 let (w, h) = (sc.w, sc.h);
                 let wl = sc.walls.get_mut(m["id"].as_str().unwrap_or("")).ok_or("Parede não encontrada")?;
+                let patch = m["patch"].as_object().ok_or("Alteração inválida")?;
                 let mut nv = wl.clone();
-                for k in ["k", "open", "lock"] {
-                    if let Some(v) = m["patch"].get(k) {
-                        nv[k] = v.clone();
+                // trocar o tipo volta as restrições para as do tipo (a menos que venham junto)
+                if patch.contains_key("k") {
+                    if let Some(o) = nv.as_object_mut() {
+                        for f in ["move", "sight", "light", "door"] {
+                            if !patch.contains_key(f) {
+                                o.remove(f);
+                            }
+                        }
+                    }
+                }
+                for (k, v) in patch {
+                    if WALL_FIELDS.contains(&k.as_str()) {
+                        nv[k.as_str()] = v.clone();
                     }
                 }
                 *wl = clean_wall(&nv, w, h)?;
@@ -514,19 +611,29 @@ impl World {
                 }
                 Ok(self.walls_out(&sid))
             }
+            "wall.closeall" => {
+                need_gm()?;
+                let sc = self.scenes.get_mut(&sid).ok_or("Cena não encontrada")?;
+                for wl in sc.walls.values_mut() {
+                    if wl["door"] != "none" && wl["ds"] == "open" {
+                        wl["ds"] = json!("closed");
+                    }
+                }
+                Ok(self.walls_out(&sid))
+            }
             "wall.door" => {
                 // abrir/fechar uma porta: qualquer um (se não estiver trancada); porta secreta fechada o jogador nem vê
                 let open = m["open"].as_bool().unwrap_or(true);
                 let sc = self.scenes.get_mut(&sid).ok_or("Cena não encontrada")?;
                 let wl = sc.walls.get_mut(m["id"].as_str().unwrap_or("")).ok_or("Porta não encontrada")?;
-                let k = wl["k"].as_str().unwrap_or("");
-                if !(k == "door" || (k == "secret" && (gm || b(&wl["open"], false)))) {
+                let d = wl["door"].as_str().unwrap_or("none");
+                if !(d == "door" || (d == "secret" && (gm || wl["ds"] == "open"))) {
                     return Err("Isso não é uma porta".into());
                 }
-                if !gm && b(&wl["lock"], false) {
+                if !gm && wl["ds"] == "locked" {
                     return Err("🔒 A porta está trancada".into());
                 }
-                wl["open"] = json!(open);
+                wl["ds"] = json!(if open { "open" } else { "closed" });
                 Ok(self.walls_out(&sid))
             }
             "trigger.save" => {
@@ -611,11 +718,15 @@ mod tests {
         let t = &w.scenes[sid].tokens["t1"];
         (t.x, t.y)
     }
+    fn add(w: &mut World, sid: &str, wl: Value) -> String {
+        let before: HashSet<String> = w.scenes[sid].walls.keys().cloned().collect();
+        w.apply(&gm(), &json!({ "t": "wall.add", "scene": sid, "walls": [wl] })).unwrap();
+        w.scenes[sid].walls.keys().find(|k| !before.contains(*k)).unwrap().clone()
+    }
     fn wall(w: &mut World, sid: &str, k: &str) -> String {
         // parede vertical em x = 4, de cima a baixo do mapa (separa x ≤ 3 de x ≥ 4)
         let h = w.scenes[sid].h;
-        w.apply(&gm(), &json!({ "t": "wall.add", "scene": sid, "walls": [{ "x1": 4, "y1": 0, "x2": 4, "y2": h, "k": k }] })).unwrap();
-        w.scenes[sid].walls.keys().next().unwrap().clone()
+        add(w, sid, json!({ "x1": 4, "y1": 0, "x2": 4, "y2": h, "k": k }))
     }
 
     #[test]
@@ -631,36 +742,91 @@ mod tests {
     #[test]
     fn contorna_a_parede_quando_da() {
         let (mut w, sid) = world();
-        // parede curta: dá para dar a volta por baixo (y ≥ 5)
-        w.apply(&gm(), &json!({ "t": "wall.add", "scene": &sid, "walls": [{ "x1": 4, "y1": 0, "x2": 4, "y2": 5 }] })).unwrap();
+        add(&mut w, &sid, json!({ "x1": 4, "y1": 0, "x2": 4, "y2": 5 }));
         mv(&mut w, &ana(), &sid, 6, 2).unwrap();
         assert_eq!(pos(&w, &sid), (6, 2));
     }
 
     #[test]
-    fn janela_bloqueia_passagem_e_porta_aberta_deixa() {
+    fn parede_diagonal_bloqueia() {
+        let (mut w, sid) = world();
+        // diagonal de (0,4) a (8,0): fecha o canto do mapa onde está o token (2,2)
+        add(&mut w, &sid, json!({ "x1": 0, "y1": 4, "x2": 8, "y2": 0 }));
+        assert!(mv(&mut w, &ana(), &sid, 6, 1).is_err(), "do outro lado da diagonal");
+        assert!(mv(&mut w, &ana(), &sid, 1, 5).is_err());
+        mv(&mut w, &ana(), &sid, 0, 0).unwrap();
+    }
+
+    #[test]
+    fn janela_eterea_e_porta() {
         let (mut w, sid) = world();
         let id = wall(&mut w, &sid, "window");
-        assert!(mv(&mut w, &ana(), &sid, 6, 2).is_err());
-        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": id, "patch": { "k": "door" } })).unwrap();
+        assert!(mv(&mut w, &ana(), &sid, 6, 2).is_err(), "janela bloqueia a passagem");
+        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "k": "ethereal" } })).unwrap();
+        assert_eq!(w.scenes[&sid].walls[&id]["move"], "none");
+        mv(&mut w, &ana(), &sid, 6, 2).unwrap();
+        mv(&mut w, &gm(), &sid, 2, 2).unwrap();
+        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "k": "door" } })).unwrap();
         assert!(mv(&mut w, &ana(), &sid, 6, 2).is_err(), "porta fechada bloqueia");
-        w.apply(&ana(), &json!({ "t": "wall.door", "scene": &sid, "id": id, "open": true })).unwrap();
+        w.apply(&ana(), &json!({ "t": "wall.door", "scene": &sid, "id": &id, "open": true })).unwrap();
         mv(&mut w, &ana(), &sid, 6, 2).unwrap();
         assert_eq!(pos(&w, &sid), (6, 2));
+    }
+
+    #[test]
+    fn parede_de_um_lado_so() {
+        let (mut w, sid) = world();
+        let h = w.scenes[&sid].h;
+        // de (4,0) para (4,h) a esquerda de quem anda é o lado de x > 4 (y cresce para baixo)
+        let id = add(&mut w, &sid, json!({ "x1": 4, "y1": 0, "x2": 4, "y2": h, "dir": "left" }));
+        mv(&mut w, &ana(), &sid, 6, 2).unwrap();
+        assert!(mv(&mut w, &ana(), &sid, 2, 2).is_err(), "volta bloqueada");
+        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "dir": "both" } })).unwrap();
+        assert!(mv(&mut w, &ana(), &sid, 2, 2).is_err());
     }
 
     #[test]
     fn porta_trancada_e_secreta() {
         let (mut w, sid) = world();
         let id = wall(&mut w, &sid, "door");
-        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "lock": true } })).unwrap();
+        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "ds": "locked" } })).unwrap();
         assert!(w.apply(&ana(), &json!({ "t": "wall.door", "scene": &sid, "id": &id, "open": true })).unwrap_err().contains("trancada"));
-        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "k": "secret", "lock": false } })).unwrap();
-        // para o jogador a porta secreta fechada é uma parede comum
+        w.apply(&gm(), &json!({ "t": "wall.update", "scene": &sid, "id": &id, "patch": { "k": "secret", "ds": "closed" } })).unwrap();
         let snap = w.snapshot_for(&ana());
+        assert_eq!(snap["scenes"][&sid]["walls"][&id]["door"], "none");
         assert_eq!(snap["scenes"][&sid]["walls"][&id]["k"], "wall");
-        assert_eq!(w.snapshot_for(&gm())["scenes"][&sid]["walls"][&id]["k"], "secret");
+        assert_eq!(w.snapshot_for(&gm())["scenes"][&sid]["walls"][&id]["door"], "secret");
         assert!(w.apply(&ana(), &json!({ "t": "wall.door", "scene": &sid, "id": &id, "open": true })).is_err());
+    }
+
+    #[test]
+    fn parede_invisivel_nao_vai_para_o_jogador() {
+        let (mut w, sid) = world();
+        let id = wall(&mut w, &sid, "invisible");
+        assert!(mv(&mut w, &ana(), &sid, 6, 2).is_err());
+        assert!(w.snapshot_for(&ana())["scenes"][&sid]["walls"].get(&id).is_none());
+    }
+
+    #[test]
+    fn formato_antigo_migra() {
+        let (mut w, sid) = world();
+        let sc = w.scenes.get_mut(&sid).unwrap();
+        sc.walls.insert("old1".into(), json!({ "x1": 4, "y1": 0, "x2": 4, "y2": 5, "k": "door", "open": true, "lock": false }));
+        sc.walls.insert("bad1".into(), json!({ "x1": 4 }));
+        w.sanitize();
+        let wl = &w.scenes[&sid].walls["old1"];
+        assert_eq!((wl["door"].as_str(), wl["ds"].as_str(), wl["move"].as_str()), (Some("door"), Some("open"), Some("normal")));
+        assert!(!w.scenes[&sid].walls.contains_key("bad1"));
+    }
+
+    #[test]
+    fn fechar_todas_as_portas() {
+        let (mut w, sid) = world();
+        let id = wall(&mut w, &sid, "door");
+        w.apply(&ana(), &json!({ "t": "wall.door", "scene": &sid, "id": &id, "open": true })).unwrap();
+        assert!(w.apply(&ana(), &json!({ "t": "wall.closeall", "scene": &sid })).is_err());
+        w.apply(&gm(), &json!({ "t": "wall.closeall", "scene": &sid })).unwrap();
+        assert_eq!(w.scenes[&sid].walls[&id]["ds"], "closed");
     }
 
     #[test]
@@ -680,7 +846,6 @@ mod tests {
             assert!(ts.contains(&t), "faltou {t}: {ts:?}");
         }
         assert!(outs.iter().any(|Out(a, v)| v["t"] == "whisper" && matches!(a, Aud::User(u) if u == "p1")));
-        // uma vez só: passar de novo não dispara
         mv(&mut w, &ana(), &sid, 2, 2).unwrap();
         mv(&mut w, &ana(), &sid, 8, 2).unwrap();
         assert_eq!(pos(&w, &sid), (8, 2));
@@ -704,20 +869,22 @@ mod tests {
         let lev = json!({ "id": "lev001", "name": "Alavanca", "mode": "click", "once": false, "cells": [2 * n + 3], "acts": [{ "k": "door", "wall": &door, "op": "toggle" }] });
         w.apply(&gm(), &json!({ "t": "trigger.save", "scene": &sid, "trig": lev })).unwrap();
         w.apply(&ana(), &json!({ "t": "trigger.use", "scene": &sid, "id": "lev001", "token": "t1" })).unwrap();
-        assert_eq!(w.scenes[&sid].walls[&door]["open"], true);
+        assert_eq!(w.scenes[&sid].walls[&door]["ds"], "open");
         mv(&mut w, &ana(), &sid, 6, 2).unwrap();
-        // longe da alavanca não alcança
         assert!(w.apply(&ana(), &json!({ "t": "trigger.use", "scene": &sid, "id": "lev001", "token": "t1" })).unwrap_err().contains("perto"));
     }
 
     #[test]
-    fn valida_gatilho() {
+    fn valida_gatilho_e_parede() {
         let (w, sid) = world();
         let sc = &w.scenes[&sid];
         assert!(clean_trigger(&json!({ "cells": [] }), sc).is_err());
         assert!(clean_trigger(&json!({ "cells": [1], "acts": [{ "k": "script", "code": "x" }] }), sc).is_err());
         assert!(clean_trigger(&json!({ "cells": [1], "acts": [{ "k": "dmg", "f": "abc" }] }), sc).is_err());
         assert!(clean_trigger(&json!({ "cells": [1], "acts": [{ "k": "tp", "x": 999, "y": 0 }] }), sc).is_err());
-        assert!(clean_wall(&json!({ "x1": 0, "y1": 0, "x2": 3, "y2": 3 }), 10, 10).is_err(), "diagonal");
+        assert!(clean_wall(&json!({ "x1": 3, "y1": 3, "x2": 3, "y2": 3 }), 10, 10).is_err(), "sem tamanho");
+        assert!(clean_wall(&json!({ "x1": 0, "y1": 0, "x2": 30, "y2": 3 }), 10, 10).is_err(), "fora do mapa");
+        let d = clean_wall(&json!({ "x1": 0.5, "y1": 0, "x2": 3.25, "y2": 3, "k": "terrain", "sight": "bogus" }), 10, 10).unwrap();
+        assert_eq!((d["sight"].as_str(), d["light"].as_str()), (Some("limited"), Some("limited")));
     }
 }

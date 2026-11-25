@@ -619,6 +619,7 @@ impl World {
             if !sc.fog.is_empty() && sc.fog.len() != sc.w * sc.h {
                 sc.fog.clear();
             }
+            crate::map::migrate_walls(sc);
         }
         if !self.ops.is_object() {
             self.ops = json!({});

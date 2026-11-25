@@ -5,7 +5,6 @@ import { V, redraw, wallAt } from './iso.js';
 import { SNDS, DEF } from './director.js';
 import { $, esc, toast } from './util.js';
 
-const WK = [['wall', '🧱', 'Parede'], ['door', '🚪', 'Porta'], ['window', '🪟', 'Janela'], ['secret', '🕵', 'Secreta']];
 const AK = [['fx', '✨', 'Efeito'], ['msg', '💬', 'Mensagem'], ['roll', '🎲', 'Pedir teste'], ['dmg', '💥', 'Dano'], ['door', '🚪', 'Porta'], ['reveal', '👁', 'Revelar tokens'], ['tp', '🌀', 'Teleporte'], ['seq', '🎬', 'Sequência']];
 const FXK = [['sfx', '🔊 Som'], ['title', '🏷 Título'], ['flash', '⚡ Clarão'], ['shake', '💥 Tremor'], ['black', '⬛ Tela preta']];
 const TO_ALL = [['all', 'Todos'], ['owner', 'Quem ativou'], ['gm', 'Só o Mestre']];
@@ -14,7 +13,7 @@ const ADEF = {
   dmg: { to: 'all', label: 'Dano', f: '2d6' }, door: { wall: '', op: 'toggle' }, reveal: { tokens: [] }, tp: { x: 0, y: 0 }, seq: { id: '' },
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const firstDoor = (sc) => Object.entries(sc.walls || {}).find(([, w]) => w.k === 'door' || w.k === 'secret')?.[0] || '';
+const firstDoor = (sc) => Object.entries(sc.walls || {}).find(([, w]) => w.door && w.door !== 'none')?.[0] || '';
 const TPL = {
   pit: () => ({ name: 'Fosso', icon: '🕳', mode: 'enter', stop: true, once: true, acts: [
     { k: 'fx', to: 'all', step: { k: 'shake', i: 0.8, ms: 700 } }, { k: 'fx', to: 'all', step: { k: 'sfx', snd: 'boom', url: '', vol: 0.8 } },
@@ -35,46 +34,103 @@ const opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(String(v))
 const tokName = (sc, id) => { const t = sc.tokens[id]; return t ? S.world.actors[t.actor]?.name || t.name || '?' : '?'; };
 
 // ============================================================== paredes
+// Barra de ferramentas de parede igual à do Foundry (selecionar + um botão por tipo + fechar portas + limpar)
+// e a janela "Configurar parede" (duplo clique numa parede).
+const WTOOLS = [
+  ['select', '⬚', 'Selecionar paredes', 'Clique numa parede para selecionar (Shift soma). Arraste as pontas amarelas para mover. Del apaga. Duplo clique configura.'],
+  ['wall', '🧱', 'Parede comum', 'Bloqueia movimento, visão e luz.'],
+  ['terrain', '🌿', 'Parede de terreno', 'Visão e luz limitadas: só bloqueia quando há duas no caminho (mato alto, prateleiras).'],
+  ['invisible', '👻', 'Parede invisível', 'Bloqueia só o movimento; os jogadores nem a veem (borda do penhasco, campo de força).'],
+  ['ethereal', '🌫', 'Parede etérea', 'Bloqueia só a visão e a luz; dá para atravessar (cortina, fumaça densa).'],
+  ['door', '🚪', 'Porta', 'Os jogadores abrem e fecham clicando no 🚪. Botão direito no 🚪 (Mestre) tranca.'],
+  ['secret', '🕵', 'Porta secreta', 'Para os jogadores é uma parede comum até você abrir.'],
+  ['window', '🪟', 'Janela', 'Bloqueia o movimento e deixa ver e passar luz.'],
+];
+// restrições padrão de cada tipo (iguais às do servidor, src/map.rs PRESETS): movimento, visão, luz, porta
+const WPRE = { wall: ['normal', 'normal', 'normal', 'none'], terrain: ['normal', 'limited', 'limited', 'none'], invisible: ['normal', 'none', 'none', 'none'], ethereal: ['none', 'normal', 'normal', 'none'], door: ['normal', 'normal', 'normal', 'door'], secret: ['normal', 'normal', 'normal', 'secret'], window: ['normal', 'none', 'none', 'none'] };
+const RS = [['normal', 'Normal'], ['limited', 'Limitada'], ['none', 'Nenhuma']];
 function wallPanel() {
-  const el = document.createElement('div');
-  el.id = 'wallpanel'; el.className = 'panel hidden toolpanel';
-  document.body.append(el);
+  const bar = document.createElement('div');
+  bar.id = 'wallbar'; bar.className = 'hidden';
+  const hint = document.createElement('div');
+  hint.id = 'wallhint'; hint.className = 'hidden';
+  document.body.append(bar, hint);
   const draw = () => {
     const show = V.tool === 'wall' && isGM();
-    el.classList.toggle('hidden', !show);
+    bar.classList.toggle('hidden', !show);
+    hint.classList.toggle('hidden', !show);
     if (!show) return;
     const sc = viewScene();
     if (!sc) return;
-    const walls = Object.values(sc.walls || {}), w = sc.walls?.[V.wallSel];
-    const door = w && (w.k === 'door' || w.k === 'secret');
-    el.innerHTML = `<h3>🧱 PAREDES E PORTAS</h3>
-      <div class="modes m4">${WK.map(([k, i, n]) => `<button data-wk="${k}" class="${V.wallK === k ? 'on' : ''}" title="Traçar: ${n}">${i} ${n}</button>`).join('')}</div>
-      <p class="hint">Clique nos cantos da grade para traçar (sempre reto). Clique de novo no mesmo ponto, botão direito ou Esc termina. Clique numa parede para editá-la.</p>
-      ${w ? `<h4>SELECIONADA</h4><div class="modes m4">${WK.map(([k, i, n]) => `<button data-sk="${k}" class="${w.k === k ? 'on' : ''}" title="Virar ${n}">${i}</button>`).join('')}</div>
-        ${door ? `<label class="chk"><input type="checkbox" data-so="1" ${w.open ? 'checked' : ''}><span>Aberta</span></label> <label class="chk"><input type="checkbox" data-sl="1" ${w.lock ? 'checked' : ''}><span>🔒 Trancada</span></label>` : ''}
-        <div class="row"><button data-wx="del" class="danger">🗑 Apagar esta</button></div>` : ''}
-      <h4>NESTA CENA</h4><p class="hint">${walls.length} trecho(s) · ${walls.filter((x) => x.k === 'door' || x.k === 'secret').length} porta(s)</p>
-      ${walls.length ? '<div class="row"><button data-wx="clear">Apagar todas</button></div>' : ''}
-      <p class="hint"><b>Parede</b> bloqueia passagem e visão · <b>Janela</b> deixa ver, não passar · <b>Porta</b> os jogadores abrem clicando no 🚪 (trancada só você) · <b>Secreta</b> é parede para os jogadores até você abrir.</p>
-      ${sc.vision?.on ? '' : '<p class="hint">As paredes já bloqueiam o movimento. Para esconderem o outro lado, ligue a visão dinâmica:</p><div class="row"><button data-wx="vis">💡 Ligar visão dinâmica</button></div>'}`;
+    const walls = Object.values(sc.walls || {});
+    bar.innerHTML = `${WTOOLS.map(([k, i, n, d]) => `<button data-wk="${k}" class="${V.wallK === k ? 'on' : ''}" title="${esc(n)} — ${esc(d)}">${i}</button>`).join('')}
+      <hr><button data-wx="closeall" title="Fechar todas as portas abertas">⊠</button><button data-wx="clear" title="Apagar todas as paredes da cena">🗑</button>
+      ${sc.vision?.on ? '' : '<button data-wx="vis" class="warn" title="As paredes só escondem o outro lado com a visão dinâmica ligada — clique para ligar">💡</button>'}`;
+    const t = WTOOLS.find((x) => x[0] === V.wallK) || WTOOLS[0];
+    const sel = V.wallSel.filter((id) => sc.walls?.[id]);
+    hint.innerHTML = `<b>${t[1]} ${esc(t[2])}</b> <span>${esc(t[3])}</span>
+      ${V.wallK !== 'select' ? '<small>Arraste para traçar um trecho · clique a clique faz uma corrente (Ctrl ao soltar também) · clique no mesmo ponto, botão direito ou Esc termina · Shift: sem encaixe · encaixa nos cantos e meios da grade</small>' : ''}
+      <small>${walls.length} parede(s) · ${walls.filter((w) => w.door && w.door !== 'none').length} porta(s)${sel.length ? ` · <b>${sel.length} selecionada(s)</b> — <a href="#" data-wx="cfg">configurar</a> · <a href="#" data-wx="del">apagar</a>` : ''}</small>`;
   };
-  el.onclick = (e) => {
-    const b = e.target.closest('button'), sc = viewScene();
+  const act = (e) => {
+    const b = e.target.closest('button, a'), sc = viewScene();
     if (!b || !sc) return;
+    e.preventDefault();
     const d = b.dataset;
-    if (d.wk) { V.wallK = d.wk; draw(); }
-    else if (d.sk && V.wallSel) send('wall.update', { scene: sc.id, id: V.wallSel, patch: { k: d.sk } });
-    else if (d.wx === 'del' && V.wallSel) { send('wall.delete', { scene: sc.id, ids: [V.wallSel] }); V.wallSel = null; }
-    else if (d.wx === 'clear' && confirm('Apagar todas as paredes, portas e janelas desta cena?')) send('wall.delete', { scene: sc.id, all: true });
+    if (d.wk) { V.wallK = d.wk; V.wallChain = null; draw(); redraw(); }
+    else if (d.wx === 'closeall') send('wall.closeall', { scene: sc.id });
+    else if (d.wx === 'clear' && confirm('Apagar todas as paredes, portas e janelas desta cena?')) { send('wall.delete', { scene: sc.id, all: true }); V.wallSel = []; }
     else if (d.wx === 'vis') send('scene.update', { id: sc.id, patch: { vision: { dark: 0, wall: 2, range: 40, ...(sc.vision || {}), on: true } } });
+    else if (d.wx === 'del') { send('wall.delete', { scene: sc.id, ids: V.wallSel }); V.wallSel = []; draw(); }
+    else if (d.wx === 'cfg' && V.wallSel[0]) wallCfg(V.wallSel[0]);
   };
-  el.onchange = (e) => {
-    const sc = viewScene(), d = e.target.dataset;
-    if (!sc || !V.wallSel) return;
-    if (d.so) send('wall.update', { scene: sc.id, id: V.wallSel, patch: { open: e.target.checked } });
-    if (d.sl) send('wall.update', { scene: sc.id, id: V.wallSel, patch: { lock: e.target.checked } });
-  };
+  bar.onclick = act; hint.onclick = act;
   for (const ev of ['tool', 'reset', 'walls', 'wallsel', 'scenes']) on(ev, draw);
+  on('wallcfg', wallCfg);
+}
+/** Janela "Configurar parede" (como a do Foundry). */
+function wallCfg(id) {
+  const sc = viewScene(), w = sc?.walls?.[id];
+  if (!w) return;
+  $('#wallcfg')?.remove();
+  const el = document.createElement('div');
+  el.id = 'wallcfg';
+  const sel = (k, list, cur) => `<select data-k="${k}">${opt(list, cur)}</select>`;
+  const num = (k) => `<input type="number" data-k="${k}" value="${w[k]}" step="0.5" min="0" max="${k[0] === 'x' ? sc.w : sc.h}">`;
+  el.innerHTML = `<div class="wbox"><div class="mhead"><h3>🧱 CONFIGURAR PAREDE</h3><button class="x" data-c="x" title="Fechar">✕</button></div>
+    <label class="fld"><span>Tipo</span>${sel('k', WTOOLS.slice(1).map(([k, i, n]) => [k, `${i} ${n}`]), w.k)}</label>
+    <div class="wco"><span>Ponta A</span>${num('x1')}${num('y1')}<span>Ponta B</span>${num('x2')}${num('y2')}</div>
+    <h4>RESTRIÇÕES</h4>
+    <label class="fld"><span>Movimento</span>${sel('move', [['normal', 'Bloqueia'], ['none', 'Não bloqueia']], w.move)}</label>
+    <label class="fld"><span>Visão</span>${sel('sight', RS, w.sight)}</label>
+    <label class="fld"><span>Luz</span>${sel('light', RS, w.light)}</label>
+    <label class="fld"><span>Direção</span>${sel('dir', [['both', 'Os dois lados'], ['left', 'Só pela esquerda (A→B)'], ['right', 'Só pela direita (A→B)']], w.dir)}</label>
+    <h4>PORTA</h4>
+    <label class="fld"><span>Tipo de porta</span>${sel('door', [['none', 'Nenhuma'], ['door', 'Porta'], ['secret', 'Porta secreta']], w.door)}</label>
+    <label class="fld"><span>Estado</span>${sel('ds', [['closed', 'Fechada'], ['open', 'Aberta'], ['locked', 'Trancada']], w.ds)}</label>
+    <p class="hint">Limitada = só bloqueia quando há duas no caminho. Direção: a parede só bloqueia quem vem daquele lado (a seta amarela no mapa mostra).</p>
+    <div class="row"><button data-c="del" class="danger">🗑 Apagar</button><span class="grow"></span><button data-c="x">Cancelar</button><button data-c="ok" class="primary">💾 Salvar</button></div></div>`;
+  const val = (k) => el.querySelector(`[data-k="${k}"]`).value;
+  el.onchange = (e) => {
+    // trocar o tipo põe as restrições padrão dele (como os botões do Foundry)
+    if (e.target.dataset.k === 'k') { const p = WPRE[e.target.value]; ['move', 'sight', 'light', 'door'].forEach((k, i) => { el.querySelector(`[data-k="${k}"]`).value = p[i]; }); }
+  };
+  // fora da caixa fecha só num clique que começou fora (o 2º clique do duplo clique que abriu não conta)
+  let downOut = false;
+  el.onpointerdown = (e) => { downOut = e.target === el; };
+  el.onclick = (e) => {
+    const c = e.target.closest('[data-c]')?.dataset.c;
+    if (!c && !(e.target === el && downOut)) return;
+    if (c === 'ok') {
+      const patch = { k: val('k'), move: val('move'), sight: val('sight'), light: val('light'), dir: val('dir'), door: val('door'), ds: val('ds') };
+      for (const k of ['x1', 'y1', 'x2', 'y2']) patch[k] = +val(k);
+      send('wall.update', { scene: sc.id, id, patch });
+    } else if (c === 'del') { send('wall.delete', { scene: sc.id, ids: [id] }); V.wallSel = V.wallSel.filter((x) => x !== id); }
+    el.remove();
+  };
+  el.onkeydown = (e) => { if (e.key === 'Escape') el.remove(); else if (e.key === 'Enter') el.querySelector('[data-c=ok]').click(); };
+  document.body.append(el);
+  el.querySelector('select')?.focus();
 }
 
 // ============================================================= gatilhos
@@ -97,7 +153,7 @@ function actParams(sc, a) {
     case 'roll': return to([['owner', 'Quem ativou'], ['gm', 'O Mestre']]) + `<input data-af="label" value="${esc(a.label || '')}" placeholder="Qual teste (ex.: Destreza CD 15)" maxlength="80"><input data-af="f" value="${esc(a.f || '')}" placeholder="1d20" class="dice" maxlength="40">`;
     case 'dmg': return to([['all', 'Todos veem'], ['gm', 'Só o Mestre']]) + `<input data-af="label" value="${esc(a.label || '')}" placeholder="Nome do dano" maxlength="80"><input data-af="f" value="${esc(a.f || '')}" placeholder="2d6" class="dice" maxlength="40">`;
     case 'door': {
-      const doors = Object.entries(sc.walls || {}).filter(([, w]) => w.k === 'door' || w.k === 'secret').map(([id, w]) => [id, `${w.k === 'secret' ? '🕵 Secreta' : '🚪 Porta'} (${w.x1},${w.y1})`]);
+      const doors = Object.entries(sc.walls || {}).filter(([, w]) => w.door && w.door !== 'none').map(([id, w]) => [id, `${w.door === 'secret' ? '🕵 Secreta' : '🚪 Porta'} (${(w.x1 + w.x2) / 2}, ${(w.y1 + w.y2) / 2})`]);
       return `<select data-af="op">${opt([['toggle', 'Abrir/fechar'], ['open', 'Abrir'], ['close', 'Fechar'], ['unlock', 'Destrancar'], ['lock', 'Trancar']], a.op)}</select><select data-af="wall">${opt([['', '— escolha —'], ...doors], a.wall)}</select><button data-tp="door" title="Escolher a porta no mapa">🎯</button>`;
     }
     case 'reveal': {

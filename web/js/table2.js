@@ -11,7 +11,7 @@ import { initMapx } from './mapx.js';
 import { $, esc, toast, pickFile, uploadImage, uploadAudio, clamp } from './util.js';
 
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem('lvtt.' + k); localStorage.setItem('lvtt.' + k, v); } catch { return null; } return null; };
-export const VERSION = '2.2';
+export const VERSION = '2.3';
 
 // ------------------------------------------------------------ painel da névoa
 /** Células em volta dos tokens dos jogadores (raio em quadrados). */
@@ -347,8 +347,8 @@ const togglePause = () => { if (isGM()) send('pause.set', { paused: !S.world?.pa
 
 // --------------------------------------------------------------- atalhos
 const KEYS = [
-  ['Mapa', [['V', 'Selecionar / mover'], ['R', 'Régua (clique: pontos; Espaço move o token pela régua)'], ['P', 'Sinalizar (Mestre + Shift: leva a câmera de todos)'], ['A', 'Área de efeito'], ['D', 'Desenho'], ['L', 'Luz e ambiente (luz do token; Mestre: visão e clima)'], ['T', 'Mirar no token sob o mouse'], ['G', 'Grade'], ['Q / E', 'Girar a câmera'], ['C', 'Centralizar'], ['F', 'Ver o mapa inteiro'], ['H', 'Meu token'], ['+ / −', 'Zoom'], ['Setas', 'Mover a câmera (Shift: mais rápido)'], ['Esc', 'Cancelar / tirar a seleção'], ['Clique no 🚪', 'Abrir / fechar a porta'], ['Clique no 🕹', 'Usar alavanca (com o seu token perto)'], ['Del', 'Apagar o token selecionado']]],
-  ['Mestre', [['M', 'Editor de mapa'], ['N', 'Névoa de guerra'], ['W', 'Paredes, portas e janelas'], ['K', 'Gatilhos e armadilhas'], ['Ctrl+Z', 'Desfazer edição do mapa'], ['Pause', 'Pausar / continuar o jogo']]],
+  ['Mapa', [['V', 'Selecionar / mover'], ['R', 'Régua (clique: pontos; Espaço move o token pela régua)'], ['P', 'Sinalizar (Mestre + Shift: leva a câmera de todos)'], ['A', 'Área de efeito'], ['D', 'Desenho'], ['L', 'Luz e ambiente (luz do token; Mestre: visão e clima)'], ['T', 'Mirar no token sob o mouse'], ['G', 'Grade'], ['Q / E', 'Girar a câmera'], ['C', 'Centralizar'], ['F', 'Ver o mapa inteiro'], ['H', 'Meu token'], ['+ / −', 'Zoom'], ['Setas', 'Mover o token selecionado (duas setas: diagonal); sem token, a câmera'], ['Shift + setas', 'Mover a câmera'], ['Esc', 'Cancelar / tirar a seleção'], ['Clique no 🚪', 'Abrir / fechar a porta'], ['Clique no 🕹', 'Usar alavanca (com o seu token perto)'], ['Del', 'Apagar o token selecionado']]],
+  ['Mestre', [['M', 'Editor de mapa'], ['N', 'Névoa de guerra'], ['W', 'Paredes (como no Foundry): tipos na barra, duplo clique configura, Del apaga'], ['Botão direito no 🚪', 'Trancar / destrancar a porta'], ['K', 'Gatilhos e armadilhas'], ['Ctrl+Z', 'Desfazer edição do mapa'], ['Pause', 'Pausar / continuar o jogo']]],
   ['Mouse', [['Botão direito / do meio', 'Arrastar o mapa'], ['Clique direito num token', 'Mirar'], ['Duplo clique', 'Abrir a ficha'], ['Ctrl + roda', 'Zoom (ou girar uma área)']]],
   ['Chat', [['/r 2d6+3', 'Rolar dados'], ['/r 1d20 # motivo', 'Rolar com descrição'], ['/gr 1d20', 'Rolagem secreta (só você e o Mestre)'], ['🔒', 'Botão do chat: todas as rolagens secretas'], ['?', 'Esta tela']]],
 ];

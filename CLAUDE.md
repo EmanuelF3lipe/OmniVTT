@@ -76,15 +76,22 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   "COMBATE!", holofote de turno / "SUA VEZ"). Liga/desliga por jogador na tela de atalhos (`lvtt.fx2.*`).
 - Barra de cima (`#topx`): relógio da sessão, trilha, Diretor (🎬, e ⏹ enquanto uma sequência roda), mostrar imagem, pausa, atalhos (tecla `?`).
 
-### Mapa vivo (2.2: `src/map.rs` + `web/js/mapx.js` + `iso.js`)
+### Mapa vivo (2.2–2.3: `src/map.rs` + `web/js/mapx.js` + `iso.js`)
 
-- **Paredes**: `Scene.walls = {id: {x1, y1, x2, y2, k, open, lock}}` nos vértices da grade (0..=w, 0..=h), sempre retas.
-  `k`: `wall` (bloqueia passagem e visão), `window` (só a passagem), `door` (bloqueia fechada), `secret` (para o jogador vira
-  `wall` enquanto fechada e `door` aberta — `player_walls`). Ops: `wall.add {walls}`, `wall.update {id, patch}`, `wall.delete
-  {ids | all}` (Mestre) e `wall.door {id, open}` (qualquer um; trancada só o Mestre). Broadcast `walls` (versão do Mestre e dos jogadores).
-- **Movimento**: `token.update` com x/y chama `plan_move`: caminho reto (diagonal primeiro, como a régua); se cruzar parede/porta
-  fechada (`Edges`, arestas por célula), BFS em 8 direções; sem caminho = erro "🧱". Mestre e tokens com a condição `VEI` (a bordo de
-  veículo, andam com ele) não são barrados.
+- **Paredes (como no Foundry, 2.3)**: `Scene.walls = {id: {x1, y1, x2, y2, k, move, sight, light, door, ds, dir}}`, segmentos em
+  qualquer ângulo (0..=w, 0..=h; o cliente encaixa em 0,5 e Shift solta). `k` = tipo/aparência com restrições padrão (`PRESETS` em
+  `map.rs`, espelhado em `WPRE` no `mapx.js`): wall, terrain (visão/luz `limited` = só bloqueia com duas no caminho), invisible
+  (só movimento; nem vai para o jogador), ethereal (só visão/luz), door, secret (para o jogador vira parede comum enquanto não abre),
+  window. `move` normal|none, `sight`/`light` normal|limited|none, `door` none|door|secret, `ds` closed|open|locked (porta aberta
+  não restringe nada), `dir` both|left|right (só bloqueia quem vem daquele lado de A→B; "esquerda" com y para baixo). Formato antigo
+  da 2.2 (`k` + `open`/`lock`) migra no `sanitize` (`migrate_walls`). Ops: `wall.add`, `wall.update {id, patch}` (trocar `k`
+  volta as restrições ao padrão do tipo), `wall.delete {ids | all}`, `wall.closeall` (Mestre) e `wall.door {id, open}` (qualquer um;
+  trancada só o Mestre).
+- **Movimento**: `token.update` com x/y chama `plan_move`: caminho reto (diagonal primeiro); cada passo leva o centro do token de
+  célula em célula e não pode cruzar parede que barra movimento (`Blk`: segmentos indexados por célula; `crosses` conta "em cima da
+  linha" como um lado só, então nada vaza por quinas). Se barrar, BFS em 8 direções; sem caminho = erro "🧱". Mestre e tokens com
+  `VEI` (a bordo de veículo) passam. **Setas do teclado** movem o token selecionado um quadrado (duas setas = diagonal; na isométrica
+  "cima" é a diagonal da grade; desfaz o giro da câmera) pelo mesmo `token.update`; Shift + setas (ou sem token) move a câmera.
 - **Gatilhos**: `Scene.triggers = {id: {name, cells, mode: enter|click, who: pc|any, once, used, stop, vis, icon, on, acts}}`.
   `enter` dispara quando o token *entra* nas células ao longo do caminho (`stop` para o token ali); `click` = alavanca (o jogador
   clica com um token dele a até 1 quadrado: `trigger.use`; o Mestre dispara qualquer um para testar). Ações (`clean_act`, catálogo
@@ -92,8 +99,11 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   no jogador), `dmg` (o servidor rola e põe no chat; **não** aplica na ficha), `door`, `reveal` (tokens ocultos), `tp`, `seq` (sequência do
   Diretor). `to`: all | owner (só quem ativou) | gm. O Mestre recebe `trigger.fired`. Jogadores só recebem os gatilhos com `vis`, sem
   `acts` (`player_triggers`, aplicado em `scene_value` e no `snapshot`).
-- Cliente: ferramentas `wall` (W) e `trig` (K) só do Mestre; clique no ícone 🚪 abre/fecha (`doorHits`), clique no 🕹 usa a alavanca.
-  `vision.js` corta a linha de visão e a luz nas paredes (`crossWall`) — só com a visão dinâmica ligada. `V.pickPt` = escolher um ponto
+- Cliente: ferramenta `wall` (W, só Mestre) tem a barra `#wallbar` (selecionar + um botão por tipo + fechar portas + limpar) e a dica
+  `#wallhint`; arrastar traça um trecho, clique a clique (ou Ctrl ao soltar) faz corrente, botão direito/Esc termina; em "selecionar"
+  as pontas amarelas arrastam; duplo clique abre `#wallcfg` (Configurar parede); Del apaga. Clique no 🚪 abre/fecha (`doorHits`),
+  botão direito no 🚪 (Mestre) tranca. `trig` (K) edita gatilhos; clique no 🕹 usa a alavanca. `vision.js` corta visão e luz nas paredes
+  (`crossWall`, com limitada e direção) — só com a visão dinâmica ligada. `V.pickPt` = escolher um ponto
   no mapa (destino do teleporte, porta da alavanca).
 
 ### Modo Diretor (2.1: `src/director.rs` + `web/js/director.js`)
