@@ -2061,7 +2061,8 @@ function onUp(ev) {
     const d = V.drag;
     V.drag = null;
     if (sc && (d.tx !== d.ox || d.ty !== d.oy)) {
-      send('token.update', { scene: sc.id, id: d.id, patch: { x: d.tx, y: d.ty } });
+      // Mestre + Alt ao soltar: atravessa paredes de propósito (como mover livre no Foundry)
+      send('token.update', { scene: sc.id, id: d.id, patch: { x: d.tx, y: d.ty }, ...(isGM() && ev?.altKey ? { force: true } : {}) });
       if (S.world.combat.active && modOn('overwatch')) overwatchCheck(sc, d);
     }
     redraw();

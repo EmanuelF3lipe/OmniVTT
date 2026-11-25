@@ -89,8 +89,9 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   trancada só o Mestre).
 - **Movimento**: `token.update` com x/y chama `plan_move`: caminho reto (diagonal primeiro); cada passo leva o centro do token de
   célula em célula e não pode cruzar parede que barra movimento (`Blk`: segmentos indexados por célula; `crosses` conta "em cima da
-  linha" como um lado só, então nada vaza por quinas). Se barrar, BFS em 8 direções; sem caminho = erro "🧱". Mestre e tokens com
-  `VEI` (a bordo de veículo) passam. **Setas do teclado** movem o token selecionado um quadrado (duas setas = diagonal; na isométrica
+  linha" como um lado só, então nada vaza por quinas). Se barrar, BFS em 8 direções; sem caminho = erro "🧱". Barra **todos, inclusive o Mestre**;
+  o Mestre atravessa de propósito com Alt ao soltar o token (`token.update {force: true}`, ignorado para jogadores). Passageiro indo
+  para a célula de um token `cveh` (veículo) passa — a condição `VEI` sozinha não. **Setas do teclado** movem o token selecionado um quadrado (duas setas = diagonal; na isométrica
   "cima" é a diagonal da grade; desfaz o giro da câmera) pelo mesmo `token.update`; Shift + setas (ou sem token) move a câmera.
 - **Gatilhos**: `Scene.triggers = {id: {name, cells, mode: enter|click, who: pc|any, once, used, stop, vis, icon, on, acts}}`.
   `enter` dispara quando o token *entra* nas células ao longo do caminho (`stop` para o token ali); `click` = alavanca (o jogador

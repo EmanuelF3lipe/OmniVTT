@@ -987,7 +987,7 @@ impl World {
                     let (w, h) = { let sc = &self.scenes[&sid]; (sc.w as i32, sc.h as i32) };
                     let nx = patch.get("x").and_then(|v| v.as_f64()).map(|v| v as i32).unwrap_or(tk.x).clamp(0, w - 1);
                     let ny = patch.get("y").and_then(|v| v.as_f64()).map(|v| v as i32).unwrap_or(tk.y).clamp(0, h - 1);
-                    Some(self.plan_move(&sid, &id, nx, ny, gm)?)
+                    Some(self.plan_move(&sid, &id, nx, ny, gm && m["force"].as_bool().unwrap_or(false))?)
                 } else {
                     None
                 };

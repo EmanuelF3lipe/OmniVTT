@@ -70,6 +70,7 @@ function wallPanel() {
     const sel = V.wallSel.filter((id) => sc.walls?.[id]);
     hint.innerHTML = `<b>${t[1]} ${esc(t[2])}</b> <span>${esc(t[3])}</span>
       ${V.wallK !== 'select' ? '<small>Arraste para traçar um trecho · clique a clique faz uma corrente (Ctrl ao soltar também) · clique no mesmo ponto, botão direito ou Esc termina · Shift: sem encaixe · encaixa nos cantos e meios da grade</small>' : ''}
+      <small>Os tokens esbarram nas paredes (você também); Alt ao soltar o token atravessa.</small>
       <small>${walls.length} parede(s) · ${walls.filter((w) => w.door && w.door !== 'none').length} porta(s)${sel.length ? ` · <b>${sel.length} selecionada(s)</b> — <a href="#" data-wx="cfg">configurar</a> · <a href="#" data-wx="del">apagar</a>` : ''}</small>`;
   };
   const act = (e) => {

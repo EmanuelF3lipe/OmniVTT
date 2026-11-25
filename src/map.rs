@@ -391,8 +391,9 @@ impl World {
         (self.users.get(&o).map(|u| u.role == Role::Player).unwrap_or(false)).then_some(o)
     }
 
-    /// Caminho do movimento: recusa o jogador que atravessa parede, acha os gatilhos pisados e onde o token para.
-    pub fn plan_move(&self, sid: &str, tid: &str, nx: i32, ny: i32, gm: bool) -> Result<MovePlan, String> {
+    /// Caminho do movimento: recusa quem atravessa parede (inclusive o Mestre, a não ser com `force` — Alt ao soltar),
+    /// acha os gatilhos pisados e onde o token para.
+    pub fn plan_move(&self, sid: &str, tid: &str, nx: i32, ny: i32, force: bool) -> Result<MovePlan, String> {
         let sc = self.scenes.get(sid).ok_or("Cena não encontrada")?;
         let tk = sc.tokens.get(tid).ok_or("Token não encontrado")?;
         let (a, bb) = ((tk.x, tk.y), (nx, ny));
@@ -401,10 +402,14 @@ impl World {
         }
         let s = (tk.size.round() as i32).max(1);
         let e = move_block(sc);
-        let aboard = tk.conds.iter().any(|c| c == "VEI"); // a bordo de um veículo: anda com ele
+        // passageiro indo para onde está um veículo (o veículo já passou pela checagem): anda junto com ele
+        let onto_vehicle = sc.tokens.values().any(|o| {
+            let vs = (o.size.round() as i32).max(1);
+            o.id != tk.id && nx >= o.x && ny >= o.y && nx < o.x + vs && ny < o.y + vs && o.actor.as_ref().and_then(|id| self.actors.get(id)).map(|a| a.kind == "cveh").unwrap_or(false)
+        });
         let line = straight(a, bb);
         let free = line.windows(2).all(|p| e.step(p[0].0, p[0].1, s, p[1].0 - p[0].0, p[1].1 - p[0].1));
-        let path = if gm || aboard || free {
+        let path = if force || onto_vehicle || free {
             line
         } else {
             bfs(&e, sc.w as i32, sc.h as i32, s, a, bb).ok_or("🧱 Uma parede ou porta fechada bloqueia o caminho")?
@@ -730,13 +735,30 @@ mod tests {
     }
 
     #[test]
-    fn parede_bloqueia_o_jogador_e_nao_o_mestre() {
+    fn parede_bloqueia_todos_e_o_mestre_passa_so_com_alt() {
         let (mut w, sid) = world();
         wall(&mut w, &sid, "wall");
         assert!(mv(&mut w, &ana(), &sid, 6, 2).unwrap_err().contains("parede"));
+        assert!(mv(&mut w, &gm(), &sid, 6, 2).unwrap_err().contains("parede"), "o Mestre também esbarra");
         assert_eq!(pos(&w, &sid), (2, 2));
-        mv(&mut w, &gm(), &sid, 6, 2).unwrap();
+        // jogador não consegue forçar
+        assert!(w.apply(&ana(), &json!({ "t": "token.update", "scene": &sid, "id": "t1", "force": true, "patch": { "x": 6, "y": 2 } })).is_err());
+        w.apply(&gm(), &json!({ "t": "token.update", "scene": &sid, "id": "t1", "force": true, "patch": { "x": 6, "y": 2 } })).unwrap();
         assert_eq!(pos(&w, &sid), (6, 2));
+    }
+
+    #[test]
+    fn passageiro_vai_junto_com_o_veiculo() {
+        let (mut w, sid) = world();
+        wall(&mut w, &sid, "wall");
+        w.actors.insert("v1".into(), Actor { id: "v1".into(), kind: "cveh".into(), name: "Carro".into(), owner: None, img: None, data: json!({}) });
+        let car: Token = serde_json::from_value(json!({ "id": "car1", "actor": "v1", "name": "Carro", "x": 6, "y": 2 })).unwrap();
+        w.scenes.get_mut(&sid).unwrap().tokens.insert("car1".into(), car);
+        mv(&mut w, &ana(), &sid, 6, 2).unwrap();
+        assert_eq!(pos(&w, &sid), (6, 2));
+        // mas a condição VEI sozinha não fura parede
+        w.scenes.get_mut(&sid).unwrap().tokens.get_mut("t1").unwrap().conds = vec!["VEI".into()];
+        assert!(mv(&mut w, &ana(), &sid, 2, 2).is_err());
     }
 
     #[test]
