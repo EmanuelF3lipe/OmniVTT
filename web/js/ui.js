@@ -1,5 +1,6 @@
 // Interface: login, barra de ferramentas, editor de mapa, HUD do token e painel lateral.
 import { isSkyBg, placeStars, constellations, drawSky } from './sky.js';
+import { portalStart, portalReveal, portalCancel } from './portal.js';
 import { S, on, emit, send, connect, isGM, viewScene, viewSceneId, canControl, canViewActor } from './net.js';
 import { cask } from './cpr-ui.js';
 import { $, $$, esc, toast, randomId, pickFile, clamp } from './util.js';
@@ -84,7 +85,8 @@ function applyModules() {
 // --------------------------------------------------------------- login
 // A tela inicial (Mundos, Sistemas, Configurações) fica em initHome; aqui só o que vale depois de conectar.
 function initLogin() {
-  on('joinError', (m) => { const e = $('#loginerr'); if (e) e.textContent = m; });
+  on('joinError', (m) => { portalCancel(); const e = $('#loginerr'); if (e) e.textContent = m; });
+  on('reset', portalReveal); // a travessia se abre já dentro da mesa
   on('reset', () => {
     $('#home').classList.add('hidden');
     document.body.classList.toggle('gm', isGM());
@@ -1208,12 +1210,14 @@ function initHome() {
     if (err) err.textContent = '';
     if (f.account) {
       LS('acc', f.account.value);
+      portalStart($('.hportal', home)); // travessia: cobre a entrada, não espera por ela
       return connect({ account: f.account.value, password: f.password.value });
     }
     const name = f.name.value.trim();
     if (!name) return;
     if (!LS('id')) LS('id', randomId());
     LS('name', name); LS('color', f.color.value); LS('gm', f.gm?.checked ? '1' : '0');
+    portalStart($('.hportal', home));
     connect({ id: LS('id'), name, color: f.color.value, gm: !!f.gm?.checked });
   });
   home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });

@@ -179,3 +179,12 @@
   #home .cgrid, #home .sgrid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { #home .hportal { animation: none; } #home .hov.pop, #home .hov.pop .hpanel, #home .hmain.anim .scard, #home .hmain.anim .ccard { animation: none; } }
+
+/* ============================================================= travessia do portal (portal.js) */
+#portalfx { position: fixed; inset: 0; z-index: 3000; pointer-events: none; overflow: hidden; }
+#portalfx i { position: absolute; left: var(--px); top: var(--py); width: 54px; height: 54px; border: 2px solid var(--portal); border-radius: 12px;
+  transform: translate(-50%, -50%) rotate(45deg) scale(1); background: radial-gradient(circle, #b8fff0 0%, var(--portal) 18%, var(--indigo) 55%, var(--abyss) 100%);
+  box-shadow: 0 0 40px var(--portal), 0 0 140px #7a5cff; transition: transform .65s cubic-bezier(.65, 0, .35, 1); }
+#portalfx.grow i { transform: translate(-50%, -50%) rotate(45deg) scale(70); }
+#portalfx.open { opacity: 0; transition: opacity .55s ease-out; }
+#portalfx.open i { filter: brightness(1.8) saturate(.6); transition: filter .55s ease-out; }

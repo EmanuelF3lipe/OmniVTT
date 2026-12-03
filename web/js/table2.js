@@ -358,7 +358,7 @@ function helpWin() {
   const el = document.createElement('div');
   el.id = 'helpwin';
   el.innerHTML = `<div class="hbox"><div class="mhead"><h3>⌨ ATALHOS · Omni VTT ${VERSION}</h3><button class="x" title="Fechar">✕</button></div>
-    <div class="fxopts"><b>Efeitos:</b>${[['dice', '🎲 Dados animados'], ['cine', '🎬 Cenas e turnos'], ['cinesnd', '🔔 Sons das cenas'], ['weather', '🌧 Clima'], ['dirfx', '⚡ Clarões e tremores']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-fx2="${k}" ${LS('fx2.' + k) === '0' ? '' : 'checked'}><span>${n}</span></label>`).join('')}</div>
+    <div class="fxopts"><b>Efeitos:</b>${[['dice', '🎲 Dados animados'], ['cine', '🎬 Cenas e turnos'], ['cinesnd', '🔔 Sons das cenas'], ['weather', '🌧 Clima'], ['portal', '🌀 Travessia'], ['dirfx', '⚡ Clarões e tremores']].map(([k, n]) => `<label class="chk"><input type="checkbox" data-fx2="${k}" ${LS('fx2.' + k) === '0' ? '' : 'checked'}><span>${n}</span></label>`).join('')}</div>
     <div class="hcols">${KEYS.filter(([g]) => g !== 'Mestre' || isGM()).map(([g, l]) => `<section><h4>${g}</h4>${l.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join('')}</section>`).join('')}</div></div>`;
   el.onclick = (e) => { if (!e.target.closest('.hbox') || e.target.closest('.x')) el.remove(); };
   el.onchange = (e) => { const k = e.target.dataset.fx2; if (k) { LS('fx2.' + k, e.target.checked ? '1' : '0'); redraw(); } };
