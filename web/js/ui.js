@@ -1,5 +1,5 @@
 // Interface: login, barra de ferramentas, editor de mapa, HUD do token e painel lateral.
-import { isSkyBg } from './sky.js';
+import { isSkyBg, placeStars, constellations, drawSky } from './sky.js';
 import { S, on, emit, send, connect, isGM, viewScene, viewSceneId, canControl, canViewActor } from './net.js';
 import { cask } from './cpr-ui.js';
 import { $, $$, esc, toast, randomId, pickFile, clamp } from './util.js';
@@ -1012,7 +1012,9 @@ const SYSNAME = { lancer: 'LANCER', shadowops: 'SHADOW OPS', cyberpunk: 'CYBERPU
 const sysArt = (x) => `<div class="sysart ${x.id}">${x.art ? `<img src="${x.art}" alt="">` : `<span class="glyph">${x.glyph}</span>`}</div>`;
 function initHome() {
   const home = $('#home');
-  const st = { tab: LS('htab') || 'worlds', info: {}, panel: null, q: '', fsys: '', anim: true, pop: false };
+  home.innerHTML = '<canvas class="hsky-bg" aria-hidden="true"></canvas><div class="hroot"></div>';
+  const root = $('.hroot', home);
+  const st = { tab: LS('htab') || 'worlds', info: {}, panel: null, q: '', fsys: '', anim: true, pop: false, sel: null };
   const sysOf = (id) => SYSTEMS.find((x) => x.id === (id || 'lancer')) || SYSTEMS[0];
   const api = async (body) => {
     const r = await fetch('/api/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1026,30 +1028,37 @@ function initHome() {
   };
   const worlds = () => (st.info.host ? st.info.tables || [] : st.info.mesa ? [st.info.mesa] : []);
 
-  // ---- mundos
-  const worldCard = (t) => {
-    const x = sysOf(t.system);
-    const open = t.id === st.info.mesa?.id;
-    return `<article class="wcard ${open ? 'open' : ''}" style="--sc:${x.color}">
-      ${sysArt(x)}
-      <div class="wbody"><b title="${esc(t.name)}">${esc(t.name)}</b><small>${esc(x.name)}${t.edition ? ` · regras ${t.edition}` : ''}</small>${open ? '<em class="wtag">ABERTO AGORA</em>' : ''}</div>
-      <div class="wbtns"><button class="primary" data-henter="${t.id}">${open ? 'Entrar' : 'Abrir'}</button>
-        ${st.info.host ? `<button data-hmods="${t.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${t.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${t.id}" title="Apagar">✕</button>`}` : ''}</div>
-    </article>`;
-  };
-  const worldsHTML = () => {
-    const all = worlds();
-    const q = st.q.trim().toLowerCase();
-    const L = all.filter((t) => (!st.fsys || (t.system || 'lancer') === st.fsys) && (!q || t.name.toLowerCase().includes(q)))
-      .sort((a, b) => (b.id === st.info.mesa?.id) - (a.id === st.info.mesa?.id) || a.name.localeCompare(b.name, 'pt'));
-    if (!st.info.host) {
-      return `<div class="hsec-head"><div><h2>Mundo aberto pelo anfitrião</h2><p>Os mundos são criados e abertos no computador do anfitrião. Entre no que está aberto.</p></div></div>
-        <div class="wgrid">${L.map(worldCard).join('') || '<p class="hempty">O anfitrião ainda não abriu nenhum mundo.</p>'}</div>`;
-    }
-    return `<div class="hsec-head"><div><h2>Seus mundos</h2><p>Cada mundo é uma campanha com o seu sistema, cenas, fichas, logins e módulos. Só um fica aberto por vez; abrir outro leva todos os conectados para ele.</p></div>
-        <button class="primary big" data-hnew="1">＋ Criar mundo</button></div>
-      <div class="hfilter"><input type="search" id="hq" placeholder="Buscar mundo…" value="${esc(st.q)}"><div class="hchips"><button data-hf="" class="${st.fsys ? '' : 'on'}">Todos <small>${all.length}</small></button>${SYSTEMS.map((x) => { const n = all.filter((t) => (t.system || 'lancer') === x.id).length; return n ? `<button data-hf="${x.id}" class="${st.fsys === x.id ? 'on' : ''}" style="--sc:${x.color}">${x.name} <small>${n}</small></button>` : ''; }).join('')}</div></div>
-      <div class="wgrid">${L.map(worldCard).join('')}<button class="wcard wnew" data-hnew="1"><span>＋</span><b>Novo mundo</b><small>Escolha o sistema e os módulos</small></button></div>`;
+  // ---- mundos: o céu (cada mundo é uma estrela; a escolhida vira o portal)
+  const visible = (t) => { const q = st.q.trim().toLowerCase(); return (!st.fsys || (t.system || 'lancer') === st.fsys) && (!q || t.name.toLowerCase().includes(q)); };
+  const skyHTML = () => {
+    const all = worlds(), host = !!st.info.host;
+    const ws = all.map((t) => ({ id: t.id, system: t.system || 'lancer' }));
+    const narrow = innerWidth <= 700; // mesmas medidas da caixa .hsky do brand.css
+    const pos = placeStars(ws, Math.max(200, narrow ? innerWidth - 32 : innerWidth - 470), Math.max(160, innerHeight - 64 - (narrow ? 490 : 186))); // todos: o filtro não mexe nas estrelas
+    const filtering = host && all.length > 3; // o filtro só vale quando a barra de filtro aparece
+    const vis = (t) => !filtering || visible(t);
+    const shown = all.filter(vis);
+    if (!shown.some((t) => t.id === st.sel)) st.sel = (shown.find((t) => t.id === st.info.mesa?.id) || shown[0])?.id || null;
+    const sel = all.find((t) => t.id === st.sel);
+    const pct = (v) => (v * 100).toFixed(2);
+    const lines = constellations(shown.map((t) => ({ id: t.id, system: t.system || 'lancer' })), pos)
+      .map(([a, b]) => `<line x1="${pct(pos.get(a).x)}" y1="${pct(pos.get(a).y)}" x2="${pct(pos.get(b).x)}" y2="${pct(pos.get(b).y)}"/>`).join('');
+    const stars = all.map((t) => {
+      const p = pos.get(t.id), x = sysOf(t.system), on = vis(t);
+      return `<button class="hstar${on ? '' : ' off'}${t.id === st.sel ? ' sel' : ''}${t.id === st.info.mesa?.id ? ' open' : ''}" data-hstar="${t.id}" style="left:${pct(p.x)}%;top:${pct(p.y)}%;--sc:${x.color}"${on ? '' : ' tabindex="-1" aria-hidden="true"'} aria-pressed="${t.id === st.sel}"><i></i><b>${esc(t.name)}</b><small>${esc(x.name)}</small></button>`;
+    }).join('');
+    const portal = sel ? `<div class="hportal" style="left:${pct(pos.get(sel.id).x)}%;top:${pct(pos.get(sel.id).y)}%" aria-hidden="true"></div>` : '';
+    const sx = sel && sysOf(sel.system), open = sel && sel.id === st.info.mesa?.id;
+    const card = sel ? `<aside class="hcard" style="--sc:${sx.color}"><small>${esc(sx.name)}${sel.edition ? ` · regras ${sel.edition}` : ''}</small><h2>${esc(sel.name)}</h2>${open ? '<em class="wtag">Aberto agora</em>' : ''}
+      <div class="hcard-btns"><button class="primary big" data-henter="${sel.id}">Atravessar</button>${host ? `<button data-hmods="${sel.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${sel.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${sel.id}" title="Apagar">✕</button>`}` : ''}</div></aside>` : '';
+    const filter = host && all.length > 3 ? `<div class="hfilter"><input type="search" id="hq" placeholder="Buscar mundo…" value="${esc(st.q)}"><div class="hchips"><button data-hf="" class="${st.fsys ? '' : 'on'}">Todos <small>${all.length}</small></button>${SYSTEMS.map((x) => { const n = all.filter((t) => (t.system || 'lancer') === x.id).length; return n ? `<button data-hf="${x.id}" class="${st.fsys === x.id ? 'on' : ''}" style="--sc:${x.color}">${x.name} <small>${n}</small></button>` : ''; }).join('')}</div></div>` : '';
+    const head = host
+      ? `<div class="hsky-head"><div><h1>Para onde agora?</h1><p>Cada estrela é um mundo seu. Escolha uma para atravessar, ou crie um mundo novo.</p></div><div class="hsky-tools">${filter}<button class="primary" data-hnew="1">＋ Criar mundo</button></div></div>`
+      : `<div class="hsky-head"><div><h1>Mundo aberto pelo anfitrião</h1><p>Atravesse o portal para entrar na mesa.</p></div></div>`;
+    const empty = all.length ? (shown.length ? '' : '<div class="hsky-empty"><p>Nenhum mundo com esse filtro.</p></div>')
+      : host ? '<div class="hsky-empty"><p>O céu ainda está vazio.</p><button class="primary big" data-hnew="1">Criar um mundo</button></div>'
+        : '<div class="hsky-empty"><p>O anfitrião ainda não abriu nenhum mundo.</p></div>';
+    return `${head}<div class="hsky${shown.length > 24 ? ' dense' : ''}"><svg class="hsky-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${portal}${stars}</div>${card}${empty}`;
   };
   // ---- sistemas
   const systemsHTML = () => `<div class="hsec-head"><div><h2>Sistemas</h2><p>Os sistemas de jogo que o Omni VTT conhece. Crie um mundo de qualquer um deles.</p></div></div>
@@ -1061,7 +1070,6 @@ function initHome() {
       <section class="ccard"><h3>Animações e sons</h3><p>Pacotes gratuitos de terceiros. Ficam fora do programa: o anfitrião baixa uma vez e eles valem para todos os mundos que os usam.</p>${jb2aBoxHTML('')}</section>
       <section class="ccard"><h3>Endereço para os jogadores</h3>${(st.info.urls || []).length ? st.info.urls.map((u) => `<code class="url">${esc(u)}${/\/\/26\./.test(u) ? ' <small>← Radmin VPN</small>' : ''}</code>`).join('') : '<p>Nenhuma rede local detectada.</p>'}
         <p>Quem estiver na mesma rede abre esse endereço no navegador. Na primeira vez, o Windows pode pedir para liberar o programa no firewall: permita em redes privadas.</p></section>
-      <section class="ccard"><h3>Aparência da tela inicial</h3><div class="hmode">${[['light', '☀', 'Claro'], ['dark', '☾', 'Escuro']].map(([k, i, n]) => `<button data-hmode="${k}" class="${(LS('htheme') || 'light') === k ? 'on' : ''}"><span>${i}</span>${n}</button>`).join('')}</div><p>Vale só para este computador.</p></section>
       <section class="ccard"><h3>Som e visual</h3>
         <label class="hchk"><input type="checkbox" id="hsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos</span></label>
         <label class="hfld"><span>Volume</span><input type="range" id="hvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label>
@@ -1109,10 +1117,10 @@ function initHome() {
   const draw = () => {
     const tabs = [['worlds', 'Mundos'], ['systems', 'Sistemas'], ['config', 'Configurações']];
     if (!tabs.some(([k]) => k === st.tab)) st.tab = 'worlds';
-    home.innerHTML = `<header class="hbar"><div class="hbrand"><img src="logo.png" alt=""><span>OMNI<i>//</i>VTT</span><em class="hver">v${VERSION}</em></div>
+    root.innerHTML = `<header class="hbar"><div class="hbrand"><img src="logo.png" alt=""><span>OMNI</span><em class="hver">v${VERSION}</em></div>
         <nav class="htabs">${tabs.map(([k, n]) => `<button data-ht="${k}" class="${st.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>
         <div class="hwho">${st.info.host ? '<span class="hdot"></span>Anfitrião' : '<span class="hdot rem"></span>Jogador na rede'}</div></header>
-      <main class="hmain ${st.anim ? 'anim' : ''}">${st.tab === 'systems' ? systemsHTML() : st.tab === 'config' ? configHTML() : worldsHTML()}</main>${panelHTML()}`;
+      <main class="hmain ${st.tab === 'worlds' ? 'hm-sky' : ''} ${st.anim ? 'anim' : ''}">${st.tab === 'systems' ? systemsHTML() : st.tab === 'config' ? configHTML() : skyHTML()}</main>${panelHTML()}`;
     st.anim = false;
     if (st.pop) { $('.hov', home)?.classList.add('pop'); st.pop = false; }
     const q = $('#hq', home);
@@ -1138,7 +1146,7 @@ function initHome() {
     const d = b.dataset;
     if (d.ht) { st.tab = d.ht; LS('htab', d.ht); st.panel = null; st.anim = true; return draw(); }
     if (d.hf != null) { st.fsys = d.hf; return draw(); }
-    if (d.hmode) { LS('htheme', d.hmode); home.classList.toggle('dark', d.hmode === 'dark'); return draw(); }
+    if (d.hstar) { st.sel = d.hstar; return draw(); }
     if (d.hclose) { st.panel = null; return draw(); }
     if (d.hnew) { st.tab = 'worlds'; return openNew(d.hnew === '1' ? '' : d.hnew); }
     if (d.hpick) { st.panel.name = $('#hwname', home)?.value || ''; st.panel.sys = d.hpick; st.panel.mods = {}; return draw(); }
@@ -1209,11 +1217,36 @@ function initHome() {
     connect({ id: LS('id'), name, color: f.color.value, gm: !!f.gm?.checked });
   });
   home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });
+  home.addEventListener('dblclick', (e) => { const b = e.target.closest('[data-hstar]'); if (b) enter(b.dataset.hstar); });
+  let rsz = 0;
+  addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (!home.classList.contains('hidden') && st.tab === 'worlds' && !st.panel) draw(); }, 150); });
   document.title = 'Omni VTT';
-  home.classList.toggle('dark', LS('htheme') === 'dark');
-  // a tela inicial é neutra (branco e azul): sem o tema de nenhum sistema até entrar num mundo
+  // a tela inicial é a marca (Noite índigo): sem o tema de nenhum sistema até entrar num mundo
   for (const c of [...document.body.classList]) if (c.startsWith('sys-') || c === 'theme-cosmic') document.body.classList.remove(c);
+  skyLoop(home, () => st.tab === 'worlds');
   refresh();
+}
+
+/** Céu animado atrás da tela inicial: deriva lenta (~20 quadros/s) na aba Mundos; parado nas outras abas,
+ *  com "reduzir movimento" do sistema, com a aba do navegador escondida ou fora da tela inicial. */
+function skyLoop(home, animated) {
+  const cv = $('.hsky-bg', home), cx = cv.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let last = -1e9, painted = '';
+  const frame = (t) => {
+    requestAnimationFrame(frame);
+    if (home.classList.contains('hidden') || document.hidden) return;
+    const dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight, anim = animated() && !still.matches;
+    const key = `${w}x${h}@${dpr}`;
+    if (!anim && painted === key) return;
+    if (anim && t - last < 50) return;
+    last = t;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSky(cx, w, h, 7, anim ? t : 0);
+    painted = anim ? '' : key;
+  };
+  requestAnimationFrame(frame);
 }
 
 // --------------------------------------------------------------- diário
