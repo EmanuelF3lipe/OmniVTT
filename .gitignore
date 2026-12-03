@@ -5,3 +5,5 @@
 *.exe
 *.pdb
 /shadowops-guia.pdf
+/graphify-out
+/.superpowers
