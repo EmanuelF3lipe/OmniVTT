@@ -800,7 +800,7 @@ impl World {
                         h,
                         cells: vec![Cell(0, 0, 0); w * h],
                         tokens: BTreeMap::new(),
-                        bg: "#101826".into(),
+                        bg: String::new(), // vazio = céu estrelado (marca 3.0)
                         templates: BTreeMap::new(),
                         view: if s("view") == "2d" { "2d".into() } else { "iso".into() },
                         img: if m["img"].is_object() && m["img"]["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { m["img"].clone() } else { Value::Null },
@@ -1573,5 +1573,19 @@ impl World {
 
             other => Err(format!("Operação desconhecida: {other}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cena_nova_nasce_com_ceu() {
+        let mut w = World::new();
+        let gm = User { id: "gm1".into(), name: "Mestre".into(), color: "#fff".into(), role: Role::Gm };
+        let outs = w.apply(&gm, &json!({ "t": "scene.create", "name": "X" })).unwrap();
+        let id = outs[0].1["scene"]["id"].as_str().unwrap().to_string();
+        assert_eq!(w.scenes[&id].bg, "", "cena nova usa o céu (bg vazio)");
     }
 }

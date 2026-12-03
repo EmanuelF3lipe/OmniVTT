@@ -1,4 +1,5 @@
 // Interface: login, barra de ferramentas, editor de mapa, HUD do token e painel lateral.
+import { isSkyBg } from './sky.js';
 import { S, on, emit, send, connect, isGM, viewScene, viewSceneId, canControl, canViewActor } from './net.js';
 import { cask } from './cpr-ui.js';
 import { $, $$, esc, toast, randomId, pickFile, clamp } from './util.js';
@@ -213,7 +214,7 @@ function initEditor() {
       <h4>CENA</h4>
       <div class="row"><label class="fld"><span>LARG.</span><input type="number" id="edw" min="4" max="64" value="${sc.w}"></label>
         <label class="fld"><span>ALT.</span><input type="number" id="edh" min="4" max="64" value="${sc.h}"></label><button data-cmd="resize">Redimensionar</button></div>
-      <div class="row"><label class="fld"><span>FUNDO</span><input type="color" id="edbg" value="${/^#[0-9a-f]{6}$/i.test(sc.bg) ? sc.bg : '#101826'}"></label><button data-cmd="undo">↶ Desfazer (Ctrl+Z)</button></div>
+      <div class="row"><label class="fld"><span>FUNDO</span><input type="color" id="edbg" value="${/^#[0-9a-f]{6}$/i.test(sc.bg) && !isSkyBg(sc.bg) ? sc.bg : '#101826'}"></label><label class="chk" title="Céu estrelado em volta do mapa"><input type="checkbox" id="edsky" ${isSkyBg(sc.bg) ? 'checked' : ''}><span>Céu</span></label><button data-cmd="undo">↶ Desfazer (Ctrl+Z)</button></div>
       <p class="hint">Clique e arraste para pintar. Shift + Elevar rebaixa. Cada nível de altura = 1 espaço.</p>`;
   };
   el.onclick = (e) => {
@@ -236,6 +237,7 @@ function initEditor() {
     const t = e.target;
     if (t.dataset.b) V.brush[t.dataset.b] = clamp(+t.value || 0, 0, 20);
     else if (t.id === 'edbg') send('scene.update', { id: viewSceneId(), patch: { bg: t.value } });
+    else if (t.id === 'edsky') send('scene.update', { id: viewSceneId(), patch: { bg: t.checked ? '' : (v => (isSkyBg(v) ? '#1b2236' : v))($('#edbg')?.value || '') } }); // sem céu: uma cor que não conte como céu
     else if (['imcell', 'imx', 'imy'].includes(t.id)) {
       const sc = viewScene();
       if (sc?.img?.url) send('scene.update', { id: sc.id, patch: { img: { url: sc.img.url, cell: +$('#imcell').value || 0, x: +$('#imx').value || 0, y: +$('#imy').value || 0 } } });

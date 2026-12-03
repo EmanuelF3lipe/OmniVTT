@@ -7,6 +7,7 @@ import { M_PER_CELL, soMoveCells, isSOKind } from './so-data.js';
 import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf, statusFx, drawWorldFx, drawOverlayFx } from './fx.js';
 import { drawCprFx } from './cpr-fx.js';
 import { computeVision } from './vision.js';
+import { isSkyBg, drawSky, hashStr } from './sky.js';
 import { drawWeather } from './weather.js';
 import { drawDndFx, initDndFx } from './dnd-fx.js';
 import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
@@ -1416,11 +1417,14 @@ function renderMap(sc, w, h) {
   ctx = wctx;
   ctx.imageSmoothingEnabled = PX === 1;
   ctx.setTransform(ws, 0, 0, ws, 0, 0);
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, /^#[0-9a-f]{6}$/i.test(sc?.bg || '') ? sc.bg : '#101826');
-  g.addColorStop(1, '#04060a');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
+  if (isSkyBg(sc?.bg)) drawSky(ctx, w, h, hashStr(sc?.id || 'omni')); // marca 3.0: o mapa flutua no céu
+  else {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, /^#[0-9a-f]{6}$/i.test(sc.bg) ? sc.bg : '#101826');
+    g.addColorStop(1, '#04060a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
   if (!sc) return;
   ctx.setTransform(ws * z, 0, 0, ws * z, ws * (w / 2 + V.cam.x), ws * (h / 2 + V.cam.y));
   drawMapImage(sc);
