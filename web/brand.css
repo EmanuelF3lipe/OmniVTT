@@ -1,0 +1,28 @@
+/* =====================================================================================
+   Omni VTT 3.0 — marca "Noite índigo"
+   Tokens próprios da marca (nenhum tema de sistema sobrescreve estes nomes) e os estilos das partes
+   de marca: tela inicial (céu de mundos), travessia do portal, barra de cima e as janelas comuns da mesa.
+   Desenho: docs/superpowers/specs/2026-12-03-rebranding-noite-indigo-design.md
+   Fontes: Unbounded e Figtree (SIL OFL, ver fonts/OFL.txt), embutidas — o Omni roda offline.
+   ===================================================================================== */
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/unbounded-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/unbounded-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/unbounded-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 900; font-display: swap; src: url('fonts/unbounded-latin-900-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/figtree-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/figtree-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Figtree'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/figtree-latin-700-normal.woff2') format('woff2'); }
+
+:root {
+  --abyss: #08071c;   /* o fundo mais fundo */
+  --night: #140f3d;   /* fundo de tela */
+  --indigo: #2a1f6b;  /* painéis elevados, brilho do céu */
+  --portal: #6cf0d2;  /* cor da marca: portal, foco, seleção */
+  --ember: #ffb547;   /* ação principal */
+  --mist: #ece8ff;    /* texto */
+  --haze: #b9b0e8;    /* texto secundário */
+  --brand-line: #6cf0d22e;
+  --brand-glass: #140f3dd9;
+  --display: 'Unbounded', 'Segoe UI', sans-serif;
+  --brand-ui: 'Figtree', 'Segoe UI', system-ui, sans-serif;
+}
