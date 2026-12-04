@@ -1052,7 +1052,7 @@ function initHome() {
     const portal = sel ? `<div class="hportal" style="left:${pct(pos.get(sel.id).x)}%;top:${pct(pos.get(sel.id).y)}%" aria-hidden="true"></div>` : '';
     const sx = sel && sysOf(sel.system), open = sel && sel.id === st.info.mesa?.id;
     const card = sel ? `<aside class="hcard" style="--sc:${sx.color}"><small>${esc(sx.name)}${sel.edition ? ` · regras ${sel.edition}` : ''}</small><h2>${esc(sel.name)}</h2>${open ? '<em class="wtag">Aberto agora</em>' : ''}
-      <div class="hcard-btns"><button class="primary big" data-henter="${sel.id}">Atravessar</button>${host ? `<button data-hmods="${sel.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${sel.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${sel.id}" title="Apagar">✕</button>`}` : ''}</div></aside>` : '';
+      <div class="hcard-btns"><button class="primary big" data-henter="${sel.id}"${open || !host ? '' : ' title="Abre este mundo: quem estiver conectado vai junto para ele"'}>${open || !host ? 'Atravessar' : 'Abrir e atravessar'}</button>${host ? `<button data-hmods="${sel.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${sel.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${sel.id}" title="Apagar">✕</button>`}` : ''}</div></aside>` : '';
     const filter = host && all.length > 3 ? `<div class="hfilter"><input type="search" id="hq" placeholder="Buscar mundo…" value="${esc(st.q)}"><div class="hchips"><button data-hf="" class="${st.fsys ? '' : 'on'}">Todos <small>${all.length}</small></button>${SYSTEMS.map((x) => { const n = all.filter((t) => (t.system || 'lancer') === x.id).length; return n ? `<button data-hf="${x.id}" class="${st.fsys === x.id ? 'on' : ''}" style="--sc:${x.color}">${x.name} <small>${n}</small></button>` : ''; }).join('')}</div></div>` : '';
     const head = host
       ? `<div class="hsky-head"><div><h1>Para onde agora?</h1><p>Cada estrela é um mundo seu. Escolha uma para atravessar, ou crie um mundo novo.</p></div><div class="hsky-tools">${filter}<button class="primary" data-hnew="1">＋ Criar mundo</button></div></div>`
@@ -1161,6 +1161,7 @@ function initHome() {
       const r = await api({ action: 'create', name, system: p.sys, edition: p.sys === 'dnd' ? p.ed : undefined, modules: mods });
       if (!r) return;
       st.panel = null;
+      if (r.created) st.sel = r.created; // a estrela nova é a escolhida
       await refresh();
       toast(`Mundo "${name}" criado`);
       if (d.hcreate === 'enter' && r.created) return enter(r.created);
@@ -1221,7 +1222,8 @@ function initHome() {
     connect({ id: LS('id'), name, color: f.color.value, gm: !!f.gm?.checked });
   });
   home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });
-  home.addEventListener('dblclick', (e) => { const b = e.target.closest('[data-hstar]'); if (b) enter(b.dataset.hstar); });
+  // duplo clique entra só no mundo que já está aberto: abrir outro leva todos os conectados junto (isso fica no botão do cartão)
+  home.addEventListener('dblclick', (e) => { const b = e.target.closest('[data-hstar]'); if (b && (!st.info.host || b.dataset.hstar === st.info.mesa?.id)) enter(b.dataset.hstar); });
   let rsz = 0;
   addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (!home.classList.contains('hidden') && st.tab === 'worlds' && !st.panel) draw(); }, 150); });
   document.title = 'Omni VTT';

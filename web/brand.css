@@ -80,6 +80,11 @@
 #home .hsky-lines line { stroke: var(--portal); stroke-opacity: .28; stroke-width: 1; vector-effect: non-scaling-stroke; }
 #home .hstar { position: absolute; z-index: 2; transform: translate(-50%, -5px); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 6px 4px; background: transparent; border: 0; border-radius: 10px; color: var(--mist); white-space: nowrap; }
 #home .hstar:hover:not(:disabled) { color: var(--mist); }
+/* só o ponto recebe o clique (com área ampliada): os nomes, mesmo escondidos, não podem cobrir o ponto de outra estrela */
+#home .hstar { pointer-events: none; }
+#home .hstar i { position: relative; pointer-events: auto; cursor: pointer; }
+#home .hstar i::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
+#home .hstar b, #home .hstar small { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 #home .hstar i { width: 10px; height: 10px; margin-bottom: 6px; border-radius: 50%; background: var(--mist); box-shadow: 0 0 8px #fff, 0 0 0 4px color-mix(in srgb, var(--sc) 30%, transparent); transition: transform .2s, box-shadow .2s; }
 #home .hstar:hover i { transform: scale(1.35); box-shadow: 0 0 14px var(--portal), 0 0 0 5px color-mix(in srgb, var(--sc) 40%, transparent); }
 #home .hstar.open i { background: var(--ember); box-shadow: 0 0 10px var(--ember), 0 0 0 4px #ffb54733; }
