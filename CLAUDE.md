@@ -134,6 +134,15 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   (`crossWall`, com limitada e direção) — só com a visão dinâmica ligada. `V.pickPt` = escolher um ponto
   no mapa (destino do teleporte, porta da alavanca).
 
+### Configurar mapa (`mapx.js` mapCfgPanel + `web/js/mapcal.js` + `iso.js`)
+
+- Painel `#mapcfg` (Mestre), aberto por `emit('mapcfg', {scene, calib})`: botão no topo do Editor de mapa, 🗺 em cada cena da aba
+  CENAS e sozinho ao criar cena com imagem (`mapcfg:pending` com a url). Imagem, quadrado (`img.cell`, 0 = esticar), deslocamento
+  (`img.x/y`) ao vivo (`scene.update` após 150 ms), setas ±1 px (Shift ±¼), "Aplicar tamanho"/"Encaixar na imagem" (`scene.resize`).
+- Calibrar: `startCalib(done)` arma `V.calib`; o arraste desenha a caixa (`calibPreview`), soltar chama `done({u1,v1,u2,v2})`; Esc
+  cancela. `calibrate()` (`mapcal.js`, testado) converte a caixa sobre UM quadrado da imagem em `{cell, x, y, w, h}` (`px = u·cell + x`).
+- `MAX_MAP = 100` (cena até 100×100).
+
 ### Modo Diretor (2.1: `src/director.rs` + `web/js/director.js`)
 
 - `World.director = {seqs: {id: {id, name, steps}}, run}`. Passo = `{at (ms desde o início), k, ...}` de um **catálogo fechado**

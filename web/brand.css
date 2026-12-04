@@ -197,33 +197,33 @@
 /* ============================================================= partes comuns da mesa (qualquer sistema)
    Janelas da mesa com a marca. Seletores de id para vencer os temas (body.sys-* .panel …); fichas, chat, HUD,
    painel lateral e barra de ferramentas do mapa continuam com a cara do sistema. */
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast),
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast),
 #wallcfg .wbox, #trapwin .tbox, #showwin .shbox, #helpwin .hbox {
   background: var(--brand-glass); color: var(--mist); border: 1px solid var(--brand-line); border-radius: 14px;
   box-shadow: 0 18px 50px #000a, inset 0 1px 0 #ffffff0d; backdrop-filter: blur(8px); font-family: var(--brand-ui); clip-path: none; }
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::before,
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::after { display: none; }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) :is(h3, h4) {
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::before,
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::after { display: none; }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) :is(h3, h4) {
   font-family: var(--display); text-transform: none; letter-spacing: .01em; background: none; border: 0; clip-path: none; padding: 0; }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h3 { font-size: 15px; font-weight: 700; color: var(--portal); }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h4 { font-size: 11.5px; font-weight: 600; color: var(--haze); }
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button {
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h3 { font-size: 15px; font-weight: 700; color: var(--portal); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h4 { font-size: 11.5px; font-weight: 600; color: var(--haze); }
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button {
   font: 600 12.5px var(--brand-ui); background: #ffffff0d; border: 1px solid #ffffff1f; color: var(--mist); border-radius: 9px;
   clip-path: none; text-transform: none; letter-spacing: 0; box-shadow: none; text-shadow: none; }
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button:hover:not(:disabled) { border-color: var(--portal); color: var(--portal); background: #6cf0d212; }
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button.on { background: #6cf0d222; border-color: var(--portal); color: var(--portal); }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary { background: var(--ember); border-color: transparent; color: var(--abyss); }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary:hover:not(:disabled) { color: var(--abyss); background: var(--ember); box-shadow: 0 0 18px #ffb54766; }
-:is(#dirpanel, #trigpanel, #wallcfg, #topx) button.danger { background: #ff5a4a24; border-color: #ff5a4a88; color: #ffb1a8; }
-:is(#dirpanel, #trigpanel, #musicpanel, #wallcfg, #showwin, #helpwin) button.x { background: transparent; border-color: transparent; }
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--portal); outline-offset: 1px; }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) :is(input:not([type=checkbox]):not([type=range]):not([type=color]), select, textarea) {
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button:hover:not(:disabled) { border-color: var(--portal); color: var(--portal); background: #6cf0d212; }
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button.on { background: #6cf0d222; border-color: var(--portal); color: var(--portal); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary { background: var(--ember); border-color: transparent; color: var(--abyss); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary:hover:not(:disabled) { color: var(--abyss); background: var(--ember); box-shadow: 0 0 18px #ffb54766; }
+:is(#dirpanel, #mapcfg, #trigpanel, #wallcfg, #topx) button.danger { background: #ff5a4a24; border-color: #ff5a4a88; color: #ffb1a8; }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #wallcfg, #showwin, #helpwin) button.x { background: transparent; border-color: transparent; }
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--portal); outline-offset: 1px; }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) :is(input:not([type=checkbox]):not([type=range]):not([type=color]), select, textarea) {
   background: #08071ca6; border: 1px solid #ffffff24; color: var(--mist); border-radius: 8px; font-family: var(--brand-ui); clip-path: none; }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) :is(input, select, textarea):focus { border-color: var(--portal); }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) input[type=range],
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) input[type=checkbox] { accent-color: var(--portal); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) :is(input, select, textarea):focus { border-color: var(--portal); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) input[type=range],
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #helpwin) input[type=checkbox] { accent-color: var(--portal); }
 :is(#dirpanel, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) :is(.hint, small) { color: var(--haze); }
-:is(#dirpanel, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg) label.fld > span { color: var(--haze); font-family: var(--brand-ui); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg) label.fld > span { color: var(--haze); font-family: var(--brand-ui); }
 #wallhint b, #trapwin small { color: var(--portal); } #wallhint a { color: var(--portal); }
 #trapwin .tbox { border-color: #ff7a5a99; box-shadow: 0 0 40px #ff5a3a44, 0 18px 50px #000a; }
 #helpwin kbd { background: #08071c; border: 1px solid var(--brand-line); color: var(--portal); border-radius: 6px; font-family: Consolas, 'Cascadia Mono', monospace; }
@@ -239,12 +239,23 @@
 #topbar .brand { font: 700 14px var(--display); letter-spacing: .16em; color: var(--portal); text-shadow: 0 0 12px #6cf0d255; }
 #topbar .brand img { filter: drop-shadow(0 0 6px #6cf0d277); }
 #topx button.warn { border-color: var(--ember); color: var(--ember); }
-:is(#dirpanel, #trigpanel, #musicpanel, #wallcfg, #showwin, #helpwin) .mhead { background: none; border-color: var(--brand-line); color: var(--mist); clip-path: none; }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #wallcfg, #showwin, #helpwin) .mhead { background: none; border-color: var(--brand-line); color: var(--mist); clip-path: none; }
 #helpwin .fxopts { background: #08071c80; border-color: var(--brand-line); border-radius: 10px; }
 /* Dentro das janelas da marca, as variáveis que os temas de sistema redefinem voltam para a marca —
    assim todo o CSS dessas janelas (que usa var(--text), var(--panel), var(--accent)…) herda a Noite índigo. */
-:is(#dirpanel, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast, #wallcfg, #trapwin, #showwin, #helpwin, #topx) {
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast, #wallcfg, #trapwin, #showwin, #helpwin, #topx) {
   --bg: #140f3d; --panel: #1a1448; --panel2: #221a58; --line: #3a2f7a; --text: #ece8ff; --dim: #b9b0e8;
   --accent: #6cf0d2; --cyan: #6cf0d2; --ok: #6cf0d2; --heat: #ffb547; --ui: var(--brand-ui); --serif: var(--brand-ui);
   --cut: none; --neon: #6cf0d2; --red: #ff7a6a; --yel: #ffb547; --gold: #ffb547; --parch: #1a1448; --ink: #ece8ff;
   --blood: #ff7a6a; --bone: #ece8ff; --paper: #1a1448; --burn: #ffb547; --grain: none; }
+
+/* ============================================================= Configurar mapa (mapx.js) */
+#mapcfg { position: fixed; top: 52px; right: calc(var(--sw) + 12px); width: 320px; max-height: calc(100vh - 70px); overflow: auto; padding: 12px 14px; z-index: 46; }
+#mapcfg .mhead { display: flex; align-items: center; justify-content: space-between; }
+#mapcfg h3 { margin: 0; } #mapcfg h4 { margin: 12px 0 6px; }
+#mapcfg .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+#mapcfg .mcrow { display: flex; align-items: center; gap: 4px; margin: 5px 0; }
+#mapcfg .mcrow > span { min-width: 64px; font-size: 12px; color: var(--haze); }
+#mapcfg .mcrow input { width: 72px; text-align: center; }
+#mapcfg .mcrow button { width: 28px; padding: 3px 0; }
+#mapcfg .mcrow small { color: var(--haze); font-size: 11px; }

@@ -69,6 +69,7 @@ export const V = {
   // 2.2 mapa vivo
   wallK: 'wall', wallDrag: null, wallChain: null, wallHover: null, wallSel: [], wallEnd: null,
   trigEd: null, trigPaint: null, pickPt: null,
+  calib: null, // Configurar mapa: {done(box), a, b} enquanto o Mestre desenha a caixa de calibração
 };
 
 // ------------------------------------------------- 2.0: névoa de guerra e desenhos
@@ -460,6 +461,18 @@ window.addEventListener('dblclick', (e) => {
   const [u, v] = mapPt(sc, e.offsetX, e.offsetY), id = wallAt(sc, u, v);
   if (id) { V.wallChain = null; V.wallDrag = null; emit('wallcfg', id); }
 });
+
+// ------------------------------------------- calibração da grade (Configurar mapa)
+/** Arma a calibração: o próximo arraste no mapa desenha uma caixa e chama done({u1, v1, u2, v2}) ao soltar. */
+export function startCalib(done) { V.calib = { done, a: null, b: null }; if (cv) cv.style.cursor = 'crosshair'; redraw(); }
+export function stopCalib() { V.calib = null; if (cv) cv.style.cursor = V.tool === 'select' ? 'default' : 'crosshair'; redraw(); }
+function calibPreview(sc) {
+  const c = V.calib;
+  if (!c?.a || !c.b) return;
+  const pts = [[c.a.u, c.a.v], [c.b.u, c.a.v], [c.b.u, c.b.v], [c.a.u, c.b.v]].map(([u, v]) => wpt(sc, u, v, 0));
+  ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#6cf0d2'; ctx.fillStyle = 'rgba(108,240,210,.12)';
+  ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
 
 // ------------------------------------------- setas do teclado movem o token selecionado (como no Foundry)
 const held = new Set(), pend = new Set(); // pend: setas apertadas desde o último passo (um toque rápido conta)
@@ -1485,7 +1498,7 @@ function render() {
     ctx.restore();
     animated = true;
   }
-  drawTriggers(sc); drawWalls(sc); wallPreview(sc);
+  drawTriggers(sc); drawWalls(sc); wallPreview(sc); calibPreview(sc);
   for (const t of Object.values(sc.templates || {})) if (t.kind === 'draw') drawSketch(sc, t);
   if (V.sketch) drawSketch(sc, V.sketch);
   const toks = prepTokens(sc);
@@ -1801,6 +1814,7 @@ function onDown(ev) {
     return;
   }
   const cell = pick(sc, mx, my);
+  if (V.calib && isGM()) { const [u, v] = mapPt(sc, mx, my); V.calib.a = { u, v }; V.calib.b = { u, v }; redraw(); return; }
   if (V.pickPt) { const f = V.pickPt; V.pickPt = null; const [u, v] = mapPt(sc, mx, my); f(u, v, cell); cv.style.cursor = V.tool === 'select' ? 'default' : 'crosshair'; redraw(); return; }
   if (V.tool === 'wall' && isGM()) { wallDown(sc, mx, my, ev); return; }
   if (V.tool === 'trig' && isGM()) { if (cell) trigDown(sc, cell, ev); return; }
@@ -1939,6 +1953,7 @@ function onMove(ev) {
   const prev = V.hover;
   V.hover = cell;
   if (cell?.i !== prev?.i) redraw();
+  if (V.calib?.a) { const [u, v] = mapPt(sc, ev.offsetX, ev.offsetY); V.calib.b = { u, v }; redraw(); return; }
   if (V.tool === 'wall' && isGM()) wallMove(sc, ev);
   else if (V.tool === 'select' && !V.drag && !V.pickPt) cv.style.cursor = doorAt(ev.offsetX, ev.offsetY) ? 'pointer' : 'default';
   if (V.trigPaint && cell) trigPaintCell(cell);
@@ -1995,6 +2010,7 @@ function onUp(ev) {
   const sc = viewScene();
   edge = null;
   V.trigPaint = null;
+  if (V.calib?.a) { const c = V.calib; stopCalib(); c.done({ u1: c.a.u, v1: c.a.v, u2: c.b.u, v2: c.b.v }); return; }
   if (sc && V.tool === 'wall') wallUp(sc, ev || {});
   if (ev?.pointerType === 'touch') {
     touches.delete(ev.pointerId);
@@ -2172,6 +2188,7 @@ function onKey(ev) {
   else if (k === 'g') { V.grid = !V.grid; redraw(); }
   else if (k === 'c') centerCamera();
   else if (k === 'escape') {
+    if (V.calib) { stopCalib(); emit('calibcancel'); return; }
     if (V.wallChain || V.wallDrag || V.wallEnd || V.pickPt) { V.wallChain = null; V.wallDrag = null; V.wallEnd = null; V.pickPt = null; redraw(); return; }
     if (V.tplPending || V.tplDrag) { V.tplPending = null; V.tplDrag = null; setTool(V.tplPrevTool && V.tplPrevTool !== 'template' ? V.tplPrevTool : 'select'); return; }
     select(null); V.ruler = null; redraw();

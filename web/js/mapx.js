@@ -1,9 +1,10 @@
 // Mapa vivo (2.2): painel de paredes/portas/janelas (tecla W) e editor de gatilhos e armadilhas (tecla K),
 // a janela "faça o teste" que a armadilha abre para o jogador e o aviso ao Mestre. Servidor: src/map.rs.
 import { S, on, send, isGM, viewScene } from './net.js';
-import { V, redraw, wallAt } from './iso.js';
+import { V, redraw, wallAt, startCalib, stopCalib, mapImgInfo } from './iso.js';
+import { cellPx, fitDims, calibrate } from './mapcal.js';
 import { SNDS, DEF } from './director.js';
-import { $, esc, toast } from './util.js';
+import { $, esc, toast, pickFile, uploadImage } from './util.js';
 
 const AK = [['fx', '✨', 'Efeito'], ['msg', '💬', 'Mensagem'], ['roll', '🎲', 'Pedir teste'], ['dmg', '💥', 'Dano'], ['door', '🚪', 'Porta'], ['reveal', '👁', 'Revelar tokens'], ['tp', '🌀', 'Teleporte'], ['seq', '🎬', 'Sequência']];
 const FXK = [['sfx', '🔊 Som'], ['title', '🏷 Título'], ['flash', '⚡ Clarão'], ['shake', '💥 Tremor'], ['black', '⬛ Tela preta']];
@@ -32,6 +33,115 @@ const TPL = {
 };
 const opt = (list, cur) => list.map(([v, n]) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(n)}</option>`).join('');
 const tokName = (sc, id) => { const t = sc.tokens[id]; return t ? S.world.actors[t.actor]?.name || t.name || '?' : '?'; };
+
+// ============================================================== configurar mapa
+// Painel "🗺 Configurar mapa" (Mestre): imagem, quadrado em px, deslocamento da grade e tamanho da cena, ao vivo,
+// e a calibração por caixa (mapcal.js). Abre por emit('mapcfg', {scene, calib}).
+function mapCfgPanel() {
+  const el = document.createElement('div');
+  el.id = 'mapcfg'; el.className = 'panel hidden';
+  document.body.append(el);
+  let sid = null, open = false, pendingUrl = null, wantCalib = false, sendT = 0;
+  const scene = () => (sid && S.world?.scenes[sid]) || null;
+  const info = (sc) => (sc?.img?.url ? mapImgInfo(sc.img.url) : null);
+  const ready = (sc) => !!info(sc)?.ready;
+  const draw = () => {
+    const sc = scene();
+    const show = open && !!sc && isGM();
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // não atrapalha quem digita
+    const im = sc.img, inf = info(sc), ok = ready(sc), cell = im?.url ? +im.cell || 0 : 0;
+    const eff = ok ? cellPx(im, sc.w, inf.w) : 0;
+    el.innerHTML = `<div class="mhead"><h3>🗺 Configurar mapa</h3><button class="x" data-mc="close" title="Fechar">✕</button></div>
+      <p class="hint">Cena <b>${esc(sc.name)}</b> · ${sc.w} × ${sc.h} quadrados</p>
+      <h4>Imagem</h4>
+      <div class="row"><button data-mc="img">${im?.url ? 'Trocar imagem' : 'Enviar imagem'}</button>${im?.url ? '<button data-mc="noimg" class="danger">Remover</button>' : ''}</div>
+      ${im?.url ? `<p class="hint">${ok ? `${inf.w} × ${inf.h} px · quadrado efetivo ${Math.round(eff * 100) / 100} px` : 'Carregando a imagem…'}</p>
+      <div class="row"><button data-mc="calib" class="primary" ${ok ? '' : 'disabled'}>🎯 Calibrar grade</button></div>
+      <p class="hint">Arraste uma caixa em volta de <b>um</b> quadrado desenhado no mapa: o tamanho, o deslocamento e o número de quadrados saem sozinhos. Esc cancela.</p>
+      <h4>Grade</h4>
+      <div class="mcrow"><span>Quadrado</span><button data-nudge="cell:-1" title="Diminuir (Shift: ¼ px)">−</button><input type="number" step="0.25" min="0" data-f="cell" value="${cell}"><button data-nudge="cell:1" title="Aumentar (Shift: ¼ px)">+</button><small>px · 0 = esticar</small></div>
+      <div class="mcrow"><span>Desloc. X</span><button data-nudge="x:-1" title="Esquerda (Shift: ¼ px)">←</button><input type="number" step="0.25" data-f="x" value="${+im.x || 0}"><button data-nudge="x:1" title="Direita (Shift: ¼ px)">→</button><small>px</small></div>
+      <div class="mcrow"><span>Desloc. Y</span><button data-nudge="y:-1" title="Cima (Shift: ¼ px)">↑</button><input type="number" step="0.25" data-f="y" value="${+im.y || 0}"><button data-nudge="y:1" title="Baixo (Shift: ¼ px)">↓</button><small>px</small></div>
+      <p class="hint">As setas empurram 1 px; com Shift, ¼ de pixel.</p>` : '<p class="hint">Sem imagem: o chão é desenhado com os blocos do Editor de mapa. Envie um PNG/JPG visto de cima para usar como chão.</p>'}
+      <h4>Tamanho da cena</h4>
+      <div class="mcrow"><span>Largura</span><input type="number" min="4" max="100" data-d="w" value="${sc.w}"><span>Altura</span><input type="number" min="4" max="100" data-d="h" value="${sc.h}"></div>
+      <div class="row"><button data-mc="apply">Aplicar tamanho</button>${im?.url ? `<button data-mc="fit" ${ok ? '' : 'disabled'} title="Quantos quadrados inteiros cabem na imagem">Encaixar na imagem</button>` : ''}</div>
+      <p class="hint">Até 100 × 100. Diminuir a cena tira do mapa o que ficar de fora.</p>`;
+  };
+  // mudanças de quadrado/deslocamento: aparecem na hora para o Mestre e vão para a mesa depois de 150 ms
+  const setImg = (patch) => {
+    const sc = scene();
+    if (!sc?.img?.url) return;
+    Object.assign(sc.img, patch);
+    redraw();
+    clearTimeout(sendT);
+    sendT = setTimeout(() => send('scene.update', { id: sc.id, patch: { img: { url: sc.img.url, cell: +sc.img.cell || 0, x: +sc.img.x || 0, y: +sc.img.y || 0 } } }), 150);
+  };
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const calibrateNow = () => {
+    const sc = scene();
+    if (!ready(sc)) { wantCalib = true; return; }
+    wantCalib = false;
+    toast('Arraste uma caixa em volta de um quadrado do mapa');
+    startCalib((box) => {
+      const s2 = scene(), inf = info(s2);
+      if (!s2 || !inf?.ready) return;
+      const r = calibrate(s2.img, s2.w, box, inf.w, inf.h);
+      if (!r) { toast('Arraste em volta de um quadrado inteiro do mapa (a caixa ficou pequena demais)', 'err'); return; }
+      clearTimeout(sendT);
+      Object.assign(s2.img, { cell: r.cell, x: r.x, y: r.y });
+      send('scene.update', { id: s2.id, patch: { img: { url: s2.img.url, cell: r.cell, x: r.x, y: r.y } } });
+      if (r.w !== s2.w || r.h !== s2.h) send('scene.resize', { id: s2.id, w: r.w, h: r.h });
+      toast(`Grade calibrada: ${r.w} × ${r.h} quadrados de ${r.cell} px`);
+      redraw(); draw();
+    });
+  };
+  el.onclick = async (e) => {
+    const b = e.target.closest('button'), sc = scene();
+    if (!b || !sc) return;
+    const d = b.dataset;
+    if (d.mc === 'close') { open = false; stopCalib(); draw(); }
+    else if (d.mc === 'img') {
+      const url = await uploadImage(await pickFile('image/png,image/jpeg,image/webp'));
+      if (url) { send('scene.update', { id: sc.id, patch: { img: { url, cell: 0, x: 0, y: 0 } } }); wantCalib = true; }
+    } else if (d.mc === 'noimg') send('scene.update', { id: sc.id, patch: { img: null } });
+    else if (d.mc === 'calib') calibrateNow();
+    else if (d.mc === 'apply') send('scene.resize', { id: sc.id, w: +el.querySelector('[data-d=w]').value || sc.w, h: +el.querySelector('[data-d=h]').value || sc.h });
+    else if (d.mc === 'fit') {
+      const inf = info(sc);
+      if (!inf?.ready) return toast('A imagem ainda está carregando', 'err');
+      const im = sc.img, c = cellPx(im, sc.w, inf.w);
+      const r = fitDims(inf.w, inf.h, c, +im.x || 0, +im.y || 0);
+      if (!(+im.cell > 0)) setImg({ cell: r2(c) }); // fixa o quadrado atual para a imagem não reesticar
+      send('scene.resize', { id: sc.id, w: r.w, h: r.h });
+    } else if (d.nudge) {
+      const [k, dir] = d.nudge.split(':'), step = (e.shiftKey ? 0.25 : 1) * +dir, im = sc.img, inf = info(sc);
+      if (k === 'cell') { const base = +im.cell > 0 ? +im.cell : inf?.ready ? cellPx(im, sc.w, inf.w) : 0; setImg({ cell: Math.max(1, r2(base + step)) }); }
+      else setImg({ [k]: r2((+im[k] || 0) + step) });
+      const inp = el.querySelector(`[data-f="${k}"]`);
+      if (inp) inp.value = sc.img[k];
+    }
+  };
+  el.oninput = (e) => {
+    const f = e.target.dataset.f;
+    if (f) setImg({ [f]: Math.max(f === 'cell' ? 0 : -1e6, +e.target.value || 0) });
+  };
+  el.onchange = () => draw();
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset.d) el.querySelector('[data-mc=apply]').click(); };
+  on('mapcfg', (o) => { sid = o.scene; open = true; if (o.calib) wantCalib = true; draw(); if (wantCalib) calibrateNow(); });
+  on('mapcfg:pending', (url) => { pendingUrl = url; });
+  on('scenes', () => {
+    if (pendingUrl) { const sc = viewScene(); if (sc?.img?.url === pendingUrl) { pendingUrl = null; sid = sc.id; open = true; wantCalib = true; } }
+    if (open && sid && !S.world.scenes[sid]) open = false;
+    draw();
+    if (open && wantCalib && ready(scene())) calibrateNow();
+  });
+  on('mapimg', () => { draw(); if (open && wantCalib && ready(scene())) calibrateNow(); });
+  on('reset', draw);
+  on('calibcancel', () => toast('Calibração cancelada'));
+}
 
 // ============================================================== paredes
 // Barra de ferramentas de parede igual à do Foundry (selecionar + um botão por tipo + fechar portas + limpar)
@@ -278,7 +388,7 @@ function trapRoll(m) {
 }
 
 export function initMapx() {
-  wallPanel(); trigPanel();
+  wallPanel(); trigPanel(); mapCfgPanel();
   on('walls', redraw);
   on('triggers', redraw);
   on('trap.roll', trapRoll);

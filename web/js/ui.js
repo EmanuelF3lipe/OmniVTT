@@ -7,7 +7,7 @@ import { $, $$, esc, toast, randomId, pickFile, clamp } from './util.js';
 import { V, TERRAINS, DECOS, setTool, rotateCamera, centerCamera, fitCamera, zoomBy, zoomTo, focusMine, redraw, undoEdit, focusToken } from './iso.js';
 import { defaults, openSheet, applyDamage, quickAct } from './sheets.js';
 import { MODULES, modOn } from './modules.js';
-import { removeToken, mapImgInfo, setTarget, tokenArt, unitInfo } from './iso.js';
+import { removeToken, setTarget, tokenArt, unitInfo } from './iso.js';
 import { uploadImage } from './util.js';
 import { initTable2, VERSION } from './table2.js';
 import { initExtras, openComm } from './extras.js';
@@ -161,6 +161,7 @@ function openSceneDialog() {
         img = { url, cell: +$('#sccell', m).value || 0, x: +$('#scx', m).value || 0, y: +$('#scy', m).value || 0 };
       }
       send('scene.create', { name: $('#scname', m).value, w: +$('#scw', m).value, h: +$('#sch', m).value, view, img });
+      if (img) emit('mapcfg:pending', img.url); // a cena nova abre o Configurar mapa já pronto para calibrar
       close();
     }
   };
@@ -200,17 +201,13 @@ function initEditor() {
     const b = V.brush, sc = viewScene();
     if (!sc) return;
     el.innerHTML = `<h3>EDITOR DE MAPA</h3>
+      <div class="row"><button data-cmd="mapcfg" class="primary" title="Imagem do mapa, tamanho do quadrado, deslocamento da grade e tamanho da cena — com calibração">🗺 Configurar mapa (imagem e grade)</button></div>
       <div class="modes">${MODES.map(([k, n]) => `<button data-mode="${k}" class="${b.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="row"><label class="fld"><span>PINCEL</span><select data-b="size">${[1, 2, 3, 4, 5].map((n) => `<option ${b.size === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label class="fld"><span>ALTURA (nivelar)</span><input type="number" data-b="level" min="0" max="20" value="${b.level}"></label></div>
       <h4>TERRENO</h4><div class="pal">${TERRAINS.map((t, i) => `<button data-terrain="${i}" class="${b.terrain === i ? 'on' : ''}" title="${t.n}" style="background:${t.c}"></button>`).join('')}</div>
       <p class="hint">${TERRAINS[b.terrain].n}</p>
       <h4>OBJETOS</h4><div class="decos">${DECOS.slice(1).map((n, i) => `<button data-deco="${i + 1}" class="${b.deco === i + 1 ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <h4>IMAGEM DE MAPA</h4>
-      <div class="row"><button data-cmd="mapimg">${sc.img?.url ? 'Trocar imagem' : 'Enviar imagem'}</button>${sc.img?.url ? '<button data-cmd="nomapimg" class="danger">Remover</button>' : ''}</div>
-      ${sc.img?.url ? `<div class="row"><label class="fld"><span>CÉLULA (px)</span><input type="number" id="imcell" min="0" value="${+sc.img.cell || 0}"></label>
-        <label class="fld"><span>DESLOC. X</span><input type="number" id="imx" value="${+sc.img.x || 0}"></label><label class="fld"><span>DESLOC. Y</span><input type="number" id="imy" value="${+sc.img.y || 0}"></label></div>
-        <p class="hint">${mapImgInfo(sc.img.url)?.ready ? `Imagem: ${mapImgInfo(sc.img.url).w}×${mapImgInfo(sc.img.url).h} px. ` : ''}Célula 0 = esticar a imagem na largura do mapa. Para mapas com grade, informe o tamanho de um quadrado em pixels e o deslocamento até o canto da grade, e ajuste LARG./ALT. ao número de quadrados.</p>` : '<p class="hint">Use um mapa visto de cima (JPG/PNG, até 10 MB). Ele vira o chão; eleve blocos por cima para prédios e desníveis.</p>'}
       <h4>VISÃO DA CENA</h4>
       <div class="row"><button data-view="iso" class="${sc.view === '2d' ? '' : 'on'}">◆ Isométrica</button><button data-view="2d" class="${sc.view === '2d' ? 'on' : ''}">▦ 2D</button></div>
       <h4>CENA</h4>
@@ -228,11 +225,8 @@ function initEditor() {
     else if (d.deco) { V.brush.deco = +d.deco; V.brush.mode = 'deco'; }
     else if (d.cmd === 'undo') return undoEdit();
     else if (d.view) return send('scene.update', { id: viewSceneId(), patch: { view: d.view } });
-    else if (d.cmd === 'mapimg') {
-      pickFile('image/png,image/jpeg,image/webp').then(uploadImage).then((url) => { if (url) send('scene.update', { id: viewSceneId(), patch: { img: { url, cell: 0, x: 0, y: 0 } } }); });
-      return;
-    } else if (d.cmd === 'nomapimg') return send('scene.update', { id: viewSceneId(), patch: { img: null } });
     else if (d.cmd === 'resize') return send('scene.resize', { id: viewSceneId(), w: +$('#edw').value, h: +$('#edh').value });
+    else if (d.cmd === 'mapcfg') return emit('mapcfg', { scene: viewSceneId() });
     draw();
   };
   el.onchange = (e) => {
@@ -240,11 +234,6 @@ function initEditor() {
     if (t.dataset.b) V.brush[t.dataset.b] = clamp(+t.value || 0, 0, 20);
     else if (t.id === 'edbg') send('scene.update', { id: viewSceneId(), patch: { bg: t.value } });
     else if (t.id === 'edsky') send('scene.update', { id: viewSceneId(), patch: { bg: t.checked ? '' : (v => (isSkyBg(v) ? '#1b2236' : v))($('#edbg')?.value || '') } }); // sem céu: uma cor que não conte como céu
-    else if (['imcell', 'imx', 'imy'].includes(t.id)) {
-      const sc = viewScene();
-      if (sc?.img?.url) send('scene.update', { id: sc.id, patch: { img: { url: sc.img.url, cell: +$('#imcell').value || 0, x: +$('#imx').value || 0, y: +$('#imy').value || 0 } } });
-      return;
-    }
     if (t.dataset.b === 'level') V.brush.mode = 'level';
     draw();
   };
@@ -864,7 +853,7 @@ function initScenes() {
     el.innerHTML = `<h4>CENAS</h4>${Object.values(S.world.scenes).map((s) =>
       `<div class="scene ${s.id === vid ? 'view' : ''}" data-id="${s.id}"><div class="an"><b>${esc(s.name)}</b><small>${s.w}×${s.h} · ${s.view === '2d' ? '2D' : 'isométrica'}${s.id === S.world.activeScene ? ' · <em>ATIVA</em>' : ''}</small></div>
         ${s.id === S.world.activeScene ? '' : `<button data-activate="${s.id}" title="Levar os jogadores para esta cena">Ativar</button>`}
-        <button data-rename="${s.id}" title="Renomear">✎</button><button data-export="${s.id}" title="Exportar mapa">⭳</button><button class="x" data-del="${s.id}" title="Apagar">✕</button></div>`).join('')}
+        <button data-mapcfg="${s.id}" title="Configurar mapa: imagem, grade e tamanho">🗺</button><button data-rename="${s.id}" title="Renomear">✎</button><button data-export="${s.id}" title="Exportar mapa">⭳</button><button class="x" data-del="${s.id}" title="Apagar">✕</button></div>`).join('')}
       <div class="row"><button data-cmd="new" class="primary">+ Nova cena…</button></div>
       <p class="hint">Clique numa cena para editá-la sem mover os jogadores. “Ativar” leva todos para ela. Use o Editor de mapa (M) para esculpir o terreno.</p>`;
   };
@@ -873,6 +862,7 @@ function initScenes() {
     const row = e.target.closest('.scene');
     const d = b?.dataset;
     if (d?.activate) return send('scene.activate', { id: d.activate });
+    if (d?.mapcfg) { S.gmView = d.mapcfg === S.world.activeScene ? null : d.mapcfg; emit('scenes'); return emit('mapcfg', { scene: d.mapcfg }); }
     if (d?.rename) {
       const n = prompt('Nome da cena:', S.world.scenes[d.rename].name);
       if (n) send('scene.update', { id: d.rename, patch: { name: n } });
