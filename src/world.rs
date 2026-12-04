@@ -130,6 +130,9 @@ pub struct Scene {
     /// Gatilhos: armadilhas, alavancas, teleportes (`map.rs`). Jogadores só recebem os visíveis, sem as ações.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub triggers: BTreeMap<String, Value>,
+    /// Jogadores veem as paredes desenhadas (cenas montadas só com blocos). Padrão: escondidas, como no Foundry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walls_vis: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -328,7 +331,7 @@ fn cpr_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(), walls_vis: false,
     }
 }
 
@@ -397,7 +400,7 @@ fn dnd_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(), walls_vis: false,
     }
 }
 
@@ -477,7 +480,7 @@ fn da_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(), walls_vis: false,
     }
 }
 
@@ -547,7 +550,7 @@ fn demo_scene() -> Scene {
         img: Value::Null,
         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(), walls_vis: false,
     }
 }
 
@@ -806,7 +809,7 @@ impl World {
                         img: if m["img"].is_object() && m["img"]["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { m["img"].clone() } else { Value::Null },
                         fog: String::new(),
                         vision: Value::Null,
-                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(),
+                        weather: Value::Null, walls: BTreeMap::new(), triggers: BTreeMap::new(), walls_vis: false,
                     }
                 };
                 let v = json!({ "t": "scene.create", "scene": scene, "by": u.id });
@@ -830,6 +833,10 @@ impl World {
                     let i = &m["patch"]["img"];
                     sc.img = if i.is_object() && i["url"].as_str().map(|u| u.starts_with("/assets/")).unwrap_or(false) { i.clone() } else { Value::Null };
                     patch["img"] = sc.img.clone();
+                }
+                if let Some(b) = m["patch"]["walls_vis"].as_bool() {
+                    sc.walls_vis = b;
+                    patch["walls_vis"] = json!(b);
                 }
                 if let Some(b) = m["patch"]["bg"].as_str() {
                     sc.bg = trunc(b, 16);
@@ -1587,5 +1594,21 @@ mod tests {
         let outs = w.apply(&gm, &json!({ "t": "scene.create", "name": "X" })).unwrap();
         let id = outs[0].1["scene"]["id"].as_str().unwrap().to_string();
         assert_eq!(w.scenes[&id].bg, "", "cena nova usa o céu (bg vazio)");
+    }
+
+    #[test]
+    fn walls_vis_liga_e_desliga() {
+        let mut w = World::new();
+        let gm = User { id: "gm1".into(), name: "Mestre".into(), color: "#fff".into(), role: Role::Gm };
+        let pl = User { id: "p1".into(), name: "Ana".into(), color: "#fff".into(), role: Role::Player };
+        let id = w.active_scene.clone();
+        assert!(!w.scenes[&id].walls_vis, "padrão: jogadores não veem as paredes");
+        w.apply(&gm, &json!({ "t": "scene.update", "id": &id, "patch": { "walls_vis": true } })).unwrap();
+        assert!(w.scenes[&id].walls_vis);
+        assert!(w.apply(&pl, &json!({ "t": "scene.update", "id": &id, "patch": { "walls_vis": false } })).is_err());
+        let mut v = serde_json::to_value(&w.scenes[&id]).unwrap();
+        v.as_object_mut().unwrap().remove("walls_vis");
+        let sc: Scene = serde_json::from_value(v).unwrap();
+        assert!(!sc.walls_vis, "cena antiga sem o campo");
     }
 }
