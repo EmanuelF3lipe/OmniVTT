@@ -15,6 +15,7 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - `src/director.rs` — Modo Diretor (sequências com hora marcada). `src/map.rs` — mapa vivo (paredes, portas, gatilhos).
   Os dois têm os testes do projeto: `cargo test`.
 - `web/index.html`, `web/style.css` — página única. O CSS por sistema usa `body.sys-dnd`, `body.sys-cpr` etc.
+  `web/brand.css` — a marca (3.0, ver "Marca Noite índigo"), carregado depois do `style.css`.
 - `web/js/`
   - `main.js` (entrada), `net.js` (WebSocket, `send`, `on`, estado global `S`), `ui.js` (painéis, combate, barra de turno),
     `iso.js` (mapa isométrico, câmera, zoom, toque/pinça), `sheets.js`, `extras.js`, `fx.js`, `voice.js`.
@@ -48,6 +49,29 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
 - `installer/` — pacote Rust separado: `OmniVTT-Setup` (instalador que embute `target/release/OmniVTT.exe`)
   e `seticon` (põe o ícone `branding/omni.ico` nos .exe).
 - `data/` — **não vai para o git** (ver abaixo).
+
+### Marca "Noite índigo" (3.0: `web/brand.css`, `web/js/sky.js`, `web/js/portal.js`)
+
+- Desenho: `docs/superpowers/specs/2026-12-03-rebranding-noite-indigo-design.md`; plano: `docs/superpowers/plans/2026-12-03-rebranding-noite-indigo.md`.
+- Tokens da marca em `brand.css` (`--abyss #08071c`, `--night #140f3d`, `--indigo #2a1f6b`, `--portal #6cf0d2`, `--ember #ffb547`,
+  `--mist #ece8ff`, `--haze #b9b0e8`, `--display` Unbounded, `--brand-ui` Figtree). Fontes em `web/fonts/` (OFL, `OFL.txt`), embutidas.
+  `:root` e os temas de sistema **não** mudam; a marca usa nomes próprios que os temas não sobrescrevem.
+- Tela inicial (`initHome` em `ui.js`): canvas `.hsky-bg` fixo (`skyLoop`: deriva lenta só na aba Mundos, parado com reduzir
+  movimento) + `.hroot` redesenhado. Mundos = estrelas (`placeStars`: posição estável pelo id; área `.hsky` reservada ao lado do
+  cartão — as medidas do CSS e do JS andam juntas), constelações por sistema (`constellations`), estrela escolhida (`st.sel`) vira o
+  `.hportal` com o cartão `.hcard` ("Atravessar" = `data-henter`). Mais de 24 visíveis = `.dense` (nome só no hover/foco).
+  O filtro só vale quando a barra de filtro aparece (anfitrião com mais de 3 mundos). Modo claro removido.
+- Travessia (`portal.js`): `portalStart` no submit da entrada (antes do `connect`), `portalReveal` no `reset` (espera o portal
+  crescer, ~650 ms), `portalCancel` no `joinError`; trava de 10 s. Pula com reduzir movimento ou `lvtt.fx2.portal = '0'` (opção 🌀 na tela "?").
+- Céu em volta do mapa: `renderMap` usa `drawSky` quando `isSkyBg(sc.bg)` (vazio ou os fundos-padrão antigos de `world.rs`);
+  cena nova nasce com `bg: ""`; o editor de mapa tem o checkbox "Céu".
+- Partes comuns da mesa na marca (qualquer sistema): `#topbar .brand`, `#topx`, `#dirpanel`, `#wallbar`, `#wallhint`, `#wallcfg`,
+  `#trigpanel`, `#trapwin`, `#musicpanel`, `#fogpanel`, `#drawpanel`, `#envpanel`, `#showwin`, `#helpwin`, `#pausebar`, `#toast`.
+  Dentro delas o `brand.css` redefine as variáveis dos temas (`--text`, `--panel`, `--accent`, `--ui`, `--gold`, `--parch`…) — janela
+  nova da marca entra nessas listas. Fichas, chat, HUD, painel lateral e barra de ferramentas do mapa continuam com o tema do sistema.
+- Logo/ícones: `branding/omni-portal.svg`; PNGs gerados por `tools/brand-icon.html` (abrir no navegador, "Baixar todos" para
+  `branding/`) e `bash tools/brand-icons.sh` (monta `omni.ico`, `logo.png`, `web/logo.png`, `web/favicon.png`).
+- Testes dos JS puros: `node --test "tests/web/*.test.mjs"` (no Windows, com aspas e o padrão; `tests/web/` sozinho não funciona).
 
 ### Recursos de mesa da 2.0 (`table2.js` + `iso.js`)
 

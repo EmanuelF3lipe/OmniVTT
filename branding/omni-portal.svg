@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Logo do Omni VTT 3.0 (marca "Noite índigo"): o losango é o portal; o infinito, os mundos sem fim. -->
+  <defs>
+    <radialGradient id="core" cx="50%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#2a1f6b"/>
+      <stop offset=".65" stop-color="#140f3d"/>
+      <stop offset="1" stop-color="#08071c"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="50" y="50" width="156" height="156" rx="30" transform="rotate(45 128 128)" fill="url(#core)" stroke="#6cf0d2" stroke-width="9" filter="url(#glow)"/>
+  <g fill="none" stroke="#6cf0d2" stroke-width="9" stroke-linecap="round" filter="url(#glow)">
+    <path d="M128 128 C 112 104, 72 104, 72 128 C 72 152, 112 152, 128 128 C 144 104, 184 104, 184 128 C 184 152, 144 152, 128 128 Z"/>
+    <path d="M128 52 C 150 82, 150 104, 128 128 C 106 152, 106 174, 128 204" stroke="#ece8ff" stroke-width="7"/>
+  </g>
+</svg>
