@@ -124,6 +124,9 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   no jogador), `dmg` (o servidor rola e põe no chat; **não** aplica na ficha), `door`, `reveal` (tokens ocultos), `tp`, `seq` (sequência do
   Diretor). `to`: all | owner (só quem ativou) | gm. O Mestre recebe `trigger.fired`. Jogadores só recebem os gatilhos com `vis`, sem
   `acts` (`player_triggers`, aplicado em `scene_value` e no `snapshot`).
+- **Paredes invisíveis (como no Foundry):** os trechos só são desenhados quando `wallsVisible(sc, gm, tool)` (`web/js/walls.js`): Mestre com a
+  ferramenta W, ou todos se a cena tiver `walls_vis` (botão 👁 na barra; padrão desligado, para mapas com imagem). Ícones de porta
+  aparecem sempre (para o Mestre, inclusive porta secreta). Bloqueio e visão não mudam.
 - Cliente: ferramenta `wall` (W, só Mestre) tem a barra `#wallbar` (selecionar + um botão por tipo + fechar portas + limpar) e a dica
   `#wallhint`; arrastar traça um trecho, clique a clique (ou Ctrl ao soltar) faz corrente, botão direito/Esc termina; em "selecionar"
   as pontas amarelas arrastam; duplo clique abre `#wallcfg` (Configurar parede); Del apaga. Clique no 🚪 abre/fecha (`doorHits`),

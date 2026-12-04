@@ -64,13 +64,13 @@ function wallPanel() {
     if (!sc) return;
     const walls = Object.values(sc.walls || {});
     bar.innerHTML = `${WTOOLS.map(([k, i, n, d]) => `<button data-wk="${k}" class="${V.wallK === k ? 'on' : ''}" title="${esc(n)} — ${esc(d)}">${i}</button>`).join('')}
-      <hr><button data-wx="closeall" title="Fechar todas as portas abertas">⊠</button><button data-wx="clear" title="Apagar todas as paredes da cena">🗑</button>
+      <hr><button data-wx="closeall" title="Fechar todas as portas abertas">⊠</button><button data-wx="clear" title="Apagar todas as paredes da cena">🗑</button><button data-wx="plvis" class="${sc.walls_vis ? 'on' : ''}" title="Jogadores veem as paredes nesta cena (${sc.walls_vis ? 'ligado' : 'desligado'}). Desligado, como no Foundry: só os ícones de porta aparecem — use em mapas com imagem. Ligue em cenas montadas só com blocos.">👁</button>
       ${sc.vision?.on ? '' : '<button data-wx="vis" class="warn" title="As paredes só escondem o outro lado com a visão dinâmica ligada — clique para ligar">💡</button>'}`;
     const t = WTOOLS.find((x) => x[0] === V.wallK) || WTOOLS[0];
     const sel = V.wallSel.filter((id) => sc.walls?.[id]);
     hint.innerHTML = `<b>${t[1]} ${esc(t[2])}</b> <span>${esc(t[3])}</span>
       ${V.wallK !== 'select' ? '<small>Arraste para traçar um trecho · clique a clique faz uma corrente (Ctrl ao soltar também) · clique no mesmo ponto, botão direito ou Esc termina · Shift: sem encaixe · encaixa nos cantos e meios da grade</small>' : ''}
-      <small>Os tokens esbarram nas paredes (você também); Alt ao soltar o token atravessa.</small>
+      <small>Os tokens esbarram nas paredes (você também); Alt ao soltar o token atravessa. Fora desta ferramenta as paredes ficam escondidas (só os ícones de porta), ${sc.walls_vis ? 'mas nesta cena os jogadores veem as paredes (👁 ligado)' : 'e os jogadores nunca as veem (👁 liga)'}.</small>
       <small>${walls.length} parede(s) · ${walls.filter((w) => w.door && w.door !== 'none').length} porta(s)${sel.length ? ` · <b>${sel.length} selecionada(s)</b> — <a href="#" data-wx="cfg">configurar</a> · <a href="#" data-wx="del">apagar</a>` : ''}</small>`;
   };
   const act = (e) => {
@@ -80,6 +80,7 @@ function wallPanel() {
     const d = b.dataset;
     if (d.wk) { V.wallK = d.wk; V.wallChain = null; draw(); redraw(); }
     else if (d.wx === 'closeall') send('wall.closeall', { scene: sc.id });
+    else if (d.wx === 'plvis') send('scene.update', { id: sc.id, patch: { walls_vis: !sc.walls_vis } });
     else if (d.wx === 'clear' && confirm('Apagar todas as paredes, portas e janelas desta cena?')) { send('wall.delete', { scene: sc.id, all: true }); V.wallSel = []; }
     else if (d.wx === 'vis') send('scene.update', { id: sc.id, patch: { vision: { dark: 0, wall: 2, range: 40, ...(sc.vision || {}), on: true } } });
     else if (d.wx === 'del') { send('wall.delete', { scene: sc.id, ids: V.wallSel }); V.wallSel = []; draw(); }

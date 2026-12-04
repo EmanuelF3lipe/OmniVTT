@@ -8,6 +8,7 @@ import { OPT, lockOnFx, attackFx, boomFx, floatText, bubble, quip, sfx, shakeOf,
 import { drawCprFx } from './cpr-fx.js';
 import { computeVision } from './vision.js';
 import { isSkyBg, drawSky, hashStr } from './sky.js';
+import { wallsVisible } from './walls.js';
 import { drawWeather } from './weather.js';
 import { drawDndFx, initDndFx } from './dnd-fx.js';
 import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
@@ -243,6 +244,7 @@ function drawWalls(sc) {
   doorHits.length = 0;
   if (!sc.walls) return;
   const gm = isGM(), flat = is2d(sc), tool = V.tool === 'wall' && gm;
+  const lines = wallsVisible(sc, gm, V.tool); // como no Foundry: fora da ferramenta W, só os ícones de porta
   for (const [id, w0] of Object.entries(sc.walls)) {
     const w = wallCoords(id, w0);
     const door = isDoor(w), open = wOpen(w);
@@ -255,6 +257,7 @@ function drawWalls(sc) {
       const mu = (u1 + u2) / 2, mv = (v1 + v2) / 2;
       if (!gm && fogAll(sc, mu, mv)) continue;
       shown = true;
+      if (!lines) continue;
       const h = pieceH(sc, mu, mv);
       const b1 = wpt(sc, u1, v1, h), b2 = wpt(sc, u2, v2, h);
       ctx.save();
