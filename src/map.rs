@@ -897,6 +897,23 @@ mod tests {
     }
 
     #[test]
+    fn redimensionar_remapeia_gatilhos_e_paredes() {
+        let (mut w, sid) = world();
+        let ow = w.scenes[&sid].w;
+        let h = w.scenes[&sid].h;
+        w.apply(&gm(), &json!({ "t": "trigger.save", "scene": &sid, "trig": { "id": "trap01", "name": "Fosso", "cells": [2 * ow + 5], "acts": [] } })).unwrap();
+        wall(&mut w, &sid, "wall");
+        // mais largo: o fosso continua em (5, 2)
+        w.apply(&gm(), &json!({ "t": "scene.resize", "id": &sid, "w": ow + 6, "h": h })).unwrap();
+        let nw = w.scenes[&sid].w as u64;
+        assert_eq!(w.scenes[&sid].triggers["trap01"]["cells"], json!([2 * nw + 5]));
+        // menor que o fosso e a parede: o gatilho sem células e a parede fora do mapa somem
+        w.apply(&gm(), &json!({ "t": "scene.resize", "id": &sid, "w": 4, "h": 4 })).unwrap();
+        assert!(w.scenes[&sid].triggers.get("trap01").is_none());
+        assert!(w.scenes[&sid].walls.is_empty());
+    }
+
+    #[test]
     fn valida_gatilho_e_parede() {
         let (w, sid) = world();
         let sc = &w.scenes[&sid];

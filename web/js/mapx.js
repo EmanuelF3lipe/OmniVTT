@@ -42,6 +42,7 @@ function mapCfgPanel() {
   el.id = 'mapcfg'; el.className = 'panel hidden';
   document.body.append(el);
   let sid = null, open = false, pendingUrl = null, wantCalib = false, sendT = 0;
+  let pending = null; // mudanças de imagem ainda não enviadas: {url, cell?, x?, y?} — sobrevivem a ecos atrasados do servidor
   const scene = () => (sid && S.world?.scenes[sid]) || null;
   const info = (sc) => (sc?.img?.url ? mapImgInfo(sc.img.url) : null);
   const ready = (sc) => !!info(sc)?.ready;
@@ -70,14 +71,23 @@ function mapCfgPanel() {
       <div class="row"><button data-mc="apply">Aplicar tamanho</button>${im?.url ? `<button data-mc="fit" ${ok ? '' : 'disabled'} title="Quantos quadrados inteiros cabem na imagem">Encaixar na imagem</button>` : ''}</div>
       <p class="hint">Até 100 × 100. Diminuir a cena tira do mapa o que ficar de fora.</p>`;
   };
-  // mudanças de quadrado/deslocamento: aparecem na hora para o Mestre e vão para a mesa depois de 150 ms
+  // mudanças de quadrado/deslocamento: aparecem na hora para o Mestre e vão para a mesa depois de 150 ms.
+  // O que ainda não foi enviado fica em `pending` (um eco atrasado do servidor não pode desfazer o que foi digitado depois).
+  const cancelSend = () => { clearTimeout(sendT); pending = null; };
   const setImg = (patch) => {
     const sc = scene();
     if (!sc?.img?.url) return;
+    pending = { ...(pending?.url === sc.img.url ? pending : {}), url: sc.img.url, ...patch };
     Object.assign(sc.img, patch);
     redraw();
     clearTimeout(sendT);
-    sendT = setTimeout(() => send('scene.update', { id: sc.id, patch: { img: { url: sc.img.url, cell: +sc.img.cell || 0, x: +sc.img.x || 0, y: +sc.img.y || 0 } } }), 150);
+    const id = sc.id;
+    sendT = setTimeout(() => {
+      const s2 = S.world?.scenes[id], p = pending;
+      pending = null;
+      if (!p || !s2?.img?.url || s2.img.url !== p.url) return; // a imagem foi removida ou trocada nesse meio-tempo
+      send('scene.update', { id, patch: { img: { url: p.url, cell: +s2.img.cell || 0, x: +s2.img.x || 0, y: +s2.img.y || 0, ...p } } });
+    }, 150);
   };
   const r2 = (v) => Math.round(v * 100) / 100;
   const calibrateNow = () => {
@@ -87,10 +97,10 @@ function mapCfgPanel() {
     toast('Arraste uma caixa em volta de um quadrado do mapa');
     startCalib((box) => {
       const s2 = scene(), inf = info(s2);
-      if (!s2 || !inf?.ready) return;
+      if (!s2 || !inf?.ready || viewScene()?.id !== s2.id) return; // a caixa foi desenhada noutra cena
       const r = calibrate(s2.img, s2.w, box, inf.w, inf.h);
       if (!r) { toast('Arraste em volta de um quadrado inteiro do mapa (a caixa ficou pequena demais)', 'err'); return; }
-      clearTimeout(sendT);
+      cancelSend();
       Object.assign(s2.img, { cell: r.cell, x: r.x, y: r.y });
       send('scene.update', { id: s2.id, patch: { img: { url: s2.img.url, cell: r.cell, x: r.x, y: r.y } } });
       if (r.w !== s2.w || r.h !== s2.h) send('scene.resize', { id: s2.id, w: r.w, h: r.h });
@@ -105,8 +115,8 @@ function mapCfgPanel() {
     if (d.mc === 'close') { open = false; stopCalib(); draw(); }
     else if (d.mc === 'img') {
       const url = await uploadImage(await pickFile('image/png,image/jpeg,image/webp'));
-      if (url) { send('scene.update', { id: sc.id, patch: { img: { url, cell: 0, x: 0, y: 0 } } }); wantCalib = true; }
-    } else if (d.mc === 'noimg') send('scene.update', { id: sc.id, patch: { img: null } });
+      if (url) { cancelSend(); send('scene.update', { id: sc.id, patch: { img: { url, cell: 0, x: 0, y: 0 } } }); wantCalib = true; }
+    } else if (d.mc === 'noimg') { cancelSend(); send('scene.update', { id: sc.id, patch: { img: null } }); }
     else if (d.mc === 'calib') calibrateNow();
     else if (d.mc === 'apply') send('scene.resize', { id: sc.id, w: +el.querySelector('[data-d=w]').value || sc.w, h: +el.querySelector('[data-d=h]').value || sc.h });
     else if (d.mc === 'fit') {
@@ -133,8 +143,11 @@ function mapCfgPanel() {
   on('mapcfg', (o) => { sid = o.scene; open = true; if (o.calib) wantCalib = true; draw(); if (wantCalib) calibrateNow(); });
   on('mapcfg:pending', (url) => { pendingUrl = url; });
   on('scenes', () => {
+    const cur = scene();
+    if (pending && cur?.img?.url === pending.url) { const { url, ...rest } = pending; void url; Object.assign(cur.img, rest); } // reaplica sobre o eco
+    if (V.calib && (!open || viewScene()?.id !== sid)) stopCalib(); // trocou de cena: a calibração era da outra
     if (pendingUrl) { const sc = viewScene(); if (sc?.img?.url === pendingUrl) { pendingUrl = null; sid = sc.id; open = true; wantCalib = true; } }
-    if (open && sid && !S.world.scenes[sid]) open = false;
+    if (open && sid && !S.world.scenes[sid]) { open = false; if (V.calib) stopCalib(); }
     draw();
     if (open && wantCalib && ready(scene())) calibrateNow();
   });

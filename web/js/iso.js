@@ -1795,7 +1795,7 @@ function onDown(ev) {
   try { cv.setPointerCapture(ev.pointerId); } catch { /* ponteiro já solto */ }
   const mx = ev.offsetX, my = ev.offsetY;
   if (ev.pointerType === 'touch') tapStart = { t: performance.now(), x: ev.clientX, y: ev.clientY, tok: tokenAt(mx, my) };
-  if (ev.pointerType === 'touch' && V.tool === 'select') {
+  if (ev.pointerType === 'touch' && V.tool === 'select' && !V.calib) {
     lpAt = { x: ev.clientX, y: ev.clientY, mx, my };
     clearTimeout(lp);
     lp = setTimeout(() => {
@@ -2010,7 +2010,14 @@ function onUp(ev) {
   const sc = viewScene();
   edge = null;
   V.trigPaint = null;
-  if (V.calib?.a) { const c = V.calib; stopCalib(); c.done({ u1: c.a.u, v1: c.a.v, u2: c.b.u, v2: c.b.v }); return; }
+  if (V.calib?.a) {
+    // calibração: limpa o registro do toque (senão o próximo toque vira pinça) e só aplica se não foi cancelado
+    if (ev?.pointerType === 'touch') { touches.delete(ev.pointerId); clearTimeout(lp); lp = 0; tapStart = null; }
+    const c = V.calib; stopCalib();
+    if (ev?.type === 'pointercancel' || touches.size) return;
+    c.done({ u1: c.a.u, v1: c.a.v, u2: c.b.u, v2: c.b.v });
+    return;
+  }
   if (sc && V.tool === 'wall') wallUp(sc, ev || {});
   if (ev?.pointerType === 'touch') {
     touches.delete(ev.pointerId);

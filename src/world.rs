@@ -926,9 +926,17 @@ impl World {
                     }
                     sc.fog = String::from_utf8(nf).unwrap_or_default();
                 }
+                // gatilhos guardam células por índice (y·w + x): remapeia pela posição; o que sair do mapa some
+                let ow = sc.w;
+                sc.triggers.retain(|_, tg| {
+                    let cells: Vec<Value> = tg["cells"].as_array().map(|l| l.iter().filter_map(|c| c.as_u64()).filter_map(|c| { let (x, y) = (c as usize % ow, c as usize / ow); (x < w && y < h).then(|| json!(y * w + x)) }).collect()).unwrap_or_default();
+                    tg["cells"] = json!(cells);
+                    !cells.is_empty()
+                });
                 sc.cells = cells;
                 sc.w = w;
                 sc.h = h;
+                crate::map::migrate_walls(sc); // paredes fora do novo tamanho somem
                 for t in sc.tokens.values_mut() {
                     t.x = t.x.clamp(0, w as i32 - 1);
                     t.y = t.y.clamp(0, h as i32 - 1);
