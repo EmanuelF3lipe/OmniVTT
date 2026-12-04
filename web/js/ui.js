@@ -113,19 +113,19 @@ function openSceneDialog() {
     <div class="row"><button data-view="iso" class="${view === 'iso' ? 'on' : ''}">◆ Isométrica</button><button data-view="2d" class="${view === '2d' ? 'on' : ''}">▦ 2D (vista de cima)</button></div>
     ${isSO() ? '<p class="hint">Shadow Ops: cada quadrado vale 1,5 m (mover 6 m = 4 quadrados; correr 12 m = 8).</p>' : ''}${isCPR() ? '<p class="hint">Cyberpunk RED: cada quadrado vale 2 m; a Ação de Movimento anda MOVE quadrados.</p>' : ''}${isDA() ? '<p class="hint">Dragon Age: cada quadrado vale 2 metros (Velocidade 10 = 5 quadrados).</p>' : ''}
     <h4>TAMANHO DA GRADE (em células)</h4>
-    <div class="row"><label class="fld"><span>LARGURA</span><input type="number" id="scw" min="4" max="64" value="24"></label><label class="fld"><span>ALTURA</span><input type="number" id="sch" min="4" max="64" value="24"></label></div>
+    <div class="row"><label class="fld"><span>LARGURA</span><input type="number" id="scw" min="4" max="100" value="24"></label><label class="fld"><span>ALTURA</span><input type="number" id="sch" min="4" max="100" value="24"></label></div>
     <h4>MAPA (opcional)</h4>
     <div class="row"><button data-pick="img">Escolher imagem…</button><span id="scfile" class="hint grow">nenhuma imagem</span></div>
     <div class="row"><label class="fld"><span>QUADRADO NA IMAGEM (px)</span><input type="number" id="sccell" min="0" value="0"></label><label class="fld"><span>DESLOC. X (px)</span><input type="number" id="scx" value="0"></label><label class="fld"><span>DESLOC. Y (px)</span><input type="number" id="scy" value="0"></label></div>
-    <p class="hint">A imagem vira o chão da cena. Se ela já tem grade, informe o tamanho de um quadrado em pixels (e o deslocamento até o canto da grade): a largura e a altura em células são calculadas sozinhas. Com 0, a imagem é esticada na largura escolhida. Máximo: 64 × 64 células.</p>
+    <p class="hint">A imagem vira o chão da cena. Se ela já tem grade, informe o tamanho de um quadrado em pixels (e o deslocamento até o canto da grade): a largura e a altura em células são calculadas sozinhas. Com 0, a imagem é esticada na largura escolhida. Máximo: 100 × 100 células.</p>
     <div class="row end"><button data-pick="json" class="ghost">Importar cena (.json)</button><span class="grow"></span><button class="ghost" data-x="1">Cancelar</button><button class="primary" data-ok="1">Criar cena</button></div></div>`;
   m.classList.add('show');
   const close = () => { m.classList.remove('show'); m.onclick = m.oninput = m.onkeydown = null; };
   const recalc = () => {
     const cell = +$('#sccell', m).value || 0;
     if (!dims || cell <= 0) return;
-    $('#scw', m).value = clamp(Math.round((dims.w - (+$('#scx', m).value || 0)) / cell), 4, 64);
-    $('#sch', m).value = clamp(Math.round((dims.h - (+$('#scy', m).value || 0)) / cell), 4, 64);
+    $('#scw', m).value = clamp(Math.round((dims.w - (+$('#scx', m).value || 0)) / cell), 4, 100);
+    $('#sch', m).value = clamp(Math.round((dims.h - (+$('#scy', m).value || 0)) / cell), 4, 100);
   };
   m.oninput = (e) => { if (['sccell', 'scx', 'scy'].includes(e.target.id)) recalc(); };
   m.onkeydown = (e) => { if (e.key === 'Escape') close(); };
@@ -214,8 +214,8 @@ function initEditor() {
       <h4>VISÃO DA CENA</h4>
       <div class="row"><button data-view="iso" class="${sc.view === '2d' ? '' : 'on'}">◆ Isométrica</button><button data-view="2d" class="${sc.view === '2d' ? 'on' : ''}">▦ 2D</button></div>
       <h4>CENA</h4>
-      <div class="row"><label class="fld"><span>LARG.</span><input type="number" id="edw" min="4" max="64" value="${sc.w}"></label>
-        <label class="fld"><span>ALT.</span><input type="number" id="edh" min="4" max="64" value="${sc.h}"></label><button data-cmd="resize">Redimensionar</button></div>
+      <div class="row"><label class="fld"><span>LARG.</span><input type="number" id="edw" min="4" max="100" value="${sc.w}"></label>
+        <label class="fld"><span>ALT.</span><input type="number" id="edh" min="4" max="100" value="${sc.h}"></label><button data-cmd="resize">Redimensionar</button></div>
       <div class="row"><label class="fld"><span>FUNDO</span><input type="color" id="edbg" value="${/^#[0-9a-f]{6}$/i.test(sc.bg) && !isSkyBg(sc.bg) ? sc.bg : '#101826'}"></label><label class="chk" title="Céu estrelado em volta do mapa"><input type="checkbox" id="edsky" ${isSkyBg(sc.bg) ? 'checked' : ''}><span>Céu</span></label><button data-cmd="undo">↶ Desfazer (Ctrl+Z)</button></div>
       <p class="hint">Clique e arraste para pintar. Shift + Elevar rebaixa. Cada nível de altura = 1 espaço.</p>`;
   };

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const MAX_MAP: usize = 64;
+pub const MAX_MAP: usize = 100;
 pub const MAX_HEIGHT: u8 = 20;
 
 pub fn new_id() -> String {
@@ -1610,5 +1610,16 @@ mod tests {
         v.as_object_mut().unwrap().remove("walls_vis");
         let sc: Scene = serde_json::from_value(v).unwrap();
         assert!(!sc.walls_vis, "cena antiga sem o campo");
+    }
+
+    #[test]
+    fn mapa_ate_100() {
+        let mut w = World::new();
+        let gm = User { id: "gm1".into(), name: "Mestre".into(), color: "#fff".into(), role: Role::Gm };
+        let id = w.active_scene.clone();
+        w.apply(&gm, &json!({ "t": "scene.resize", "id": &id, "w": 100, "h": 100 })).unwrap();
+        assert_eq!((w.scenes[&id].w, w.scenes[&id].h, w.scenes[&id].cells.len()), (100, 100, 10000));
+        w.apply(&gm, &json!({ "t": "scene.resize", "id": &id, "w": 150, "h": 100 })).unwrap();
+        assert_eq!(w.scenes[&id].w, 100);
     }
 }
