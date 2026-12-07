@@ -41,8 +41,9 @@ test('acceptMessage: origem e janela certas, tipo conhecido', () => {
 });
 
 test('gmHeaders: login de conta, senha de Mestre ou nada', () => {
-  assert.deepEqual(gmHeaders({ account: 'ana', password: 's3' }), { 'X-Omni-Account': 'ana', 'X-Omni-Password': 's3' });
-  assert.deepEqual(gmHeaders({ name: 'Mestre', gm: true }, 'segredo'), { 'X-Omni-Gm-Password': 'segredo' });
+  assert.deepEqual(gmHeaders({ account: 'ana', password: 's3' }), { 'X-Omni-Enc': 'uri', 'X-Omni-Account': 'ana', 'X-Omni-Password': 's3' });
+  assert.deepEqual(gmHeaders({ account: 'joão', password: 'ação' }), { 'X-Omni-Enc': 'uri', 'X-Omni-Account': 'jo%C3%A3o', 'X-Omni-Password': 'a%C3%A7%C3%A3o' });
+  assert.deepEqual(gmHeaders({ name: 'Mestre', gm: true }, 'sênha'), { 'X-Omni-Enc': 'uri', 'X-Omni-Gm-Password': 's%C3%AAnha' });
   assert.deepEqual(gmHeaders({ name: 'Mestre', gm: true }), {});
   assert.deepEqual(gmHeaders(null), {});
 });

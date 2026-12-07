@@ -551,9 +551,20 @@ async fn set_modules(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo
 /// filtrada (sem portas secretas nem paredes invisíveis), aos jogadores. Contrato: docs/contracts/omniscene-v1.md.
 async fn import_omniscene(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
     let err = |(code, msg): (u16, String)| (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({ "error": msg })));
-    let hv = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    // senhas com acento chegam em percent-encoding (X-Omni-Enc: uri), porque o navegador só manda ASCII em cabeçalhos
+    let enc = headers.get("x-omni-enc").map(|v| v.as_bytes() == b"uri").unwrap_or(false);
+    let hv = |k: &str| headers.get(k).map(|v| omniscene::header_text(v.as_bytes(), enc)).unwrap_or_default();
     let hdr = omniscene::Hdr { account: hv("x-omni-account"), password: hv("x-omni-password"), gm_password: hv("x-omni-gm-password") };
-    omniscene::authorize(&app.world.lock().unwrap(), app.gm_password.as_deref(), &hdr, addr.ip().is_loopback()).map_err(err)?;
+    // o hash da senha (20 mil rodadas) roda fora da trava do mundo; falha espera como o login do WebSocket
+    let accounts = app.world.lock().unwrap().accounts.clone();
+    let (gm_pw, loopback) = (app.gm_password.clone(), addr.ip().is_loopback());
+    let auth = tokio::task::spawn_blocking(move || omniscene::authorize(&accounts, gm_pw.as_deref(), &hdr, loopback))
+        .await
+        .unwrap_or_else(|_| Err((500, "Falha interna ao conferir a senha.".into())));
+    if let Err(e) = auth {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        return Err(err(e));
+    }
     let v: Value = serde_json::from_slice(&body).map_err(|_| err((400, "Arquivo .omniscene inválido (JSON).".into())))?;
     let mut b = omniscene::build(&v).map_err(err)?;
     let asset = format!("{}{}.{}", new_id(), new_id(), b.ext);

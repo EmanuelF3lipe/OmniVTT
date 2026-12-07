@@ -50,6 +50,10 @@ O Cartógrafo reduz a imagem para no máximo 2600 px no lado maior antes de expo
 - Autorização:
   - mesa **com logins**: `X-Omni-Account` + `X-Omni-Password` de uma conta de Mestre (senha errada = 401, conta de jogador = 403);
   - mesa **sem logins**: o computador anfitrião (loopback) ou `X-Omni-Gm-Password` igual ao `--gm-password` (senão 403).
+  - Com `X-Omni-Enc: uri`, os três cabeçalhos vão em percent-encoding UTF-8 (`encodeURIComponent`) — necessário para
+    senhas com acento, já que o navegador só manda ASCII em cabeçalhos. Sem ele, os bytes são lidos como UTF-8.
+  - Falha de autorização responde depois de 600 ms (como o login da mesa).
+- O tamanho de verdade da imagem é lido dos bytes (PNG IHDR, WebP VP8/VP8L/VP8X, JPEG SOFn) e também precisa estar em 1..=8192 px.
 - Sucesso (200): `{ "ok": true, "sceneId": "…", "name": "…", "wallCount": 4, "warnings": [] }`. A imagem vai para
   `data/assets/` e a cena aparece na hora para todos — jogadores recebem a versão filtrada (porta secreta como parede, sem paredes invisíveis).
 - Erro: `{ "error": "mensagem em pt-BR" }` com 400, 401, 403, 413 ou 415.

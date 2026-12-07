@@ -33,10 +33,12 @@ export function acceptMessage(ev, origin, frameWin) {
   return d.type;
 }
 
-/** Cabeçalhos de autorização: conta + senha (mesa com logins) ou senha de Mestre (`--gm-password`). */
+/** Cabeçalhos de autorização: conta + senha (mesa com logins) ou senha de Mestre (`--gm-password`).
+ *  Vão em percent-encoding (`X-Omni-Enc: uri`): cabeçalho HTTP só leva ASCII e senha pode ter acento. */
 export function gmHeaders(creds, gmPassword) {
-  if (creds?.account && creds.password != null) return { 'X-Omni-Account': creds.account, 'X-Omni-Password': creds.password };
-  return gmPassword ? { 'X-Omni-Gm-Password': gmPassword } : {};
+  const e = encodeURIComponent;
+  if (creds?.account && creds.password != null) return { 'X-Omni-Enc': 'uri', 'X-Omni-Account': e(creds.account), 'X-Omni-Password': e(creds.password) };
+  return gmPassword ? { 'X-Omni-Enc': 'uri', 'X-Omni-Gm-Password': e(gmPassword) } : {};
 }
 
 /** Manda o .omniscene (texto JSON) para a rota. Devolve {ok, status, sceneId, name, wallCount, warnings, error}. */

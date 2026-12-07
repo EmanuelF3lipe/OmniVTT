@@ -17,11 +17,16 @@ function focusScene(id) {
   go();
 }
 
-/** POST do texto .omniscene com as credenciais da entrada; sem login e fora do anfitrião, pede a senha de Mestre. */
-async function importText(text) {
+let askedFromFrame = false; // o iframe só faz o Omni pedir a senha uma vez por sessão (sem clique do Mestre aqui)
+
+/** POST do texto .omniscene com as credenciais da entrada; sem login e fora do anfitrião, pede a senha de Mestre.
+ *  `fromFrame`: o pedido veio do Cartógrafo embutido, não de um clique no Omni. */
+async function importText(text, fromFrame = false) {
   const creds = joinCreds();
   let r = await postOmniscene(text, gmHeaders(creds, gmPass));
-  if (!r.ok && r.status === 403 && !creds?.account) {
+  const mayAsk = !fromFrame || !askedFromFrame;
+  if (!r.ok && r.status === 403 && !creds?.account && mayAsk) {
+    if (fromFrame) askedFromFrame = true;
     const p = prompt('Este computador não é o anfitrião. Digite a senha de Mestre da mesa (a do --gm-password) para importar:');
     if (p) {
       r = await postOmniscene(text, gmHeaders(null, p));
@@ -81,7 +86,7 @@ window.addEventListener('message', async (ev) => {
   const { requestId, payload } = ev.data;
   const src = ev.source, to = ev.origin;
   status('Importando…');
-  const r = await importText(JSON.stringify(payload));
+  const r = await importText(JSON.stringify(payload), true);
   status(r.ok ? `Cena “${r.name}” importada.` : r.error, r.ok ? 'ok' : 'err');
   src.postMessage(r.ok
     ? { type: 'omnivtt:import-result', requestId, ok: true, sceneId: r.sceneId, name: r.name }
