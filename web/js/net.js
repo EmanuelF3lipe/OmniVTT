@@ -16,6 +16,9 @@ export function emit(ev, ...a) {
 let ws = null;
 let creds = null;
 
+/** Credenciais da entrada (só em memória): a importação de cena usa a conta/senha do Mestre. */
+export const joinCreds = () => creds;
+
 export function connect(c) {
   creds = c;
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'join', ...creds }));

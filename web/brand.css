@@ -198,19 +198,19 @@
    Janelas da mesa com a marca. Seletores de id para vencer os temas (body.sys-* .panel …); fichas, chat, HUD,
    painel lateral e barra de ferramentas do mapa continuam com a cara do sistema. */
 :is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast),
-#wallcfg .wbox, #trapwin .tbox, #showwin .shbox, #helpwin .hbox {
+#wallcfg .wbox, #trapwin .tbox, #showwin .shbox, #helpwin .hbox, #cartowin .cw-box {
   background: var(--brand-glass); color: var(--mist); border: 1px solid var(--brand-line); border-radius: 14px;
   box-shadow: 0 18px 50px #000a, inset 0 1px 0 #ffffff0d; backdrop-filter: blur(8px); font-family: var(--brand-ui); clip-path: none; }
 :is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::before,
 :is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #pausebar, #toast)::after { display: none; }
-:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) :is(h3, h4) {
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #cartowin) :is(h3, h4) {
   font-family: var(--display); text-transform: none; letter-spacing: .01em; background: none; border: 0; clip-path: none; padding: 0; }
-:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h3 { font-size: 15px; font-weight: 700; color: var(--portal); }
+:is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #cartowin) h3 { font-size: 15px; font-weight: 700; color: var(--portal); }
 :is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) h4 { font-size: 11.5px; font-weight: 600; color: var(--haze); }
-:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button {
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #cartowin, #topx) button {
   font: 600 12.5px var(--brand-ui); background: #ffffff0d; border: 1px solid #ffffff1f; color: var(--mist); border-radius: 9px;
   clip-path: none; text-transform: none; letter-spacing: 0; box-shadow: none; text-shadow: none; }
-:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button:hover:not(:disabled) { border-color: var(--portal); color: var(--portal); background: #6cf0d212; }
+:is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #cartowin, #topx) button:hover:not(:disabled) { border-color: var(--portal); color: var(--portal); background: #6cf0d212; }
 :is(#dirpanel, #mapcfg, #wallbar, #wallhint, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin, #topx) button.on { background: #6cf0d222; border-color: var(--portal); color: var(--portal); }
 :is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary { background: var(--ember); border-color: transparent; color: var(--abyss); }
 :is(#dirpanel, #mapcfg, #trigpanel, #musicpanel, #fogpanel, #drawpanel, #envpanel, #wallcfg, #trapwin, #showwin, #helpwin) button.primary:hover:not(:disabled) { color: var(--abyss); background: var(--ember); box-shadow: 0 0 18px #ffb54766; }
@@ -259,3 +259,17 @@
 #mapcfg .mcrow input { width: 72px; text-align: center; }
 #mapcfg .mcrow button { width: 28px; padding: 3px 0; }
 #mapcfg .mcrow small { color: var(--haze); font-size: 11px; }
+
+/* ------------------------------------------------------------- Cartógrafo embutido (cartografo.js) */
+#cartowin { position: fixed; inset: 0; z-index: 1900; background: #08071ccc; display: flex; align-items: center; justify-content: center; }
+#cartowin[hidden] { display: none; }
+#cartowin .cw-box { width: min(96vw, 1500px); height: 92vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#cartowin header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--brand-line); }
+#cartowin header h3 { margin: 0; white-space: nowrap; }
+#cartowin .cw-st { color: var(--haze); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cartowin header a { white-space: nowrap; }
+#cartowin .cw-st.ok { color: var(--portal); }
+#cartowin .cw-st.err { color: var(--ember); }
+#cartowin header a { color: var(--haze); font-size: 12px; text-decoration: none; }
+#cartowin header a:hover { color: var(--portal); }
+#cartowin iframe { flex: 1; width: 100%; border: 0; background: var(--abyss); }

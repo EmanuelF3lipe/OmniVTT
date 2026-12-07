@@ -13,6 +13,8 @@ import { initTable2, VERSION } from './table2.js';
 import { initExtras, openComm } from './extras.js';
 import { openNpcBuilder } from './npcbuilder.js';
 import { OPT, saveOpt, sfx } from './fx.js';
+import { importSceneFile, openCartografo, CARTO_KEY } from './cartografo.js';
+import { cartoOrigin } from './omniscene.js';
 import { applyOpt } from './iso.js';
 
 import { importCompcon } from './compendium.js';
@@ -146,9 +148,8 @@ function openSceneDialog() {
       return;
     }
     if (d.pick === 'json') {
-      const fl = await pickFile('.json,application/json');
-      if (!fl) return;
-      try { send('scene.create', { scene: JSON.parse(await fl.text()) }); close(); } catch { toast('Arquivo inválido', 'err'); }
+      const fl = await pickFile('.json,.omniscene,application/json');
+      if (fl && (await importSceneFile(fl))) close();
       return;
     }
     if (d.ok) {
@@ -854,7 +855,7 @@ function initScenes() {
       `<div class="scene ${s.id === vid ? 'view' : ''}" data-id="${s.id}"><div class="an"><b>${esc(s.name)}</b><small>${s.w}×${s.h} · ${s.view === '2d' ? '2D' : 'isométrica'}${s.id === S.world.activeScene ? ' · <em>ATIVA</em>' : ''}</small></div>
         ${s.id === S.world.activeScene ? '' : `<button data-activate="${s.id}" title="Levar os jogadores para esta cena">Ativar</button>`}
         <button data-mapcfg="${s.id}" title="Configurar mapa: imagem, grade e tamanho">🗺</button><button data-rename="${s.id}" title="Renomear">✎</button><button data-export="${s.id}" title="Exportar mapa">⭳</button><button class="x" data-del="${s.id}" title="Apagar">✕</button></div>`).join('')}
-      <div class="row"><button data-cmd="new" class="primary">+ Nova cena…</button></div>
+      <div class="row"><button data-cmd="new" class="primary">+ Nova cena…</button><button data-cmd="import" title="Importar cena (.omniscene do Cartógrafo ou .json exportado aqui)">⇩ Importar cena</button><button data-cmd="carto" title="Abrir o Cartógrafo aqui dentro e mandar o mapa direto para a mesa">🗺 Abrir Cartógrafo</button></div>
       <p class="hint">Clique numa cena para editá-la sem mover os jogadores. “Ativar” leva todos para ela. Use o Editor de mapa (M) para esculpir o terreno.</p>`;
   };
   el.onclick = async (e) => {
@@ -885,12 +886,8 @@ function initScenes() {
       return;
     }
     if (d?.cmd === 'new') return openSceneDialog();
-    if (d?.cmd === 'import') {
-      const f = await pickFile('.json,application/json');
-      if (!f) return;
-      try { send('scene.create', { scene: JSON.parse(await f.text()) }); } catch { toast('Arquivo inválido', 'err'); }
-      return;
-    }
+    if (d?.cmd === 'import') return importSceneFile(await pickFile('.json,.omniscene,application/json'));
+    if (d?.cmd === 'carto') return openCartografo();
     if (row) {
       S.gmView = row.dataset.id === S.world.activeScene ? null : row.dataset.id;
       emit('scenes');
@@ -1062,6 +1059,9 @@ function initHome() {
       <section class="ccard"><h3>Animações e sons</h3><p>Pacotes gratuitos de terceiros. Ficam fora do programa: o anfitrião baixa uma vez e eles valem para todos os mundos que os usam.</p>${jb2aBoxHTML('')}</section>
       <section class="ccard"><h3>Endereço para os jogadores</h3>${(st.info.urls || []).length ? st.info.urls.map((u) => `<code class="url">${esc(u)}${/\/\/26\./.test(u) ? ' <small>← Radmin VPN</small>' : ''}</code>`).join('') : '<p>Nenhuma rede local detectada.</p>'}
         <p>Quem estiver na mesma rede abre esse endereço no navegador. Na primeira vez, o Windows pode pedir para liberar o programa no firewall: permita em redes privadas.</p></section>
+      <section class="ccard"><h3>Cartógrafo</h3><p>Editor de mapas que exporta cenas prontas (imagem, grade e paredes) para o Omni. Com o endereço aqui, a aba CENAS da mesa ganha "🗺 Abrir Cartógrafo".</p>
+        <label class="hfld"><span>Endereço do Cartógrafo</span><input type="url" id="hcarto" placeholder="http://localhost:5173/" value="${esc(localStorage.getItem(CARTO_KEY) || '')}"></label>
+        <p class="hcarto-st">${localStorage.getItem(CARTO_KEY) ? (cartoOrigin(localStorage.getItem(CARTO_KEY)) ? 'Configurado neste computador.' : 'Endereço inválido: use http:// ou https://.') : 'Vale só para este computador.'}</p></section>
       <section class="ccard"><h3>Som e visual</h3>
         <label class="hchk"><input type="checkbox" id="hsound" ${OPT.sound ? 'checked' : ''}><span>Sons dos efeitos</span></label>
         <label class="hfld"><span>Volume</span><input type="range" id="hvol" min="0" max="1" step="0.05" value="${OPT.vol}"></label>
@@ -1187,6 +1187,12 @@ function initHome() {
     if (t.dataset.hm && st.panel) { st.panel.mods = { ...(st.panel.mods || {}), [t.dataset.hm]: t.checked }; t.closest('.hmod')?.classList.toggle('on', t.checked); return; }
     if (t.id === 'hsound') { OPT.sound = t.checked; saveOpt(); }
     if (t.id === 'hvol') { OPT.vol = +t.value; saveOpt(); sfx('laser'); }
+    if (t.id === 'hcarto') {
+      const v = t.value.trim(), ok = !v || cartoOrigin(v);
+      if (ok) { if (v) localStorage.setItem(CARTO_KEY, v); else localStorage.removeItem(CARTO_KEY); }
+      const p = t.closest('.ccard')?.querySelector('.hcarto-st');
+      if (p) p.textContent = !v ? 'Vale só para este computador.' : ok ? 'Salvo neste computador.' : 'Endereço inválido: use http:// ou https://. Não foi salvo.';
+    }
   });
   home.addEventListener('input', (e) => {
     if (e.target.id === 'hq') { st.q = e.target.value; st.focusQ = true; draw(); }
