@@ -691,6 +691,14 @@ impl World {
         v
     }
 
+    /// Cena vinda do Cartógrafo (.omniscene): insere e devolve a versão do Mestre e a dos jogadores
+    /// (sem portas secretas nem paredes invisíveis) para o broadcast separado.
+    pub fn insert_imported_scene(&mut self, sc: Scene) -> (Value, Value) {
+        let (gm, pl) = (scene_value(&sc, true), scene_value(&sc, false));
+        self.scenes.insert(sc.id.clone(), sc);
+        (gm, pl)
+    }
+
     pub(crate) fn push_chat(&mut self, msg: Value) {
         self.chat.push(msg);
         if self.chat.len() > 250 {

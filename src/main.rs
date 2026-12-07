@@ -6,6 +6,7 @@
 mod dice;
 mod director;
 mod map;
+mod omniscene;
 mod world;
 
 use axum::{
@@ -86,7 +87,6 @@ struct App {
     world: Mutex<World>,
     tx: broadcast::Sender<Arc<(Aud, String)>>,
     online: Mutex<HashMap<String, usize>>,
-    #[allow(dead_code)]
     gm_password: Option<String>,
     data_dir: PathBuf,
     dirty: AtomicBool,
@@ -322,6 +322,7 @@ async fn main() {
         .route("/ws", get(ws_handler))
         .route("/api/info", get(info))
         .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(80 * 1024 * 1024)))
+        .route("/api/import/omniscene", post(import_omniscene).layer(DefaultBodyLimit::max(80 * 1024 * 1024)))
         .route("/api/modules", post(set_modules))
         .route("/api/tables", post(tables_api))
         .route("/api/book", post(book).layer(DefaultBodyLimit::max(300 * 1024 * 1024)))
@@ -544,6 +545,28 @@ async fn set_modules(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo
     app.dirty.store(true, Ordering::Relaxed);
     app.cast(Aud::All, json!({ "t": "modules", "modules": modules }));
     Ok(Json(json!({ "modules": modules })))
+}
+
+/// Cena do Cartógrafo (.omniscene v1): só o Mestre; grava a imagem em data/assets/ e manda a cena ao Mestre e,
+/// filtrada (sem portas secretas nem paredes invisíveis), aos jogadores. Contrato: docs/contracts/omniscene-v1.md.
+async fn import_omniscene(State(app): State<Arc<App>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let err = |(code, msg): (u16, String)| (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), Json(json!({ "error": msg })));
+    let hv = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let hdr = omniscene::Hdr { account: hv("x-omni-account"), password: hv("x-omni-password"), gm_password: hv("x-omni-gm-password") };
+    omniscene::authorize(&app.world.lock().unwrap(), app.gm_password.as_deref(), &hdr, addr.ip().is_loopback()).map_err(err)?;
+    let v: Value = serde_json::from_slice(&body).map_err(|_| err((400, "Arquivo .omniscene inválido (JSON).".into())))?;
+    let mut b = omniscene::build(&v).map_err(err)?;
+    let asset = format!("{}{}.{}", new_id(), new_id(), b.ext);
+    let dir = app.data_dir.join("assets");
+    let _ = tokio::fs::create_dir_all(&dir).await;
+    tokio::fs::write(dir.join(&asset), &b.bytes).await.map_err(|e| err((500, e.to_string())))?;
+    b.scene.img["url"] = json!(format!("/assets/{asset}"));
+    let (sid, name, walls) = (b.scene.id.clone(), b.scene.name.clone(), b.scene.walls.len());
+    let (gm_scene, pl_scene) = app.world.lock().unwrap().insert_imported_scene(b.scene);
+    app.dirty.store(true, Ordering::Relaxed);
+    app.cast(Aud::Gm, json!({ "t": "scene.create", "scene": gm_scene }));
+    app.cast(Aud::Players, json!({ "t": "scene.create", "scene": pl_scene }));
+    Ok(Json(json!({ "ok": true, "sceneId": sid, "name": name, "wallCount": walls, "warnings": b.warnings })))
 }
 
 async fn upload(State(app): State<Arc<App>>, headers: HeaderMap, body: Bytes) -> Result<Json<Value>, (StatusCode, String)> {
