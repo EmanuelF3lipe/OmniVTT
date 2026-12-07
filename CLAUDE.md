@@ -58,7 +58,10 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   `:root` e os temas de sistema **não** mudam; a marca usa nomes próprios que os temas não sobrescrevem.
 - Tela inicial (`initHome` em `ui.js`): canvas `.hsky-bg` fixo (`skyLoop`: deriva lenta só na aba Mundos, parado com reduzir
   movimento) + `.hroot` redesenhado. Mundos = estrelas (`placeStars`: posição estável pelo id; área `.hsky` reservada ao lado do
-  cartão — as medidas do CSS e do JS andam juntas), constelações por sistema (`constellations`), estrela escolhida (`st.sel`) vira o
+  cartão — as medidas do CSS e do JS andam juntas). Carta celeste: cada mundo é um asterismo (`asterism`: a estrela + 3–5
+  companheiras sorteadas pelo id, acima do nome) e rotas pontilhadas ligam todos (`routes`, árvore mínima; tracejada no mesmo sistema);
+  o SVG usa a mesma largura×altura do `placeStars`. Fundo (`drawSky`): Via Láctea, nebulosas e estrelas fracas numa camada em cache
+  (`skyLayer`), estrelas brilhantes com raios, estrela cadente e paralaxe do mouse. Estrela escolhida (`st.sel`) ganha o retículo
   `.hportal` com o cartão `.hcard` ("Atravessar" = `data-henter`). Mais de 24 visíveis = `.dense` (nome só no hover/foco).
   O filtro só vale quando a barra de filtro aparece (anfitrião com mais de 3 mundos). Modo claro removido.
 - Travessia (`portal.js`): `portalStart` no submit da entrada (antes do `connect`), `portalReveal` no `reset` (espera o portal

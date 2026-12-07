@@ -1,5 +1,5 @@
 // Interface: login, barra de ferramentas, editor de mapa, HUD do token e painel lateral.
-import { isSkyBg, placeStars, constellations, drawSky } from './sky.js';
+import { isSkyBg, placeStars, routes, asterism, drawSky, hashStr } from './sky.js';
 import { portalStart, portalReveal, portalCancel } from './portal.js';
 import { S, on, emit, send, connect, isGM, viewScene, viewSceneId, canControl, canViewActor } from './net.js';
 import { cask } from './cpr-ui.js';
@@ -1003,7 +1003,7 @@ function initHome() {
   const home = $('#home');
   home.innerHTML = '<canvas class="hsky-bg" aria-hidden="true"></canvas><div class="hroot"></div>';
   const root = $('.hroot', home);
-  const st = { tab: LS('htab') || 'worlds', info: {}, panel: null, q: '', fsys: '', anim: true, pop: false, sel: null };
+  const st = { tab: LS('htab') || 'worlds', info: {}, panel: null, q: '', fsys: '', anim: true, pop: false, sel: null, intro: true };
   const sysOf = (id) => SYSTEMS.find((x) => x.id === (id || 'lancer')) || SYSTEMS[0];
   const api = async (body) => {
     const r = await fetch('/api/tables', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -1023,20 +1023,36 @@ function initHome() {
     const all = worlds(), host = !!st.info.host;
     const ws = all.map((t) => ({ id: t.id, system: t.system || 'lancer' }));
     const narrow = innerWidth <= 700; // mesmas medidas da caixa .hsky do brand.css
-    const pos = placeStars(ws, Math.max(200, narrow ? innerWidth - 32 : innerWidth - 470), Math.max(160, innerHeight - 64 - (narrow ? 490 : 186))); // todos: o filtro não mexe nas estrelas
+    const SW = Math.max(200, narrow ? innerWidth - 32 : innerWidth - 470), SH = Math.max(160, innerHeight - 64 - (narrow ? 490 : 186));
+    const pos = placeStars(ws, SW, SH); // todos: o filtro não mexe nas estrelas
     const filtering = host && all.length > 3; // o filtro só vale quando a barra de filtro aparece
     const vis = (t) => !filtering || visible(t);
     const shown = all.filter(vis);
     if (!shown.some((t) => t.id === st.sel)) st.sel = (shown.find((t) => t.id === st.info.mesa?.id) || shown[0])?.id || null;
     const sel = all.find((t) => t.id === st.sel);
     const pct = (v) => (v * 100).toFixed(2);
-    const lines = constellations(shown.map((t) => ({ id: t.id, system: t.system || 'lancer' })), pos)
-      .map(([a, b]) => `<line x1="${pct(pos.get(a).x)}" y1="${pct(pos.get(a).y)}" x2="${pct(pos.get(b).x)}" y2="${pct(pos.get(b).y)}"/>`).join('');
+    // carta celeste: cada mundo é um asterismo (a estrela dele + companheiras sempre iguais) e rotas ligam todos
+    const f1 = (v) => v.toFixed(1), P = (id) => [pos.get(id).x * SW, pos.get(id).y * SH];
+    const k = (narrow ? 0.55 : 1) * (shown.length > 24 ? 0.5 : shown.length > 10 ? 0.72 : 1); // menores com muitos mundos ou tela estreita
+    const rts = routes(shown.map((t) => ({ id: t.id, system: t.system || 'lancer' })), pos, SW / SH).map(([a, b, same], i) => {
+      let [x1, y1] = P(a), [x2, y2] = P(b);
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1, g = Math.min(18, L / 4), ux = (x2 - x1) / L * g, uy = (y2 - y1) / L * g; // folga perto das estrelas
+      x1 += ux; y1 += uy; x2 -= ux; y2 -= uy;
+      return `<line class="rt${same ? ' same' : ''}" style="--d:${i}" x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}"/>`;
+    }).join('');
+    const asts = shown.map((t) => {
+      const [cx, cy] = P(t.id), { pts, edges } = asterism(t.id, k), h = hashStr(t.id);
+      const ls = edges.map(([i, j], n) => `<line pathLength="1" style="--d:${n}" x1="${f1(cx + pts[i].x)}" y1="${f1(cy + pts[i].y)}" x2="${f1(cx + pts[j].x)}" y2="${f1(cy + pts[j].y)}"/>`).join('');
+      const cs = pts.slice(1).map((p, n) => `<circle cx="${f1(cx + p.x)}" cy="${f1(cy + p.y)}" r="${(0.9 + p.m * 1.4).toFixed(2)}" style="--o:${p.m.toFixed(2)};--tw:${3 + ((h >> n) & 7) * 0.6}s"/>`).join('');
+      return `<g class="ast${t.id === st.sel ? ' sel' : ''}" data-ast="${t.id}" style="--sc:${sysOf(t.system).color}">${ls}${cs}</g>`;
+    }).join('');
+    const intro = st.intro && shown.length ? ' intro' : '';
+    if (shown.length) st.intro = false; // as linhas se desenham só na primeira vez
     const stars = all.map((t) => {
       const p = pos.get(t.id), x = sysOf(t.system), on = vis(t);
       return `<button class="hstar${on ? '' : ' off'}${t.id === st.sel ? ' sel' : ''}${t.id === st.info.mesa?.id ? ' open' : ''}" data-hstar="${t.id}" style="left:${pct(p.x)}%;top:${pct(p.y)}%;--sc:${x.color}"${on ? '' : ' tabindex="-1" aria-hidden="true"'} aria-pressed="${t.id === st.sel}"><i></i><b>${esc(t.name)}</b><small>${esc(x.name)}</small></button>`;
     }).join('');
-    const portal = sel ? `<div class="hportal" style="left:${pct(pos.get(sel.id).x)}%;top:${pct(pos.get(sel.id).y)}%" aria-hidden="true"></div>` : '';
+    const portal = sel ? `<div class="hportal" style="left:${pct(pos.get(sel.id).x)}%;top:${pct(pos.get(sel.id).y)}%" aria-hidden="true"><i></i><i></i><i></i></div>` : '';
     const sx = sel && sysOf(sel.system), open = sel && sel.id === st.info.mesa?.id;
     const card = sel ? `<aside class="hcard" style="--sc:${sx.color}"><small>${esc(sx.name)}${sel.edition ? ` · regras ${sel.edition}` : ''}</small><h2>${esc(sel.name)}</h2>${open ? '<em class="wtag">Aberto agora</em>' : ''}
       <div class="hcard-btns"><button class="primary big" data-henter="${sel.id}"${open || !host ? '' : ' title="Abre este mundo: quem estiver conectado vai junto para ele"'}>${open || !host ? 'Atravessar' : 'Abrir e atravessar'}</button>${host ? `<button data-hmods="${sel.id}" title="Módulos ativos deste mundo">Módulos</button><button data-hren="${sel.id}" title="Renomear">✎</button>${open ? '' : `<button class="hdel" data-hdel="${sel.id}" title="Apagar">✕</button>`}` : ''}</div></aside>` : '';
@@ -1047,7 +1063,7 @@ function initHome() {
     const empty = all.length ? (shown.length ? '' : '<div class="hsky-empty"><p>Nenhum mundo com esse filtro.</p></div>')
       : host ? '<div class="hsky-empty"><p>O céu ainda está vazio.</p><button class="primary big" data-hnew="1">Criar um mundo</button></div>'
         : '<div class="hsky-empty"><p>O anfitrião ainda não abriu nenhum mundo.</p></div>';
-    return `${head}<div class="hsky${shown.length > 24 ? ' dense' : ''}"><svg class="hsky-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${portal}${stars}</div>${card}${empty}`;
+    return `${head}<div class="hsky${shown.length > 24 ? ' dense' : ''}"><svg class="hsky-lines${intro}" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none" aria-hidden="true">${rts}${asts}</svg>${portal}${stars}</div>${card}${empty}`;
   };
   // ---- sistemas
   const systemsHTML = () => `<div class="hsec-head"><div><h2>Sistemas</h2><p>Os sistemas de jogo que o Omni VTT conhece. Crie um mundo de qualquer um deles.</p></div></div>
@@ -1219,6 +1235,10 @@ function initHome() {
   });
   home.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.panel) { st.panel = null; draw(); } });
   // duplo clique entra só no mundo que já está aberto: abrir outro leva todos os conectados junto (isso fica no botão do cartão)
+  home.addEventListener('pointerover', (e) => {
+    const b = e.target.closest?.('[data-hstar]'), id = b?.dataset.hstar;
+    for (const g of home.querySelectorAll('.ast')) g.classList.toggle('hov', g.dataset.ast === id);
+  });
   home.addEventListener('dblclick', (e) => { const b = e.target.closest('[data-hstar]'); if (b && (!st.info.host || b.dataset.hstar === st.info.mesa?.id)) enter(b.dataset.hstar); });
   let rsz = 0;
   addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (!home.classList.contains('hidden') && st.tab === 'worlds' && !st.panel) draw(); }, 150); });
@@ -1234,7 +1254,8 @@ function initHome() {
 function skyLoop(home, animated) {
   const cv = $('.hsky-bg', home), cx = cv.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let last = -1e9, painted = '';
+  let last = -1e9, painted = '', mx = 0, my = 0;
+  addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; }, { passive: true });
   const frame = (t) => {
     requestAnimationFrame(frame);
     if (home.classList.contains('hidden') || document.hidden) return;
@@ -1245,7 +1266,7 @@ function skyLoop(home, animated) {
     last = t;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawSky(cx, w, h, 7, anim ? t : 0);
+    drawSky(cx, w, h, 7, anim ? t : 0, anim ? -mx : 0, anim ? -my : 0);
     painted = anim ? '' : key;
   };
   requestAnimationFrame(frame);
