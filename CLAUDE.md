@@ -143,6 +143,15 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   cancela. `calibrate()` (`mapcal.js`, testado) converte a caixa sobre UM quadrado da imagem em `{cell, x, y, w, h}` (`px = u·cell + x`).
 - `MAX_MAP = 100` (cena até 100×100).
 
+### Cartógrafo (`.omniscene` v1: `src/omniscene.rs`, `web/js/omniscene.js`, `web/js/cartografo.js`)
+
+- Contrato em `docs/contracts/omniscene-v1.md`. Rota `POST /api/import/omniscene` (80 MB): `omniscene::authorize` (conta de
+  Mestre nos cabeçalhos `X-Omni-*`, ou loopback/`--gm-password` sem logins) e `omniscene::build` (valida, confere a imagem pelos
+  bytes, paredes por `clean_wall` com ids novos); a rota grava o asset e manda `scene.create` separado para Mestre e Jogadores.
+- Aba CENAS: "⇩ Importar cena" (`importSceneFile`: `.omniscene` vai para a rota com `joinCreds()`; `.json` antigo segue no
+  `scene.create`) e "🗺 Abrir Cartógrafo" (`#cartowin`, iframe; fechar só esconde). Endereço em Configurações da tela inicial
+  (`lvtt.cartografo`). `acceptMessage` confere origem e janela antes de qualquer `postMessage`.
+
 ### Modo Diretor (2.1: `src/director.rs` + `web/js/director.js`)
 
 - `World.director = {seqs: {id: {id, name, steps}}, run}`. Passo = `{at (ms desde o início), k, ...}` de um **catálogo fechado**
