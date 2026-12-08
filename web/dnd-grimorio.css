@@ -1,0 +1,282 @@
+/* D&D 5e — tema "Grimório" (carregado depois do style.css e do brand.css; só vale com body.sys-dnd).
+   Couro escuro e dourado em volta (painel lateral, barras, HUD sobre o mapa); pergaminho e tinta nas janelas
+   (ficha, compêndio, diálogos, criador), títulos em vermelho de rubrica, botão principal em lacre.
+   A 2ª parte do arquivo ("pergaminho: cores da ficha") troca as cores escuras fixas do style.css por papel e tinta. */
+
+body.sys-dnd {
+  --g-leather: #1b120c; --g-leather2: #2a1b11; --g-leather3: #3a2616;
+  --g-gold: #d4ad55; --g-gold2: #f1d58e; --g-goldd: #8a6a22;
+  --g-seal: #8e1f17; --g-seal2: #b02a1f;
+  --g-ink: #2a1c10; --g-ink2: #5b4630; --g-rubric: #8a2416;
+  --g-paper: #efe2c1; --g-paper2: #e6d4a8; --g-paper3: #d9c290; --g-rule: #a98b52;
+  --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --ui: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --bg: #120c08; --panel: #1d140d; --panel2: #2a1d13; --line: #5a4128; --text: #f0e3c8; --dim: #b39c78;
+  --accent: var(--g-gold); --gold: var(--g-gold); --cyan: var(--g-gold2); --parch: #f3e7cc; --ink: var(--g-ink);
+  /* texturas desenhadas (SVG com ruído): couro e papel */
+  --g-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --g-fibers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .05' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .3 0 0 0 0 .16 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------- couro (em volta) */
+body.sys-dnd #side { background: var(--g-grain), radial-gradient(140% 60% at 50% 0, #2e1f13, transparent 70%), linear-gradient(180deg, var(--g-leather2), var(--g-leather)); background-blend-mode: soft-light, normal, normal;
+  border-left: 1px solid #000; box-shadow: inset 1px 0 0 #6b4c2a, inset 4px 0 0 #120c08, inset 5px 0 0 #8a6a2a55, -10px 0 30px #000a; }
+body.sys-dnd #tabs { background: linear-gradient(180deg, #2b1c11, #1a110b); border-bottom: 1px solid #000; box-shadow: 0 1px 0 #8a6a2a66; }
+body.sys-dnd #tabs button { color: #b39c78; }
+body.sys-dnd #tabs button.on { color: var(--g-gold2); border-bottom-color: var(--g-gold); background: linear-gradient(180deg, transparent, #d4ad5520); text-shadow: 0 0 10px #d4ad5566; }
+body.sys-dnd #side h4, body.sys-dnd .win .ttl, body.sys-dnd .dlg h3, body.sys-dnd #tabtitle { font-family: var(--serif); font-variant: small-caps; letter-spacing: .08em; text-transform: none; }
+body.sys-dnd #side h4 { color: var(--g-gold); border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, #8a6a2a, transparent) 1; font-size: 15px; }
+body.sys-dnd #tabtitle { color: var(--g-gold); }
+body.sys-dnd #topbar { background: linear-gradient(180deg, #24180f, #150e09); border-bottom: 1px solid #000; box-shadow: 0 1px 0 #8a6a2a55, 0 6px 20px #0008; }
+
+/* botões no couro */
+body.sys-dnd button { border-radius: 3px; }
+body.sys-dnd button.primary, body.sys-dnd button.on { background: linear-gradient(180deg, var(--g-seal2), var(--g-seal) 60%, #6a150f); border-color: #d4ad5599; color: #fff1d0;
+  box-shadow: inset 0 1px 0 #ffffff22, 0 1px 2px #0008; text-shadow: 0 1px 0 #0006; }
+body.sys-dnd button:hover:not(:disabled) { border-color: var(--g-gold); color: #fff3d6; }
+body.sys-dnd input, body.sys-dnd textarea, body.sys-dnd select { background: #120c08; border-color: #4e3822; color: var(--text); }
+body.sys-dnd input:focus, body.sys-dnd textarea:focus, body.sys-dnd select:focus { border-color: var(--g-gold); box-shadow: 0 0 0 1px #d4ad5544; }
+
+/* chat: cada mensagem é uma tira de pergaminho escuro com fio dourado */
+body.sys-dnd .msg { border-left: 2px solid #8a6a2a; background: linear-gradient(90deg, #2a1c1288, transparent 80%); }
+body.sys-dnd .msg .total { color: var(--g-gold2); font-family: var(--serif); text-shadow: 0 0 12px #d4ad5544; }
+
+/* ---------------------------------------------------------------- pergaminho (janelas) */
+body.sys-dnd .win, body.sys-dnd .dlg {
+  --text: var(--g-ink); --dim: #6e5638; --panel: #eadab2; --panel2: #e2cf9f; --line: #b49663; --parch: var(--g-ink);
+  --acc: var(--g-goldd); --gold: #8a5f12; --accent: var(--g-rubric); --cyan: #7a4e12; --ink: var(--g-ink); --red: #9a2418; --ok: #2f6b1e;
+  color: var(--g-ink);
+  background: var(--g-fibers), radial-gradient(120% 90% at 50% 40%, transparent 55%, #b98f4a55 100%), radial-gradient(60% 40% at 85% 12%, #d8bf8a66, transparent 70%),
+    radial-gradient(50% 35% at 10% 90%, #cfae7255, transparent 70%), linear-gradient(170deg, #f3e8cb, var(--g-paper) 45%, var(--g-paper2));
+  border: 1px solid #3a2414; border-top: 1px solid #3a2414; border-radius: 4px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 4px var(--g-leather2), 0 0 0 5px #8a6a2a, 0 24px 70px #000c;
+}
+/* barra de título: lombada de couro com o nome gravado em dourado */
+body.sys-dnd .win > header { background: var(--g-grain), linear-gradient(180deg, #3a2616, #24170e); background-blend-mode: soft-light, normal; border-bottom: 1px solid #000; box-shadow: 0 1px 0 #d4ad5555; }
+body.sys-dnd .win .ttl { color: var(--g-gold2); font-size: 14px; font-weight: 700; text-shadow: 0 1px 0 #000; }
+body.sys-dnd .win > header button.x { color: #c8b08a; }
+body.sys-dnd .dlg h3 { color: var(--g-rubric); font-size: 19px; border-bottom: 1px solid var(--g-rule); padding-bottom: 6px; }
+body.sys-dnd :is(.win, .dlg) :is(h4, h5) { color: var(--g-rubric); font-family: var(--serif); }
+body.sys-dnd :is(.win, .dlg) h5 { font: 700 11.5px var(--serif); font-variant: small-caps; letter-spacing: .1em; border-bottom: 1px solid #a98b5266; padding-bottom: 2px; }
+body.sys-dnd :is(.win, .dlg) :is(.hint, small) { color: #6e5638; }
+
+/* botões e campos no papel */
+body.sys-dnd :is(.win, .dlg) button { background: linear-gradient(180deg, #f2e6c8, #e0cb98); border-color: #a3854f; color: var(--g-ink); box-shadow: 0 1px 0 #fff8, 0 1px 2px #5a3d1a33; }
+body.sys-dnd :is(.win, .dlg) button:hover:not(:disabled) { border-color: var(--g-rubric); color: var(--g-rubric); background: linear-gradient(180deg, #f7edd3, #e6d3a3); }
+body.sys-dnd :is(.win, .dlg) button.primary, body.sys-dnd :is(.win, .dlg) button.on { background: linear-gradient(180deg, var(--g-seal2), var(--g-seal) 60%, #6a150f); border-color: #5a120c; color: #fff1d0; text-shadow: 0 1px 0 #0006; }
+body.sys-dnd :is(.win, .dlg) button.primary:hover:not(:disabled), body.sys-dnd :is(.win, .dlg) button.on:hover:not(:disabled) { color: #fff; filter: brightness(1.08); border-color: #3a0a06; }
+body.sys-dnd :is(.win, .dlg) :is(button.x, button.ghost, button.lnk) { background: transparent; box-shadow: none; border-color: transparent; }
+body.sys-dnd :is(.win, .dlg) :is(input, textarea, select) { background: #fbf4e2; border-color: #b49663; color: var(--g-ink); box-shadow: inset 0 1px 2px #6e563822; }
+body.sys-dnd :is(.win, .dlg) :is(input, textarea, select):focus { border-color: var(--g-rubric); box-shadow: 0 0 0 1px #8a241633; }
+body.sys-dnd :is(.win, .dlg) ::placeholder { color: #9a8462; }
+body.sys-dnd :is(.win, .dlg) ::-webkit-scrollbar-thumb { background: #b49663; border-color: var(--g-paper2); }
+
+
+/* ---------------------------------------------------------------- pergaminho: cores da ficha (geradas da seção D&D do style.css: escuro → papel, claro → tinta; só dentro de .win/.dlg) */
+body.sys-dnd :is(.win, .dlg) button:hover:not(:disabled) { color: #866913; }
+body.sys-dnd .win, body.sys-dnd .dlg { border: 1px solid #b79973; box-shadow: 0 0 0 1px #4f372273, 0 20px 70px #4f37226f; }
+body.sys-dnd :is(.win, .dlg) .syscard .sysart.dnd .glyph { color: #856614; }
+body.sys-dnd :is(.win, .dlg) .dsheet { background: radial-gradient(120% 50% at 0 0, #e6d9c2 0, transparent 60%), linear-gradient(180deg, #eae0cd, #ece2d0); }
+body.sys-dnd :is(.win, .dlg) .dsheet input, body.sys-dnd :is(.win, .dlg) .dsheet select, body.sys-dnd :is(.win, .dlg) .dsheet textarea { background: #ede3d2; border-color: #bda67f; }
+body.sys-dnd :is(.win, .dlg) .dsh-head { border-bottom: 1px solid #b9a077; background: radial-gradient(80% 140% at 12% 0, color-mix(in srgb, var(--acc) 14%, transparent), transparent 60%), linear-gradient(180deg, #e5d7bf 0%, #e9ddc9 100%); }
+body.sys-dnd :is(.win, .dlg) .dsh-por .pimg { background: #ede3d3 center/cover; box-shadow: 0 0 0 2px #4f372255, 0 0 22px color-mix(in srgb, var(--acc) 35%, transparent), inset 0 0 22px #4f37225e; }
+body.sys-dnd :is(.win, .dlg) .dsh-por .plv { color: #866213; box-shadow: 0 2px 8px #4f372266; }
+body.sys-dnd :is(.win, .dlg) .dsheet .dname { color: var(--parch, #7a621f); }
+body.sys-dnd :is(.win, .dlg) .dsheet .dname:hover { border-bottom-color: #b7997399; }
+body.sys-dnd :is(.win, .dlg) .dsh-sub { color: #44381f; }
+body.sys-dnd :is(.win, .dlg) .dsh-sub small { color: #554324; }
+body.sys-dnd :is(.win, .dlg) .dsh-xp .xpbar { background: #ede4d4; border: 1px solid #bba47b; }
+body.sys-dnd :is(.win, .dlg) .dsh-xp .xpbar i { background: linear-gradient(90deg, #cfb88f, var(--acc)); }
+body.sys-dnd :is(.win, .dlg) .dsh-btns .insp.on { color: #866c13; }
+body.sys-dnd :is(.win, .dlg) .dsh-hp { background: linear-gradient(180deg, #ece2d0, #ede3d3); border: 1px solid #bba47b; box-shadow: inset 0 0 18px #4f372255, 0 2px 8px #4f372233; }
+body.sys-dnd :is(.win, .dlg) .dsh-hp .hph { color: #4b3622; }
+body.sys-dnd :is(.win, .dlg) .dsh-hp .hph .di { color: #821d17; }
+body.sys-dnd :is(.win, .dlg) .concchip { background: #e2d3b9 !important; color: #3c1386 !important; }
+body.sys-dnd :is(.win, .dlg) .hpbar { background: linear-gradient(180deg, #e8d1cc, #ecd4d0); border: 1px solid #b98e78; }
+body.sys-dnd :is(.win, .dlg) .hpv { color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .dsheet .hpv input { color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .dsheet .hpv input:hover { border-color: #95755033; }
+body.sys-dnd :is(.win, .dlg) .dsheet .hpv input:focus { background: #f0e8dbbb; }
+body.sys-dnd :is(.win, .dlg) .hpv em { color: #135986; }
+body.sys-dnd :is(.win, .dlg) .hpctl button.dmg { color: #862113; }
+body.sys-dnd :is(.win, .dlg) .hpctl button.heal { color: #257920; }
+body.sys-dnd :is(.win, .dlg) .hpctl .tmpl { color: #135986; }
+body.sys-dnd :is(.win, .dlg) .dth > span:first-child { color: #862113; }
+body.sys-dnd :is(.win, .dlg) .dsh-stats { border-bottom: 1px solid #bea780; background: linear-gradient(180deg, #e9deca, #ebe0ce); }
+body.sys-dnd :is(.win, .dlg) .dab3 { border: 1px solid #b9a077; background: linear-gradient(180deg, #e6d9c2, #ebe1ce); box-shadow: inset 0 1px 0 #ffffff12, 0 3px 8px #4f37224d; }
+body.sys-dnd :is(.win, .dlg) .dab3 .abn { color: #4b3622; }
+body.sys-dnd :is(.win, .dlg) .dsheet .dab3 .abm:hover:not(:disabled) { color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .dsheet .dab3 .abs { background: #ede4d4; border: 1px solid #b79973; color: #745b25; }
+body.sys-dnd :is(.win, .dlg) .dab3 .abv { background: #ede4d499; border-color: #bda67f; }
+body.sys-dnd :is(.win, .dlg) .vt { border: 1px solid #b9a077; background: linear-gradient(180deg, #e6d9c2, #ebe1ce); box-shadow: inset 0 1px 0 #ffffff12, 0 3px 8px #4f37224d; }
+body.sys-dnd :is(.win, .dlg) .vt small { color: #4b3622; }
+body.sys-dnd :is(.win, .dlg) .dsh-side { border-right: 1px solid #bea780; background: #ece2d1; }
+body.sys-dnd :is(.win, .dlg) .dsh-tabs { border-bottom: 1px solid #b9a077; background: linear-gradient(180deg, #e9deca, #eae0cd); }
+body.sys-dnd :is(.win, .dlg) .dsh-tabs button { color: #554324; }
+body.sys-dnd :is(.win, .dlg) .dsh-tabs button:hover:not(:disabled) { color: #866913; }
+body.sys-dnd :is(.win, .dlg) .dsh-tabs button.on { background: #ece2d0; border-color: #b9a077; border-bottom: 1px solid #c4b08c; }
+body.sys-dnd :is(.win, .dlg) .dsheet .tabbody { background: #ece2d0; }
+body.sys-dnd :is(.win, .dlg) .dcard { background: linear-gradient(180deg, #e9ddc8, #eae0cd); border: 1px solid #bda67f; box-shadow: 0 2px 6px #4f372233; }
+body.sys-dnd :is(.win, .dlg) .dsheet .sk.p2 .pm { color: #866713; }
+body.sys-dnd :is(.win, .dlg) .dsheet .sk .sl { color: #3f331b; }
+body.sys-dnd :is(.win, .dlg) .sk.p0 .sl { color: #514023; }
+body.sys-dnd :is(.win, .dlg) .sk b { color: #44381f; }
+body.sys-dnd :is(.win, .dlg) .sk.p1 b, body.sys-dnd :is(.win, .dlg) .sk.p2 b { color: #866613; }
+body.sys-dnd :is(.win, .dlg) .sens div { background: #ede3d2; border: 1px solid #bea780; }
+body.sys-dnd :is(.win, .dlg) .chip { background: #e6d8c1; border: 1px solid #bba47b; color: #3f331b; }
+body.sys-dnd :is(.win, .dlg) .dsheet .chip.cond { border-color: #b57570; }
+body.sys-dnd :is(.win, .dlg) .chip.res { border-color: #b49a6d; background: #c3dde5; }
+body.sys-dnd :is(.win, .dlg) .chip.imm { border-color: #b49a6d; }
+body.sys-dnd :is(.win, .dlg) .chip.vul { border-color: #b19668; background: #e5c3c3; }
+body.sys-dnd :is(.win, .dlg) .exh > span { border-bottom: 1px dotted #b59b6f; }
+body.sys-dnd :is(.win, .dlg) .dsheet .exh button.lit:not(.on) { border-color: #b57570; color: #862113; }
+body.sys-dnd :is(.win, .dlg) .dsheet .dh { border-bottom: 1px solid #bea780; }
+body.sys-dnd :is(.win, .dlg) .atk { border: 1px solid #bda67f; background: linear-gradient(90deg, #e8dcc6, #eae0cd); }
+body.sys-dnd :is(.win, .dlg) .atk:hover { border-color: #b79973; }
+body.sys-dnd :is(.win, .dlg) .atk .ai { background: radial-gradient(circle at 40% 35%, #e6d9c2, #ede3d2); border: 1px solid #b9a077; }
+body.sys-dnd :is(.win, .dlg) .dsheet .rb { background: #ede3d2; border: 1px solid #b9a077; }
+body.sys-dnd :is(.win, .dlg) .rb b { color: #866913; }
+body.sys-dnd :is(.win, .dlg) .rb.dmg b { color: var(--dc, #866913); }
+body.sys-dnd :is(.win, .dlg) .dsheet .rb.dmg:hover:not(:disabled) { background: #e9ddc9; }
+body.sys-dnd :is(.win, .dlg) .atk.sp { background: linear-gradient(90deg, #e6d9c3, #e9deca); border-color: #b9a076; }
+body.sys-dnd :is(.win, .dlg) .atk.sp .ai { border-color: #b3996c; background: #eadfcc; }
+body.sys-dnd :is(.win, .dlg) .atk.sp .an b { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .dsheet .fact { background: linear-gradient(90deg, #e5d6c7, #eadfcc); border-color: #bba47b; }
+body.sys-dnd :is(.win, .dlg) .fact em { color: #866713; background: #ede3d2; border: 1px solid #bba47b; }
+body.sys-dnd :is(.win, .dlg) .resc { border: 1px solid #bea780; background: #eae0cd; }
+body.sys-dnd :is(.win, .dlg) .pips i.used { background: #ede3d2; border-color: #b9a077; }
+body.sys-dnd :is(.win, .dlg) .spc { background: linear-gradient(180deg, #e5d7be, #e9deca); border: 1px solid #b3996c; }
+body.sys-dnd :is(.win, .dlg) .spc .cn .di { color: #391386; }
+body.sys-dnd :is(.win, .dlg) .spc .cn b { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .spc .cn small { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spv { background: #ebe1cf; border: 1px solid #b9a076; }
+body.sys-dnd :is(.win, .dlg) .spv b { color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .spv small { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spv.over b { color: #862113; }
+body.sys-dnd :is(.win, .dlg) .spslots { background: #ece2d0; border: 1px solid #baa279; }
+body.sys-dnd :is(.win, .dlg) .slot > span { color: #391386; }
+body.sys-dnd :is(.win, .dlg) .gems i.used { background: #ebe1cf; border-color: #b69d72; }
+body.sys-dnd :is(.win, .dlg) .slot.pact > span { color: #83176a; }
+body.sys-dnd :is(.win, .dlg) .slot.pact .gems i.used { background: #ebe1cf; border-color: #b8a076; }
+body.sys-dnd :is(.win, .dlg) .dsheet .sptools .tog.on { background: #e2d3b9; color: #3a1386; }
+body.sys-dnd :is(.win, .dlg) .splv .dh { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .spr { border-bottom: 1px solid #95755009; }
+body.sys-dnd :is(.win, .dlg) .spr.unprep .spn b { color: #575042; }
+body.sys-dnd :is(.win, .dlg) .dsheet .spr .prep { color: #391386; }
+body.sys-dnd :is(.win, .dlg) .spr .prep.always { color: #865f13; }
+body.sys-dnd :is(.win, .dlg) .sdot { color: #2e2514; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--sc, #6a5a8a) 70%, #fff), var(--sc, #6a5a8a) 60%, color-mix(in srgb, var(--sc, #6a5a8a) 60%, #f0e8db)); border: 1px solid #9575503a; }
+body.sys-dnd :is(.win, .dlg) .spr .spn small b.tc { color: #391386; }
+body.sys-dnd :is(.win, .dlg) .spr .spn small b.tr { color: #135986; }
+body.sys-dnd :is(.win, .dlg) .tsrc { color: #4b3622; }
+body.sys-dnd :is(.win, .dlg) .tfree { color: #257920; }
+body.sys-dnd :is(.win, .dlg) .tlock { color: #862113; }
+body.sys-dnd :is(.win, .dlg) .spr .spm { color: #866913; }
+body.sys-dnd :is(.win, .dlg) .spr .spd { color: #3f331b; }
+body.sys-dnd :is(.win, .dlg) .dsheet .spr .cast { background: linear-gradient(180deg, #dbc9a8, #cabde2); color: #421386; }
+body.sys-dnd :is(.win, .dlg) .dsheet .spr .cast:hover:not(:disabled) { background: linear-gradient(180deg, #d2ba90, #bdacd9); color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .spr.open { background: #e8dbc6; border: 1px solid #b9a076; }
+body.sys-dnd :is(.win, .dlg) .spgrid div { background: #ebe1cf; border: 1px solid #baa279; }
+body.sys-dnd :is(.win, .dlg) .spgrid small { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spgrid b { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg { background: #e5d8c0; border: 1px solid #b69d72; color: #371386; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg.dm { background: #eadeca; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg.hl { color: #257920; border-color: #b69d71; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg.sv { color: #865f13; border-color: #b8a775; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg.cc { color: #391386; }
+body.sys-dnd :is(.win, .dlg) .sptags .tg.atk { color: #862313; border-color: #b97e76; }
+body.sys-dnd :is(.win, .dlg) .invtop { background: #ede3d2; border: 1px solid #bea780; }
+body.sys-dnd :is(.win, .dlg) .coin { border: 1px solid #bba47b; background: #eae0cd; }
+body.sys-dnd :is(.win, .dlg) .coin i { box-shadow: inset 0 -2px 3px #4f37222b, 0 0 0 1px #4f372233; }
+body.sys-dnd :is(.win, .dlg) .encb .bar { background: #e8d9ce; border: 1px solid #bba47b; }
+body.sys-dnd :is(.win, .dlg) .encb .bar i { background: linear-gradient(90deg, #add08f, #a8c050); }
+body.sys-dnd :is(.win, .dlg) .attn { border: 1px solid #b3996c; background: #e8dbc6; color: #371386; }
+body.sys-dnd :is(.win, .dlg) .attn.over { color: #862113; }
+body.sys-dnd :is(.win, .dlg) .itr { border-bottom: 1px solid #95755009; }
+body.sys-dnd :is(.win, .dlg) .dsheet .itr .eqt { background: #ede3d2; border: 1px solid #bda67f; }
+body.sys-dnd :is(.win, .dlg) .itr.eq .itn b { color: #866613; }
+body.sys-dnd :is(.win, .dlg) .itr.mag .itn b { color: #3d1386; }
+body.sys-dnd :is(.win, .dlg) .dsheet .itr .att.on { background: #e2d3b9; color: #3a1386; }
+body.sys-dnd :is(.win, .dlg) .fcard { border: 1px solid #bea780; background: #eae0cd; }
+body.sys-dnd :is(.win, .dlg) .fb { border: 1px solid #bba47b; }
+body.sys-dnd :is(.win, .dlg) .fb.lv { color: #866713; border-color: #b79973; }
+body.sys-dnd :is(.win, .dlg) .fb.sub { color: #3d1386; border-color: #b3996c; }
+body.sys-dnd :is(.win, .dlg) .ftext { color: #3f331b; }
+body.sys-dnd :is(.win, .dlg) .ftext b { color: var(--parch, #7a621f); }
+body.sys-dnd :is(.win, .dlg) .dsh-side { border-bottom: 1px solid #bea780; }
+body.sys-dnd :is(.win, .dlg) .dsheet.mon { background: #ece2d0; }
+body.sys-dnd :is(.win, .dlg) .mhead { background: linear-gradient(180deg, #e3c6c0, #e9deca); border-bottom: 2px solid #b57570; }
+body.sys-dnd :is(.win, .dlg) .mhead .dsh-por .pimg { box-shadow: 0 0 0 2px #4f372255, 0 0 18px #b3392f55, inset 0 0 20px #4f37225e; }
+body.sys-dnd :is(.win, .dlg) .mhead .dsh-por .pimg span { color: #7c271d; }
+body.sys-dnd :is(.win, .dlg) .statblock h4 { border-bottom: 1px solid #b4776e; }
+body.sys-dnd :is(.win, .dlg) .statblock .mabs { border-top: 3px solid #b4776e; border-bottom: 3px solid #b4776e; }
+body.sys-dnd :is(.win, .dlg) .statblock .mab button.sv.p { border-color: #b4776e; }
+body.sys-dnd :is(.win, .dlg) .statblock button:hover:not(:disabled) { border-color: #b98377; }
+body.sys-dnd :is(.win, .dlg) .statblock .mbtn button { border-color: #bd887f; color: #866213; }
+body.sys-dnd :is(.win, .dlg) .statblock .mbtn button:hover:not(:disabled) { color: #2e2514; border-color: #c08c86; }
+body.sys-dnd :is(.win, .dlg) .statblock .pips i { border-color: #b4776e; }
+body.sys-dnd :is(.win, .dlg) a.splink { color: #4d1386; }
+body.sys-dnd :is(.win, .dlg) small.bad, body.sys-dnd :is(.win, .dlg) .bad { color: #861f13; }
+body.sys-dnd :is(.win, .dlg) .dpart { color: var(--dc, #40331c); }
+body.sys-dnd :is(.win, .dlg) .dtg b.bad { color: #861f13; }
+body.sys-dnd :is(.win, .dlg) .tbl.dact button small { color: #866613; }
+body.sys-dnd :is(.win, .dlg) .notes.dw span { color: #856614; }
+body.sys-dnd :is(.win, .dlg) .spcard { border: 1px solid color-mix(in srgb, var(--sc, #6a5a8a) 55%, #c7b392); background: linear-gradient(180deg, #e6d9c3, #e9deca); }
+body.sys-dnd :is(.win, .dlg) .sci { color: #2e2514; border: 1px solid #95755044; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--sc, #6a5a8a) 70%, #fff), var(--sc, #6a5a8a) 60%, color-mix(in srgb, var(--sc, #6a5a8a) 55%, #f0e8db)); }
+body.sys-dnd :is(.win, .dlg) .spcard .sph b { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .spcard .sph small { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spline { color: #251641; }
+body.sys-dnd :is(.win, .dlg) .spline .di { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spsave { background: #e6dbc3; border: 1px solid #b8a775; color: #865f13; }
+body.sys-dnd :is(.win, .dlg) .spcard details summary { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .spcard details summary:hover { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .slotpick button em { color: #866713; }
+body.sys-dnd :is(.win, .dlg) .fspk { background: #ede3d2; }
+body.sys-dnd :is(.win, .dlg) .hrt em { color: #866913; }
+body.sys-dnd :is(.win, .dlg) .hrt small { color: #44381f; }
+body.sys-dnd :is(.win, .dlg) .hpips i.used { border-color: #b69d72; }
+body.sys-dnd :is(.win, .dlg) .hrt .hpips i.used { border-color: #b9a077; }
+body.sys-dnd :is(.win, .dlg) .hcast { color: #371386; }
+body.sys-dnd :is(.win, .dlg) .hcast b { color: #2e2514; }
+body.sys-dnd :is(.win, .dlg) .hgrid button b { color: #866913; }
+body.sys-dnd :is(.win, .dlg) .hgrid button.p2 span { color: #866713; }
+body.sys-dnd :is(.win, .dlg) .hgrid button.p0 span { color: #514023; }
+body.sys-dnd :is(.win, .dlg) .dcrow { border-bottom: 1px solid #9575500c; }
+body.sys-dnd :is(.win, .dlg) .prow { border-bottom: 1px solid #9575500c; }
+body.sys-dnd :is(.win, .dlg) .dbuilder h4 { color: var(--parch, #7a621f); }
+body.sys-dnd :is(.win, .dlg) .blist button.on small { color: #866613; }
+body.sys-dnd :is(.win, .dlg) .bsp.on > button:first-child { color: #866213; }
+body.sys-dnd :is(.win, .dlg) table.babil td, body.sys-dnd :is(.win, .dlg) table.babil th { border-bottom: 1px solid #95755010; }
+body.sys-dnd :is(.win, .dlg) table.babil td.fin { color: #866713; }
+body.sys-dnd :is(.win, .dlg) .basi { border-bottom: 1px solid #95755010; }
+body.sys-dnd :is(.win, .dlg) .bsubf { background: #ede3d2; }
+body.sys-dnd :is(.win, .dlg) .bfeat { border: 1px solid #bba47b; background: linear-gradient(180deg, #e9ddc9, #ebe0ce); }
+body.sys-dnd :is(.win, .dlg) .bfeat .bfh b { color: var(--parch, #7a621f); }
+body.sys-dnd :is(.win, .dlg) .bsp2 { background: #e6d9c3; border: 1px solid #b69d72; }
+body.sys-dnd :is(.win, .dlg) .bsp2 b { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .bsp2 small { color: #4a3b20; }
+body.sys-dnd :is(.win, .dlg) .bsp2.in { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .brev { border: 1px solid #bba47b; background: #ebe0ce; }
+body.sys-dnd :is(.win, .dlg) .brev-h b { color: var(--parch, #7a621f); }
+body.sys-dnd :is(.win, .dlg) .brev-ab span { border: 1px solid #bba47b; background: #ede3d2; }
+body.sys-dnd :is(.win, .dlg) .brev-ab small { color: #4b3622; }
+body.sys-dnd :is(.win, .dlg) .brev-ab b { color: var(--parch, #7a621f); }
+
+/* ficha: cabeçalho como frontispício */
+/* a cor da classe continua, escurecida para ler bem no pergaminho (o --acc vem inline no elemento, daí o !important) */
+body.sys-dnd .dsheet { --acc: color-mix(in srgb, var(--cls, #8a6a22) 55%, #2a1c10) !important; background: transparent; }
+/* cor do tipo de dano (--dc, pensada para fundo escuro) escurecida no papel */
+body.sys-dnd :is(.win, .dlg) .rb.dmg b { color: color-mix(in srgb, var(--dc, #866913) 50%, #2a1c10); }
+body.sys-dnd .dsheet .exh button { color: var(--g-ink, #2b2016); }
+body.sys-dnd .dsh-head { background: linear-gradient(180deg, #e4cf9d55, transparent); border-bottom: 0; }
+body.sys-dnd .dsh-head::after { height: 3px; background: linear-gradient(90deg, transparent, var(--g-rule) 15%, var(--g-rule) 85%, transparent); opacity: 1;
+  -webkit-mask: linear-gradient(#000 0 1px, transparent 1px 2px, #000 2px); mask: linear-gradient(#000 0 1px, transparent 1px 2px, #000 2px); }
+body.sys-dnd .dsheet .dname { color: var(--g-rubric); text-shadow: none; font-variant: small-caps; letter-spacing: .02em; }
+body.sys-dnd .dsh-por .pimg { border-color: var(--g-goldd); box-shadow: 0 0 0 2px #f3e7cc, 0 0 0 3px #8a6a2a, 0 3px 10px #5a3d1a55; }
+body.sys-dnd .dsh-por .pimg span { color: var(--g-rubric); text-shadow: none; }
+body.sys-dnd .dsh-por .plv { background: radial-gradient(circle at 35% 30%, #c0392b, var(--g-seal) 60%, #5a120c); border-color: #f1d58e; color: #fff1d0; }
+/* PV: a barra continua escura (como tinta), o resto em papel */
+body.sys-dnd .hpbar { background: linear-gradient(180deg, #3a2414, #24160c); border-color: #5a3d22; }
+body.sys-dnd .dsheet .hpv input { color: #fff; }
+/* botões principais (lacre vermelho) com texto claro */
+body.sys-dnd :is(.win, .dlg) button.primary, body.sys-dnd :is(.win, .dlg) button.primary :is(i, b, span, svg) { color: #fff1d0; fill: currentColor; }
+body.sys-dnd .dsheet .dsh-por .plv, body.sys-dnd .dsheet .exh button.on { color: #fff1d0; }

@@ -41,7 +41,7 @@ export function dndSheetHTML(a, w) {
     else body = cfgTab(a, D);
   } catch (err) { console.error(err); body = `<p class="bad">Erro ao desenhar esta aba: ${esc(err.message)}</p>`; }
   const acc = /^#[0-9a-f]{6}$/i.test(d.accent || '') ? d.accent : '#c9a227';
-  return `<div class="dsheet dch" style="--acc:${acc}">${headHTML(a, D)}${statsHTML(a, D)}
+  return `<div class="dsheet dch" style="--acc:${acc};--cls:${acc}">${headHTML(a, D)}${statsHTML(a, D)}
     <div class="dsh-main"><aside class="dsh-side">${sideHTML(a, D)}</aside>
       <section class="dsh-content"><nav class="dsh-tabs">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}" title="${n}">${I[ic]}<span>${n}</span></button>`).join('')}</nav>
       <div class="tabbody">${body}</div></section></div></div>`;
