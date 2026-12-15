@@ -46,7 +46,10 @@ export function derive(a) {
   const d = a.data || {}, ed = d.ed || edition();
   const cls = (d.classes || []).filter((c) => c.cls && +c.lvl > 0);
   const lvl = Math.max(1, cls.reduce((s, c) => s + (+c.lvl || 0), 0));
-  const pb = R.profBonus(lvl);
+  // valores manuais da ficha (data.ovr): vazio = calculado; preenchido = vale o que o jogador digitou
+  const O = d.ovr || {};
+  const has = (v) => v !== undefined && v !== null && v !== '' && !Number.isNaN(+v);
+  const pb = has(O.pb) ? +O.pb : R.profBonus(lvl);
   const ab = {}, m = {};
   for (const k of AB) { ab[k] = +d.abil?.[k] || 10; for (const it of d.items || []) if (it.equipped && it.setAbil?.[k] && (!it.attune || it.attuned)) ab[k] = Math.max(ab[k], +it.setAbil[k]); m[k] = mod(ab[k]); }
   const c1 = cls[0] && R.classDef(cls[0].cls, ed);
@@ -59,6 +62,7 @@ export function derive(a) {
   const itemSave = (d.items || []).filter((i) => i.equipped && (!i.attune || i.attuned)).reduce((s, i) => s + (+i.saveBonus || 0), 0);
   const auraPal = clsLvl(d, 'paladin') >= 6 ? Math.max(1, m.cha) : 0;
   for (const k of AB) saves[k] = { b: m[k] + (saveProf.has(k) ? pb : 0) + itemSave + auraPal + (+d.saveBonus?.[k] || 0) + exPen, prof: saveProf.has(k) };
+  for (const k of AB) if (has(O.save?.[k])) { saves[k].auto = saves[k].b; saves[k].b = +O.save[k]; }
   // perícias
   const jack = clsLvl(d, 'bard') >= 2;
   const reliable = clsLvl(d, 'rogue') >= 11;
@@ -67,9 +71,10 @@ export function derive(a) {
     const p = +d.profs?.skills?.[k] || 0;
     const b = m[abk] + (p >= 2 ? pb * 2 : p >= 1 ? pb : jack ? Math.floor(pb / 2) : 0) + (+d.skillBonus?.[k] || 0) + exPen;
     skills[k] = { b, p, ab: abk };
+    if (has(O.skill?.[k])) { skills[k].auto = b; skills[k].b = +O.skill[k]; }
   }
   const obs = hasFeat(d, 'observant') && ed === '2014' ? 5 : 0;
-  const pp = 10 + skills.perception.b + obs;
+  const pp = has(O.pp) ? +O.pp : 10 + skills.perception.b + obs;
   // iniciativa
   let init = m.dex + (+d.initBonus || 0) + exPen;
   if (hasFeat(d, 'alert')) init += ed === '2014' ? 5 : pb;
@@ -103,7 +108,7 @@ export function derive(a) {
   let hpMax = 0, first = true;
   for (const c of cls) {
     const def = R.classDef(c.cls, ed);
-    const hd = def?.hd || 8;
+    const hd = +c.hd || def?.hd || 8;
     for (let i = 0; i < +c.lvl; i++) {
       const rolled = c.hp?.[i];
       hpMax += first ? hd : rolled ? +rolled : Math.floor(hd / 2) + 1;
@@ -117,6 +122,8 @@ export function derive(a) {
   if (hasSub(d, 'sorcerer', /draconic/)) hpMax += clsLvl(d, 'sorcerer');
   hpMax = Math.max(1, hpMax + hpLvl * lvl + (+d.hpBonus || 0));
   if (ed === '2014' && exh >= 4) hpMax = Math.floor(hpMax / 2);
+  const hpAuto = hpMax;
+  if (has(O.hpMax)) hpMax = Math.max(1, +O.hpMax);
   // deslocamento
   let speed = (+d.speed || 30) + (+d.speedBonus || 0);
   const heavy = armor && ((armor.armor || R.ARMORS.find((x) => x.id === armor.base)?.type) === 'heavy');
@@ -133,7 +140,13 @@ export function derive(a) {
     if (!abk) return null;
     return { cls: c.cls, ab: abk, dc: 8 + pb + m[abk] + (+d.spellDcBonus || 0), atk: pb + m[abk] + (+d.spellAtkBonus || 0) + exPen, lvl: +c.lvl };
   }).filter(Boolean);
+  // ficha manual: atributo de conjuração escolhido à mão (classes que o programa não conhece)
+  if (!casting.length && AB.includes(O.castAb)) casting.push({ cls: '', ab: O.castAb, dc: 8 + pb + m[O.castAb] + (+d.spellDcBonus || 0), atk: pb + m[O.castAb] + (+d.spellAtkBonus || 0) + exPen, lvl, manual: true });
+  for (const c of casting) { c.dcAuto = c.dc; c.atkAuto = c.atk; if (has(O.dc)) c.dc = +O.dc; if (has(O.atk)) c.atk = +O.atk; }
   const slots = R.slotsFor(cls.filter((c) => R.classDef(c.cls, ed)?.caster !== 'pact').map((c) => ({ cls: c.cls, lvl: +c.lvl, sub: c.sub })), ed);
+  const slotsAuto = [...slots];
+  for (let lv = 1; lv <= 9; lv++) if (has(O.slots?.[lv])) { while (slots.length < lv) slots.push(0); slots[lv - 1] = Math.max(0, +O.slots[lv]); }
+  while (slots.length && !slots[slots.length - 1]) slots.pop();
   const wl = clsLvl(d, 'warlock');
   const pact = wl ? R.pactSlots(wl) : null;
   // recursos
@@ -160,9 +173,14 @@ export function derive(a) {
   for (const r of res) r.used = Math.min(r.max, +d.resUsed?.[r.id] || 0);
   // dados de vida
   const hd = {};
-  for (const c of cls) { const s = R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
+  for (const c of cls) { const s = +c.hd || R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
-  const D = { ed, lvl, pb, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
+  // automáticos guardados para a ficha mostrar no modo de edição
+  const auto = { pb: R.profBonus(lvl), ac, init, speed, hpMax: hpAuto, pp: 10 + (skills.perception.auto ?? skills.perception.b) + obs, slots: slotsAuto };
+  if (has(O.ac)) ac = +O.ac;
+  if (has(O.init)) init = +O.init;
+  if (has(O.speed)) speed = Math.max(0, +O.speed);
+  const D = { ed, lvl, pb, auto, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
     psiDie: psi?.die || 0, psiStrike: !!psi && hasSub(d, 'fighter', /psi/i), ...sr.info,
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
@@ -1261,7 +1279,7 @@ function hudPop(cat, t, a, D, ctl) {
     for (const r of rows) (by[r.lvl] ||= []).push(r);
     const slotPips = (lv) => { const n = D.slots[lv - 1] || 0; const u = +d.slotsUsed?.[lv] || 0; return n ? `<span class="hpips" title="${n - u}/${n} espaços">${Array.from({ length: n }, (_, k) => `<i class="${k < u ? 'used' : ''}"></i>`).join('')}</span>` : ''; };
     const pact = D.pact ? `<span class="hpips pact" title="Pacto ${D.pact.lv}º">${Array.from({ length: D.pact.n }, (_, k) => `<i class="${k < (+d.pactUsed || 0) ? 'used' : ''}"></i>`).join('')}</span>` : '';
-    const cast = D.casting.map((c) => `${R.CLASS_PT[c.cls]}: CD <b>${c.dc}</b> · ataque <b>${sg(c.atk)}</b>`).join(' · ');
+    const cast = D.casting.map((c) => `${R.CLASS_PT[c.cls] || c.cls || "Conjuração"}: CD <b>${c.dc}</b> · ataque <b>${sg(c.atk)}</b>`).join(' · ');
     return modeBar() + `<div class="hcast">${cast || 'Magias de talento/espécie'}${D.pact ? ` · Pacto ${pact}` : ''}<button data-hall="1" class="hall ${HUD.all ? 'on' : ''}">${HUD.all ? 'mostrando todas' : 'só preparadas'}</button></div>`
       + (Object.entries(by).sort((x, y) => x[0] - y[0]).map(([lv, rs]) => `<h6>${+lv ? `${lv}º círculo` : 'Truques'} ${+lv ? slotPips(+lv) : ''}</h6>${rs.sort((x, y) => x.sp.name.localeCompare(y.sp.name)).map((r) => {
         const s = spellSummary(a, r.sp, r.e);

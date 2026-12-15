@@ -183,6 +183,17 @@ e só então pede o login — o sistema vem sempre do mundo aberto. `/api/tables
 `created`), `modget {id}` e `modules {id, modules}` (vale para mundos fechados: lê e grava o `world.json`). Jogadores na rede
 veem só o mundo aberto.
 
+### Ficha de D&D: edição manual (estilo Roll20)
+
+"+ Personagem" pergunta (`newDndChar` em `dnd-sheet.js`): assistente (`openBuilder`) ou **ficha em branco** (`data.manual = true`,
+sem botão do assistente; abre já no modo de edição). Botão **Editar ficha** (`w.edit`, em qualquer ficha): cada número vira campo.
+Valores manuais ficam em `data.ovr` (`pb`, `ac`, `init`, `speed`, `hpMax`, `pp`, `save.<ab>`, `skill.<id>`, `dc`, `atk`,
+`castAb`, `slots.<círculo>`); vazio/`null` = calculado. O `derive` aplica por cima e guarda o automático em `D.auto`
+(e `saves[k].auto`, `skills[k].auto`, `casting[i].dcAuto/atkAuto`) para o placeholder do campo (`ovIn`). Classe pode ser texto livre
+(`classes[i].cls` = id se bater com `CLASS_PT`, senão o texto) com `classes[i].hd` (dado de vida manual); `castAb` cria uma
+conjuração `manual` quando nenhuma classe conhecida conjura. Ataques/recursos personalizados e itens (nome, peso, notas) ficam
+editáveis na linha no modo de edição.
+
 ### Combate / ordem de turno (D&D)
 
 `S.world.combat = {active, round, list:[{id, token, scene, acted, init, dex}], cur, turn}`; `cur` é o `id` da entrada da vez.
@@ -232,6 +243,11 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
   rodapés de página e lixo de tabela. Ordem: feat-fix → species-fix → text-fix (o species-fix refaz as espécies a partir
   dos originais, então o text-fix vem depois). A exibição (`fmtText` em `dnd.js`) segue o 5etools: nome da entrada em
   negrito itálico, listas, títulos em caixa alta e "Rótulo:" em negrito.
+  **Revisão dos textos (dez/2026):** o `books.json` atual já passou por uma revisão linha a linha do OCR
+  (`tools/dnd-import/rev-split.js` → `data/dnd/revisao/chunk-NNN` → correções em `fix-NNN.json` → `rev-apply.js`).
+  O `rev-apply.js` sempre parte de `data/dnd/books.antes-revisao.json` e grava o `books.json` (+ `apply-report.json`;
+  `--dry` só o relatório); `rev-status.js` mostra quais pedaços faltam. **Não rode de novo** feat-fix, species-fix nem
+  text-fix sobre o `books.json` revisado — eles partem de cópias antigas e desfariam a revisão.
 - `data/dragonage/` — Dragon Age RPG. `txt/` tem o texto de cada livro (pdftotext -layout não; `pdftotext -enc UTF-8`, uma página
   por ``), e `node tools/da-import/build.js [--report]` gera `core.json` (históricos com a tabela de benefícios, classes e
   poderes por nível, focos, talentos, especializações, feitiços, façanhas, armas, armaduras, adversários) e `books.json`

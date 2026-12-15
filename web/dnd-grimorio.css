@@ -280,3 +280,44 @@ body.sys-dnd .dsheet .hpv input { color: #fff; }
 /* botões principais (lacre vermelho) com texto claro */
 body.sys-dnd :is(.win, .dlg) button.primary, body.sys-dnd :is(.win, .dlg) button.primary :is(i, b, span, svg) { color: #fff1d0; fill: currentColor; }
 body.sys-dnd .dsheet .dsh-por .plv, body.sys-dnd .dsheet .exh button.on { color: #fff1d0; }
+
+/* ---------------------------------------------------------------- ficha: modo de edição ("Editar ficha" / ficha em branco)
+   Cada número vira campo; vazio = automático (o valor calculado aparece esmaecido no placeholder). */
+body.sys-dnd .dsheet input.ovr { width: 3.6em; text-align: center; font: inherit; color: var(--g-ink); background: #fff8e4aa;
+  border: 1px dashed var(--g-rule); border-radius: 4px; padding: 1px 2px; -moz-appearance: textfield; }
+body.sys-dnd .dsheet input.ovr::-webkit-inner-spin-button { display: none; }
+body.sys-dnd .dsheet input.ovr::placeholder { color: var(--g-ink2); opacity: .6; }
+body.sys-dnd .dsheet input.ovr.set { border: 1px solid var(--g-rubric); background: #fff3cf; color: var(--g-rubric); font-weight: bold; }
+body.sys-dnd .dsheet input.ovr:focus { outline: 2px solid var(--g-gold); outline-offset: 0; }
+body.sys-dnd .dsheet.editing .dsh-head { box-shadow: inset 0 0 0 2px #8a241633; }
+body.sys-dnd .dsh-btns .edt.on { background: linear-gradient(180deg, var(--g-seal2), var(--g-seal)); color: #fff3d6; border-color: #5a120c; }
+body.sys-dnd .dsh-vit.ed .vt b { display: flex; justify-content: center; }
+body.sys-dnd .dsh-vit.ed .vt input.ovr { width: 3.2em; font-size: 20px; padding: 2px 0; }
+body.sys-dnd .abv.ed { display: flex; align-items: center; gap: 4px; justify-content: center; font-size: 11px; }
+body.sys-dnd .abv.ed input.ovr { width: 2.8em; font-size: 12px; }
+body.sys-dnd .abv.ed .svp { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid var(--g-ink2); background: transparent; cursor: pointer; }
+body.sys-dnd .abv.ed .svp.on { background: var(--g-rubric); border-color: var(--g-rubric); }
+body.sys-dnd .sk input.skv { width: 2.9em; font-size: 12px; }
+body.sys-dnd .hpv input.hpmx { width: 3.2em; }
+body.sys-dnd .dsh-edit { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+body.sys-dnd .dsh-edit .erow, body.sys-dnd .dsh-edit .ecls, body.sys-dnd .eatk .erow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+body.sys-dnd .dsh-edit input, body.sys-dnd .dsh-edit select, body.sys-dnd .eatk input, body.sys-dnd .eatk select, body.sys-dnd .itn.ed input, body.sys-dnd .dl.ed input {
+  font: inherit; font-size: 13px; color: var(--g-ink); background: #fff8e4cc; border: 1px solid var(--g-rule); border-radius: 4px; padding: 3px 6px; min-width: 0; }
+body.sys-dnd .dsh-edit .erow input { flex: 1 1 110px; }
+body.sys-dnd .dsh-edit .ecls input:first-child { flex: 1 1 120px; }
+body.sys-dnd .dsh-edit .ecls input[type=number] { width: 4em; }
+body.sys-dnd .dsh-edit .ecls input:nth-child(3) { flex: 1 1 120px; }
+body.sys-dnd .dsh-edit .exp { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--g-ink2); }
+body.sys-dnd .dsh-edit .exp input { width: 6em; }
+body.sys-dnd .dsh-edit > .mini { align-self: flex-start; }
+body.sys-dnd .eatk { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 6px; border: 1px dashed var(--g-rule); border-radius: 6px; }
+body.sys-dnd .eatk .erow > input:first-child { flex: 1 1 140px; }
+body.sys-dnd .eatk label { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--g-ink2); }
+body.sys-dnd .eatk label input[type=number] { width: 4em; }
+body.sys-dnd .eatk label input:not([type]) { width: 7em; }
+body.sys-dnd .itn.ed { display: flex; gap: 4px; flex: 1; min-width: 0; }
+body.sys-dnd .itn.ed input:first-child { flex: 2 1 120px; }
+body.sys-dnd .itn.ed input[type=number] { width: 4.5em; }
+body.sys-dnd .itn.ed input:last-child { flex: 1 1 80px; }
+body.sys-dnd .dl.ed { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+body.sys-dnd .spedit .cfg.slotsed { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }

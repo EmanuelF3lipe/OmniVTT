@@ -37,6 +37,7 @@ const field = (k, p) => {
 
 const rep = { files: 0, ok: 0, dropped: 0, missing: [], notFound: [], ambiguous: [], broken: [] };
 const drops = [];
+const touched = new Set(); // [objeto, chave] dos campos corrigidos, para limpar os espaços que as remoções deixam
 const files = fs.readdirSync(REV).filter((f) => /^fix-\d+\.json$/.test(f)).sort();
 for (const f of files) {
   let j;
@@ -51,10 +52,15 @@ for (const f of files) {
     if (!n) { rep.notFound.push({ f, ...x }); continue; }
     if (n > 1 && !x.all) { rep.ambiguous.push({ f, ...x, n }); continue; }
     o[key] = x.all ? cur.split(x.find).join(x.replace) : cur.replace(x.find, () => x.replace);
+    touched.add(fl);
     rep.ok++;
   }
   for (const x of j.broken || []) rep.broken.push({ f, ...x, name: entry(x.k)?.name });
   for (const x of j.drop || []) drops.push({ f, ...x });
+}
+// espaços: duplos viram um, nada no fim/começo de linha, no máximo uma linha em branco seguida, nada nas pontas do campo
+for (const [o, key] of touched) {
+  o[key] = o[key].replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 // itens inteiros que não pertencem à entrada: apagados no fim, do maior índice para o menor em cada lista
 const dropIdx = (x) => { const t = toks(x.p); return typeof t.at(-1) === 'number' ? t.at(-1) : -1; };

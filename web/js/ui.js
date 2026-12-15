@@ -779,7 +779,7 @@ function initActors() {
     if (b?.dataset.org) return organizeActor(S.world.actors[b.dataset.org]);
     if (b?.dataset.new) {
       const k = b.dataset.new;
-      if (k === 'dchar') return (await import('./dnd-builder.js')).openBuilder(null);
+      if (k === 'dchar') return (await import('./dnd-sheet.js')).newDndChar();
       if (k === 'achar') return (await import('./da-builder.js')).openDaBuilder(null);
       return send('actor.create', { kind: k, name: { pilot: 'Novo Piloto', mech: 'Novo Mech', npc: 'Novo NPC', agent: 'Novo Agente', fig: 'Novo Figurante', edge: 'Novo Edgerunner', cnpc: 'Novo NPC', dmon: 'Novo Monstro', aadv: 'Novo Adversário' }[k], data: isDAActor({ kind: k }) ? daDefaults(k) : isDNDActor({ kind: k }) ? dndDefaults(k) : isCPRActor({ kind: k }) ? cprDefaults(k) : isSOActor({ kind: k }) ? soDefaults(k) : defaults(k) });
     }
