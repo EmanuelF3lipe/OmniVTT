@@ -163,7 +163,7 @@ body.sys-dnd :is(.win, .dlg) {
 
 /* tabelas (estilo lista do Foundry) */
 .dsx-tbl { margin-bottom: 12px; }
-.dsx-tbl .th, .dsx-tbl .tr { display: grid; align-items: center; column-gap: 8px; padding: 5px 10px; }
+.dsx-tbl .th, .dsx-tbl .tr { grid-template-columns: var(--cols, 1fr); display: grid; align-items: center; column-gap: 8px; padding: 5px 10px; }
 .dsx-tbl .th { background: linear-gradient(180deg, #3a3430, #2a2522); color: #e6d7b3; border: 1px solid #1a1715; font: 600 10.5px var(--cond); letter-spacing: .12em; text-transform: uppercase; }
 .dsx.dark .dsx-tbl .th { background: linear-gradient(180deg, #14110e, #0d0b09); border-color: #5a4a30; color: #c9a24c; }
 .dsx-tbl .th b { color: #fff; letter-spacing: .14em; } .dsx.dark .dsx-tbl .th b { color: var(--num); }
@@ -266,4 +266,19 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx-orig b { display: block; font: 700 14px var(--ser); color: var(--num); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsx-orig small { color: var(--dim); font-size: 11px; }
 .dsx-orig .dsx-ic { width: 34px; height: 34px; flex-basis: 34px; color: var(--hue); }
+/* aba Combate */
+.dsx-tbl .tr > .empty { grid-column: 1 / -1; }
+.dsx-dmgs { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.dsx-btn b { font-weight: 700; color: inherit; } .dsx-btn i { font-style: normal; opacity: .7; margin: 0 1px; }
+.dsx-btn small { text-transform: lowercase; color: inherit !important; }
+.dsx-btn.g b { color: var(--dc, inherit); }
+.dsx-n { font: 700 13.5px var(--cond); color: var(--num); }
+.dsx-pool { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
+.dsx-pool input { width: 46px; height: 24px; text-align: center; font-weight: 700; }
+.dsx-under { margin: -8px 2px 10px; }
+.dsx .eatk { display: flex; flex-direction: column; gap: 4px; margin: -6px 0 10px; }
+.dsx .eatk .erow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.dsx .eatk input { width: 110px; } .dsx .eatk input[type=number] { width: 54px; } .dsx .eatk label { display: flex; gap: 3px; align-items: center; font-size: 11px; color: var(--dim); }
+.dsx .sdot { font-style: normal; display: grid; place-items: center; }
+.dsx-tags > button:hover:not(:disabled) { border-color: var(--gold2); color: var(--red2); } .dsx.dark .dsx-tags > button:hover:not(:disabled) { color: #fff; }
 }

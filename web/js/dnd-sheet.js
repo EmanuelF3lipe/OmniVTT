@@ -228,42 +228,67 @@ const STD = {
   '2024': [['Attack', 'Atacar', 'Um ataque com arma ou desarmado (mais com Ataque Extra).'], ['Dash', 'Disparada', 'Deslocamento extra igual ao seu deslocamento neste turno.'], ['Disengage', 'Desengajar', 'Seu movimento não provoca ataques de oportunidade neste turno.'], ['Dodge', 'Esquivar', 'Ataques contra você têm desvantagem e você tem vantagem em salvaguardas de DES (até o próximo turno).'], ['Help', 'Ajudar', 'Um aliado tem vantagem no próximo teste ou ataque.'], ['Hide', 'Esconder', 'Teste de DES (Furtividade) CD 15 para ficar Invisível (escondido).'], ['Influence', 'Influenciar', 'Teste de CAR ou SAB para mudar a atitude de alguém.'], ['Magic', 'Magia', 'Conjurar uma magia, usar um item mágico ou um traço mágico.'], ['Ready', 'Preparar', 'Prepare uma ação para um gatilho (usa a Reação).'], ['Search', 'Procurar', 'Teste de SAB (Percepção, Intuição, Medicina ou Sobrevivência).'], ['Study', 'Estudar', 'Teste de INT (Arcanismo, História, Investigação, Natureza ou Religião).'], ['Utilize', 'Usar', 'Usar um objeto não mágico.']],
   '2014': [['Attack', 'Atacar', 'Um ataque corpo a corpo ou à distância (mais com Ataque Extra).'], ['Cast a Spell', 'Conjurar Magia', 'Conjurar uma magia com tempo de 1 ação.'], ['Dash', 'Disparada', 'Deslocamento extra igual ao seu deslocamento neste turno.'], ['Disengage', 'Desengajar', 'Seu movimento não provoca ataques de oportunidade neste turno.'], ['Dodge', 'Esquivar', 'Ataques contra você têm desvantagem e você tem vantagem em salvaguardas de DES.'], ['Help', 'Ajudar', 'Um aliado tem vantagem no próximo teste ou ataque.'], ['Hide', 'Esconder', 'Teste de DES (Furtividade) para se esconder.'], ['Ready', 'Preparar', 'Prepare uma ação para um gatilho (usa a Reação).'], ['Search', 'Procurar', 'Teste de SAB (Percepção) ou INT (Investigação).'], ['Use an Object', 'Usar Objeto', 'Interagir com um segundo objeto ou usar um item.']],
 };
+/** Tabela no estilo lista do Foundry: cabeçalho escuro e linhas alternadas; cols = grid-template-columns. */
+const tbl = (cols, head, rows, cls = '') => `<div class="dsx-tbl ${cls}" style="--cols:${cols}"><div class="th">${head}</div>${rows}</div>`;
+/** Ícone + nome + linha pequena. */
+const nmH = (ic, name, sub = '', attr = '') => `<span class="dsx-nm"><span class="dsx-ic">${ic || ''}</span><span><b ${attr}>${name}</b>${sub ? `<small>${sub}</small>` : ''}</span></span>`;
+/** Usos em losangos (acesos = disponíveis); muitos usos viram "n / máx". */
+const usePips = (max, used, act = '', id = '') => (max > 10 ? `<b class="dsx-n">${max - used} / ${max}</b>`
+  : `<span class="dsx-pips">${Array.from({ length: max }, (_, i) => `<i class="${i < used ? 'used' : ''}" ${act ? `data-act="${act}" data-id="${esc(id)}" data-i="${i}" title="${i < used ? 'Usado' : 'Disponível'}"` : ''}></i>`).join('')}</span>`);
+
 function combatTab(a, D, w) {
   const d = a.data, ed = !!w?.edit && canControl(a);
   const dmgSel = (path, v) => `<select data-path="${path}">${Object.keys(R.DMG).map((k) => `<option value="${k}" ${v === k ? 'selected' : ''}>${R.DMG[k]}</option>`).join('')}</select>`;
-  const atkEd = ed && (d.atkCustom || []).length ? `<div class="eatk">${(d.atkCustom || []).map((c, i) => `<div class="erow"><input data-path="data.atkCustom.${i}.n" value="${esc(c.n || '')}" placeholder="Nome"><label>Acerto<input type="number" data-path="data.atkCustom.${i}.bonus" value="${+c.bonus || 0}"></label><label>Dano<input data-path="data.atkCustom.${i}.d" value="${esc(c.d || '')}" placeholder="1d8+3"></label>${dmgSel(`data.atkCustom.${i}.t`, c.t)}<input data-path="data.atkCustom.${i}.range" value="${esc(c.range || '')}" placeholder="Alcance"><input data-path="data.atkCustom.${i}.note" value="${esc(c.note || '')}" placeholder="Notas"><button class="x" data-act="atkdel" data-id="${esc(c.id)}" title="Remover">${I.x}</button></div>`).join('')}</div>` : '';
-  const resEd = ed && (d.customRes || []).length ? `<div class="eatk">${(d.customRes || []).map((r, i) => `<div class="erow"><input data-path="data.customRes.${i}.n" value="${esc(r.n || '')}" placeholder="Nome"><label>Usos<input type="number" min="0" data-path="data.customRes.${i}.max" value="${+r.max || 0}"></label><select data-path="data.customRes.${i}.reset"><option value="long" ${r.reset !== 'short' ? 'selected' : ''}>descanso longo</option><option value="short" ${r.reset === 'short' ? 'selected' : ''}>descanso curto</option></select><button class="x" data-act="resdel" data-id="${esc(r.id)}" title="Remover">${I.x}</button></div>`).join('')}</div>` : '';
+  const atkEd = ed && (d.atkCustom || []).length ? `<div class="eatk">${(d.atkCustom || []).map((c, i) => `<div class="erow"><input data-path="data.atkCustom.${i}.n" value="${esc(c.n || '')}" placeholder="Nome"><label>Acerto<input type="number" data-path="data.atkCustom.${i}.bonus" value="${+c.bonus || 0}"></label><label>Dano<input data-path="data.atkCustom.${i}.d" value="${esc(c.d || '')}" placeholder="1d8+3"></label>${dmgSel(`data.atkCustom.${i}.t`, c.t)}<input data-path="data.atkCustom.${i}.range" value="${esc(c.range || '')}" placeholder="Alcance"><input data-path="data.atkCustom.${i}.note" value="${esc(c.note || '')}" placeholder="Notas"><button class="dsx-x" data-act="atkdel" data-id="${esc(c.id)}" title="Remover">${I.x}</button></div>`).join('')}</div>` : '';
+  const resEd = ed && (d.customRes || []).length ? `<div class="eatk">${(d.customRes || []).map((r, i) => `<div class="erow"><input data-path="data.customRes.${i}.n" value="${esc(r.n || '')}" placeholder="Nome"><label>Usos<input type="number" min="0" data-path="data.customRes.${i}.max" value="${+r.max || 0}"></label><select data-path="data.customRes.${i}.reset"><option value="long" ${r.reset !== 'short' ? 'selected' : ''}>descanso longo</option><option value="short" ${r.reset === 'short' ? 'selected' : ''}>descanso curto</option></select><button class="dsx-x" data-act="resdel" data-id="${esc(r.id)}" title="Remover">${I.x}</button></div>`).join('')}</div>` : '';
   const kindIc = (x) => (x.id === 'unarmed' ? I.fist : x.kind === 'ranged' ? I.bow : I.sword);
-  const atks = D.attacks.map((x) => `<div class="atk">
-      <span class="ai">${kindIc(x)}</span>
-      <div class="an"><b>${esc(x.n)}</b><small>${esc(x.range || '')}${x.props?.length ? ` · ${x.props.map((p) => R.PROP_PT[p.split(':')[0]] || p).join(', ')}` : ''}${x.mastery ? ` · <span class="mast" title="${esc(R.MASTERY[x.mastery] || '')}">${esc(x.mastery)}</span>` : ''}${x.prof === false ? ' · <span class="bad">sem proficiência</span>' : ''}</small></div>
-      <button class="rb hit" data-act="atk" data-id="${esc(x.id)}" title="Rolar o ataque contra o alvo mirado (Shift = vantagem, Ctrl = desvantagem)">${x.save ? `<b>CD ${x.save.dc}</b><small>${R.ABS[x.save.ab]}</small>` : `<b>${sg(x.bonus)}</b><small>acerto</small>`}</button>
-      <button class="rb dmg" data-act="dmg" data-id="${esc(x.id)}" title="Rolar só o dano">${dmgHTML(x.dmg)}</button>
-      ${x.vers ? `<button class="rb dmg v" data-act="dmg" data-id="${esc(x.id)}" data-vers="1" title="Versátil: usando com as duas mãos">${dmgHTML(x.vers)}<small class="tag">2 mãos</small></button>` : '<span></span>'}
-      ${x.src === 'custom' ? `<button class="x" data-act="atkdel" data-id="${esc(x.id.slice(2))}" title="Remover">${I.x}</button>` : '<span></span>'}
-    </div>`).join('');
+
+  const A = 'minmax(0,1fr) 78px 64px 200px 22px';
+  const atkRows = D.attacks.map((x) => {
+    const sub = [x.props?.length ? x.props.map((p) => R.PROP_PT[p.split(':')[0]] || p).join(', ') : '', x.prof === false ? '<span class="bad">sem proficiência</span>' : ''].filter(Boolean).join(' · ');
+    const name = `${esc(x.n)}${x.mastery ? ` <span class="dsx-chip" title="${esc(R.MASTERY[x.mastery] || '')}">${esc(x.mastery)}</span>` : ''}`;
+    return `<div class="tr" data-fk="atk:${esc(x.id)}">${nmH(kindIc(x), name, sub)}<span class="c">${esc(x.range || '—')}</span>
+      <span class="c"><button class="dsx-btn" data-act="atk" data-id="${esc(x.id)}" title="Rolar o ataque contra o alvo mirado (Shift = vantagem, Ctrl = desvantagem)">${x.save ? `CD ${x.save.dc} <small>${R.ABS[x.save.ab]}</small>` : sg(x.bonus)}</button></span>
+      <span class="c dsx-dmgs"><button class="dsx-btn g" data-act="dmg" data-id="${esc(x.id)}" title="Rolar só o dano">${dmgHTML(x.dmg)}</button>${x.vers ? `<button class="dsx-btn g" data-act="dmg" data-id="${esc(x.id)}" data-vers="1" title="Versátil: usando com as duas mãos">${dmgHTML(x.vers)}<small>2 mãos</small></button>` : ''}</span>
+      ${x.src === 'custom' ? `<button class="dsx-x" data-act="atkdel" data-id="${esc(x.id.slice(2))}" title="Remover">${I.x}</button>` : '<span></span>'}</div>`;
+  }).join('');
+  const atkHead = `<b>Ataques</b><span class="c">Alcance</span><span class="c">Acerto</span><span class="c">Dano</span><span></span>`;
+  const atkNote = D.extraAttacks ? `Ataque Extra: ${D.extraAttacks + 1} ataques por ação de Ataque` : 'mire o alvo com T antes de atacar';
+
   const rows = spellRows(a, D).filter((r) => !r.locked && r.prep && (r.sp.atk || r.sp.save || r.sp.dmg?.length || r.sp.heal || r.sp.temp));
   rows.sort((x, y) => x.lvl - y.lvl || x.sp.name.localeCompare(y.sp.name));
-  const spells = rows.length ? `<div class="dsec"><h4 class="dh"><span>${I.sparkle}Magias de combate</span><small>truques e magias preparadas com rolagem</small></h4><div class="atklist">${rows.map((r) => {
+  const spells = rows.length ? tbl(A, `<b>Magias de combate</b><span class="c">Alcance</span><span class="c">Efeito</span><span class="c">Dano</span><span></span>`, rows.map((r) => {
     const s = spellSummary(a, r.sp, r.e);
-    return `<div class="atk sp"><span class="ai"><i class="sdot sch-${esc(r.sp.school || '')}">${SCHOOL_ICON[r.sp.school] || ''}</i></span><div class="an"><b data-tip-spell="${esc(r.sp.id + '|' + (r.sp.ed || ''))}">${esc(r.sp.name)}</b><small>${LV(r.lvl)} · ${esc(R.ACT_PT[r.sp.act] || '')}${r.sp.conc ? ' · concentração' : ''}${r.sp.range ? ` · ${esc(ptRange(r.sp.range))}` : ''}</small></div>
-      <button class="rb hit" data-act="cast" data-i="${r.i}" title="Conjurar"><b>${esc(s.hit || '—')}</b><small>${r.sp.atk ? 'acerto' : r.sp.save ? 'salvaguarda' : r.sp.heal || r.sp.temp ? 'cura' : 'efeito'}</small></button>
-      <button class="rb dmg" data-act="cast" data-i="${r.i}" title="Conjurar">${s.dm ? `<b>${esc(s.dm)}</b>` : I.wand}</button></div>`;
-  }).join('')}</div></div>` : '';
+    return `<div class="tr" data-fk="sp:${esc(String(r.e.id))}">${nmH(`<i class="sdot sch-${esc(r.sp.school || '')}">${SCHOOL_ICON[r.sp.school] || ''}</i>`, esc(r.sp.name), `${LV(r.lvl)} · ${esc(R.ACT_PT[r.sp.act] || '')}${r.sp.conc ? ' · <span class="dsx-chip c">Conc.</span>' : ''}`, `data-tip-spell="${esc(r.sp.id + '|' + (r.sp.ed || ''))}"`)}
+      <span class="c">${esc(ptRange(r.sp.range) || '—')}</span>
+      <span class="c"><button class="dsx-btn" data-act="cast" data-i="${r.i}" title="Conjurar">${esc(s.hit || '—')}</button></span>
+      <span class="c dsx-dmgs"><button class="dsx-btn g" data-act="cast" data-i="${r.i}" title="Conjurar">${s.dm ? esc(s.dm) : I.wand}</button></span><span></span></div>`;
+  }).join('')) : '';
+
   const acts = classActions(a, D);
   const groups = { action: [], bonus: [], reaction: [], free: [] };
   for (const x of acts) (groups[x.act] || groups.free).push(x);
-  const actBtn = (x) => `<button class="fact" data-act="cact" data-id="${esc(x.id)}" ${(x.res && x.res.used >= x.res.max && x.id !== 'sorcery') || x.noCost ? 'disabled' : ''}>${I[x.ic] || I.star}<span><b>${esc(x.n)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.res ? `<em>${x.res.max - x.res.used}/${x.res.max}</em>` : ''}</button>`;
-  const res = D.res.map((r) => `<div class="resc"><div class="rn"><b>${esc(r.n)}</b><small>${r.reset === 'short' ? 'descanso curto' : 'descanso longo'}${r.shortPlus1 ? ' · +1 no curto' : ''}</small></div>
-      ${r.pool ? `<div class="pool"><input type="number" value="${r.max - r.used}" min="0" max="${r.max}" data-respool="${r.id}" data-max="${r.max}" title="Pontos restantes"><span>/ ${r.max}</span></div>` : r.max > 20 ? `<div class="pool"><b>${r.max - r.used}</b><span>/ ${r.max}</span><button data-act="useres" data-id="${r.id}">−1</button></div>` : `<div class="pips">${Array.from({ length: r.max }, (_, i) => `<i class="${i < r.used ? 'used' : ''}" data-act="respip" data-id="${r.id}" data-i="${i}" title="${i < r.used ? 'Usado' : 'Disponível'}"></i>`).join('')}</div>`}
-      ${r.custom ? `<button class="x" data-act="resdel" data-id="${r.id.slice(2)}" title="Remover">${I.x}</button>` : ''}</div>`).join('');
-  return `<div class="dsec"><h4 class="dh"><span>${I.sword}Ataques</span><small>${D.extraAttacks ? `Ataque Extra: ${D.extraAttacks + 1} ataques por ação de Ataque` : 'mire o alvo com T antes de atacar'}</small></h4><div class="atklist">${atks}</div>${atkEd}
-      <details class="dadd" ${ed ? 'open' : ''}><summary>+ Ataque personalizado</summary><div class="row wrap">${fld('NOME', '<input name="an">')}${fld('ACERTO', '<input name="ab" type="number" value="0">')}${fld('DANO', '<input name="ad" value="1d6">')}${fld('TIPO', `<select name="at">${Object.keys(R.DMG).filter((k) => k !== 'healing').map((k) => `<option value="${k}">${R.DMG[k]}</option>`).join('')}</select>`)}${fld('ALCANCE', '<input name="ar" placeholder="5 ft">')}<button data-act="atkadd" class="primary">Adicionar</button></div></details></div>
-    ${spells}
-    ${acts.length ? `<div class="dsec"><h4 class="dh"><span>${I.star}Habilidades</span><small>clique para usar</small></h4>${['action', 'bonus', 'reaction', 'free'].filter((k) => groups[k].length).map((k) => `<div class="fgrp"><h6>${k === 'free' ? 'Sem ação / especial' : R.ACT_PT[k]}</h6><div class="facts">${groups[k].map(actBtn).join('')}</div></div>`).join('')}</div>` : ''}
-    <div class="dsec"><h4 class="dh"><span>${I.hourglass}Recursos</span><small>clique numa bolinha para marcar o uso</small></h4>${res || '<p class="empty">Sem recursos de classe.</p>'}${resEd}
-      <details class="dadd" ${ed ? 'open' : ''}><summary>+ Recurso personalizado</summary><div class="row wrap">${fld('NOME', '<input name="rn">')}${fld('USOS', '<input name="rm" type="number" value="1">')}${fld('RECUPERA', '<select name="rr"><option value="long">descanso longo</option><option value="short">descanso curto</option></select>')}<button data-act="resadd" class="primary">Adicionar</button></div></details></div>
-    <div class="dsec"><h4 class="dh"><span>${I.hand}Ações padrão</span><small>anunciam no chat; Esquivar e Esconder marcam o token</small></h4><div class="stdact">${STD[D.ed].map(([k, n, t]) => `<button data-act="std" data-n="${k}" data-pt="${esc(n)}" title="${esc(t)}">${esc(n)}</button>`).join('')}</div></div>`;
+  const G = 'minmax(0,1fr) 120px 74px';
+  const actTbls = ['action', 'bonus', 'reaction', 'free'].filter((k) => groups[k].length).map((k) => tbl(G, `<b>${k === 'free' ? 'Sem ação / especial' : R.ACT_PT[k]}</b><span class="c">Usos</span><span></span>`, groups[k].map((x) => {
+    const off = (x.res && x.res.used >= x.res.max && x.id !== 'sorcery') || x.noCost;
+    return `<div class="tr" data-fk="act:${esc(x.id)}">${nmH(I[x.ic] || I.star, esc(x.n), esc(x.sub || ''))}<span class="c">${x.res ? usePips(x.res.max, x.res.used) : '—'}</span>
+      <span class="r"><button class="dsx-btn g" data-act="cact" data-id="${esc(x.id)}" ${off ? 'disabled' : ''}>Usar</button></span></div>`;
+  }).join(''))).join('');
+
+  const R2 = 'minmax(0,1fr) 220px 22px';
+  const resRows = D.res.map((r) => `<div class="tr" data-fk="res:${esc(r.id)}">${nmH(I.hourglass, esc(r.n), `${r.reset === 'short' ? 'descanso curto' : 'descanso longo'}${r.shortPlus1 ? ' · +1 no curto' : ''}`)}
+      <span class="r">${r.pool ? `<span class="dsx-pool"><input type="number" value="${r.max - r.used}" min="0" max="${r.max}" data-respool="${r.id}" data-max="${r.max}" title="Pontos restantes"> / ${r.max}</span>`
+        : r.max > 20 ? `<span class="dsx-pool"><b class="dsx-n">${r.max - r.used} / ${r.max}</b> <button class="dsx-btn g" data-act="useres" data-id="${r.id}">−1</button></span>`
+        : usePips(r.max, r.used, 'respip', r.id)}</span>
+      ${r.custom ? `<button class="dsx-x" data-act="resdel" data-id="${r.id.slice(2)}" title="Remover">${I.x}</button>` : '<span></span>'}</div>`).join('');
+
+  return `<div class="dsx-ptitle">${I.sword}Combate</div>
+    ${tbl(A, atkHead, atkRows || '<div class="tr"><span class="empty">Sem ataques — equipe uma arma no Inventário.</span></div>')}<p class="hint dsx-under">${atkNote}</p>${atkEd}
+    <details class="dadd" ${ed ? 'open' : ''}><summary>+ Ataque personalizado</summary><div class="row wrap">${fld('NOME', '<input name="an">')}${fld('ACERTO', '<input name="ab" type="number" value="0">')}${fld('DANO', '<input name="ad" value="1d6">')}${fld('TIPO', `<select name="at">${Object.keys(R.DMG).filter((k) => k !== 'healing').map((k) => `<option value="${k}">${R.DMG[k]}</option>`).join('')}</select>`)}${fld('ALCANCE', '<input name="ar" placeholder="5 ft">')}<button data-act="atkadd" class="primary">Adicionar</button></div></details>
+    ${spells}${actTbls}
+    ${tbl(R2, '<b>Recursos</b><span class="r">Usos</span><span></span>', resRows || '<div class="tr"><span class="empty">Sem recursos de classe.</span></div>')}${resEd}
+    <details class="dadd" ${ed ? 'open' : ''}><summary>+ Recurso personalizado</summary><div class="row wrap">${fld('NOME', '<input name="rn">')}${fld('USOS', '<input name="rm" type="number" value="1">')}${fld('RECUPERA', '<select name="rr"><option value="long">descanso longo</option><option value="short">descanso curto</option></select>')}<button data-act="resadd" class="primary">Adicionar</button></div></details>
+    <div class="dsx-sec"><h5>${I.hand}Ações padrão</h5><div class="dsx-tags">${STD[D.ed].map(([k, n, t]) => `<button data-act="std" data-n="${k}" data-pt="${esc(n)}" title="${esc(t)}">${esc(n)}</button>`).join('')}</div></div>`;
 }
 
 // ---------------------------------------------------------------- aba Magias
