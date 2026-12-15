@@ -389,7 +389,7 @@ function spRow(a, D, r, open) {
     : `<button class="dsx-prep" data-act="sprep" data-i="${i}" title="${e.prep ? 'Preparada' : 'Não preparada'} — clique para alternar"><i class="dsx-pip ${e.prep ? 'p1' : 'p0'}"></i></button>`;
   const sum = [s.hit, s.dm].filter(Boolean).join(' · ');
   return `<div class="tr spr ${r.prep ? '' : 'unprep'} ${r.locked ? 'locked' : ''} ${isOpen ? 'open' : ''}" data-name="${esc(sp.name.toLowerCase())}" data-fk="sp:${esc(key)}">
-    ${prep}<button class="dsx-nm" data-act="spopen" data-k="${esc(key)}" data-tip-spell="${esc(sp.id + '|' + (sp.ed || ''))}"><span class="dsx-ic sdot sch-${esc(sp.school || '')}" title="${esc(R.SCHOOL_PT[sp.school] || '')}">${SCHOOL_ICON[sp.school] || ''}</span><span><b>${esc(sp.name)}</b><small>${esc(R.SCHOOL_PT[sp.school] || '')}${sum ? ` · ${esc(sum)}` : ''}</small></span></button>
+    ${prep}<button class="dsx-nm" data-act="spopen" data-k="${esc(key)}" data-tip-spell="${esc(sp.id + '|' + (sp.ed || ''))}"><span class="dsx-ic sdot sch-${esc(sp.school || '')}" title="${esc(R.SCHOOL_PT[sp.school] || '')}">${SCHOOL_ICON[sp.school] || ''}</span><span><b title="${esc(sp.name)}">${esc(sp.name)}</b><small>${esc(R.SCHOOL_PT[sp.school] || '')}${sum ? ` · ${esc(sum)}` : ''}</small></span></button>
     <span class="c">${esc(R.ACT_PT[sp.act] || ptTime(sp.time) || '—')}</span><span class="c">${esc(ptRange(sp.range) || '—')}</span>
     <span class="c" title="${esc(comp)}">${esc(comp.split(' (')[0] || '—')}${chips}</span>
     <span class="r"><button class="dsx-btn" data-act="cast" data-i="${i}" ${r.locked ? 'disabled title="Disponível em um nível mais alto"' : 'title="Conjurar"'}>Conjurar</button></span>
@@ -428,7 +428,7 @@ function itemRow(it, i, ed) {
   const ic = I[itemIconKey(it)] || I.bag;
   const name = ed
     ? `<span class="dsx-nm"><span class="dsx-ic">${ic}</span><span class="dsx-ited"><input data-path="data.items.${i}.name" value="${esc(it.name || '')}" placeholder="Nome"><input type="number" min="0" step="0.1" data-path="data.items.${i}.wt" value="${+it.wt || 0}" title="Peso unitário (lb)"><input data-path="data.items.${i}.note" value="${esc(it.note || '')}" placeholder="Notas"></span></span>`
-    : `<button class="dsx-nm" data-act="iteminfo" data-i="${i}"><span class="dsx-ic">${ic}</span><span><b>${esc(it.name)}</b><small>${esc([itemSub(it), it.note].filter(Boolean).join(' · '))}</small></span></button>`;
+    : `<button class="dsx-nm" data-act="iteminfo" data-i="${i}"><span class="dsx-ic">${ic}</span><span><b title="${esc(it.name)}">${esc(it.name)}</b><small>${esc([itemSub(it), it.note].filter(Boolean).join(' · '))}</small></span></button>`;
   const state = [
     eqable ? `<button class="dsx-sq eq ${it.equipped ? 'on' : ''}" data-act="itemeq" data-i="${i}" title="${it.equipped ? 'Equipado — clique para tirar' : 'Clique para equipar'}"></button>` : '',
     it.attune ? `<button class="dsx-sq att ${it.attuned ? 'on' : ''}" data-act="itematt" data-i="${i}" title="${it.attuned ? 'Sintonizado' : 'Requer sintonia — clique para sintonizar'}"></button>` : '',
@@ -523,43 +523,86 @@ function cfgTab(a, D) {
 }
 
 // ================================================================ ficha do monstro
+const MCOL = 'minmax(0,1fr) minmax(150px,auto)';
 function monHTML(a, w) {
   const d = a.data, mo = d.mon || {}, D = derive(a);
   const ctl = canControl(a);
+  const mode = getSheetMode();
   if (!['bloco', 'editar'].includes(w.tab)) w.tab = 'bloco';
-  if (w.tab === 'editar' && isGM()) return monEdit(a);
-  const spd = ['walk', 'burrow', 'climb', 'fly', 'swim'].filter((k) => mo.speed?.[k] != null).map((k) => (k === 'walk' ? `${mo.speed[k]} ft` : `${{ fly: 'voo', swim: 'natação', climb: 'escalada', burrow: 'escavação' }[k] || k} ${mo.speed[k]} ft${k === 'fly' && mo.speed.hover ? ' (pairar)' : ''}`)).join(', ');
-  const abil = AB.map((k) => `<div class="mab"><b>${R.ABS[k]}</b><button data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]}">${D.ab[k]} <small>(${sg(D.m[k])})</small></button><button data-act="save" data-ab="${k}" class="sv ${D.saves[k].prof ? 'p' : ''}" title="Salvaguarda de ${R.ABN[k]}">salv ${sg(D.saves[k].b)}</button></div>`).join('');
-  const skills = Object.entries(mo.skills || {}).map(([k, v]) => `<button class="lnk" data-act="skill" data-sk="${k}">${R.SKILLS[k]?.[0] || k} ${sg(v)}</button>`).join(', ');
-  const attacksBy = Object.fromEntries(D.attacks.map((x) => [`${x.sec}:${x.i}`, x]));
-  const sec = (k, title) => (mo[k] || []).length ? `<h4>${title}</h4>${k === 'legendary' && mo.legUses ? `<p class="hint">${esc(mo.legText || '')} <span class="pips">${Array.from({ length: mo.legUses }, (_, i) => `<i class="${i < (+d.legUsed || 0) ? 'used' : ''}" data-act="leg" data-i="${i}"></i>`).join('')}</span></p>` : ''}${mo[k].map((x, i) => {
-    const atk = attacksBy[`${k}:${i}`];
-    const key = `${k}_${i}`;
-    const spent = atk?.recharge && d.spent?.[key];
-    const used = atk?.perDay ? +d.used?.[key] || 0 : 0;
-    const btns = atk ? `<span class="mbtn">${atk.bonus != null && atk.kind !== 'save' ? `<button data-act="matk" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${I.sword}${sg(atk.bonus)}</button>` : ''}${atk.save ? `<button data-act="muse" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${atk.area ? '◈ ' : ''}${R.ABS[atk.save.ab]} CD ${atk.save.dc}</button>` : ''}${atk.dmg.length ? `<button data-act="mdmg" data-id="${esc(atk.id)}" ${ctl ? '' : 'disabled'}>${I.d20}${atk.dmg.map((p) => esc(p.d)).join('+')}</button>` : ''}${atk.recharge ? `<em class="${spent ? 'bad' : 'ok'}" title="Recarga">${spent ? `gasta (${atk.recharge}–6)` : 'pronta'}</em>${spent && ctl ? `<button data-act="mrech" data-id="${esc(atk.id)}">${I.d20} recarga</button>` : ''}` : ''}${atk.perDay ? `<em>${atk.perDay - used}/${atk.perDay} hoje</em>` : ''}</span>` : '';
-    return `<div class="mentry"><p><b>${esc(x.n)}.</b> ${linkSpells(esc(x.t))}</p>${btns}</div>`;
-  }).join('')}` : '';
-  const cur = +d.hp?.cur || 0, max = +d.hp?.max || 1;
-  return `<div class="dsheet mon"><div class="mhead">
-    <div class="dsh-por" data-act="img" title="Trocar imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div><b class="plv" title="Nível de desafio">${esc(mo.cr || '0')}</b></div>
-    <div class="dsh-id"><input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false"><div class="dsh-sub"><span>${esc(R.SIZE_PT[mo.size] || mo.size || '')} ${esc(mo.type || '')}${mo.align ? `, ${esc(mo.align)}` : ''}</span><em class="edb">${esc(mo.src || '')}${mo.page ? ` p.${mo.page}` : ''}</em></div>
-      ${isGM() ? `<div class="dsh-btns"><button data-act="tab" data-tab="editar">${I.gear}<span>Editar</span></button><button data-act="mrest" title="Restaura PV, usos por dia, recargas e ações lendárias">${I.moon}<span>Restaurar</span></button></div>` : ''}</div>
-    <div class="mvit"><div class="vt ac"><b>${D.ac}</b><small>CA</small></div><button class="vt" data-act="init" title="Rolar iniciativa"><b>${sg(D.init)}</b><small>Inic.</small></button>
-      <div class="dsh-hp ${cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok'}"><div class="hpbar"><i class="fill" style="width:${Math.max(0, Math.min(100, (cur / max) * 100))}%"></i><div class="hpv"><input type="number" data-path="data.hp.cur" value="${cur}"><span>/</span><input type="number" data-path="data.hp.max" value="${max}" class="mx">${+d.hp?.temp ? `<em>+${+d.hp.temp}</em>` : ''}</div></div>
-        <div class="hpctl"><button data-act="hpdmg" class="dmg" title="Dano">${I.minus}</button><input type="number" data-hpq="1" placeholder="valor"><button data-act="hpheal" class="heal" title="Cura">${I.plus}</button>${mo.hd ? `<button data-act="mrollhp" title="Rolar os PV (${esc(mo.hd)})">${I.d20}</button>` : ''}<label class="tmpl">TEMP<input type="number" data-path="data.hp.temp" value="${+d.hp?.temp || 0}"></label></div></div></div></div>
-    <div class="statblock">
-      <p><b>Deslocamento</b> ${esc(spd || '—')}${mo.hd ? ` · <b>Dados de Vida</b> ${esc(mo.hd)}` : ''}</p>
-      <div class="mabs">${abil}</div>
-      ${skills ? `<p><b>Perícias</b> ${skills}</p>` : ''}
-      ${mo.vuln ? `<p><b>Vulnerabilidades</b> ${esc(mo.vuln)}</p>` : ''}${mo.res ? `<p><b>Resistências</b> ${esc(mo.res)}</p>` : ''}${mo.imm ? `<p><b>Imunidades</b> ${esc(mo.imm)}</p>` : ''}${mo.cimm?.length ? `<p><b>Imune a condições</b> ${mo.cimm.map((c) => R.CONDITIONS[c]?.n || c).join(', ')}</p>` : ''}
-      ${mo.gear ? `<p><b>Equipamento</b> ${esc(mo.gear)}</p>` : ''}
-      <p><b>Sentidos</b> ${esc(mo.senses || '—')}; Percepção passiva ${D.pp}</p><p><b>Idiomas</b> ${esc(mo.langs || '—')}</p>
-      <p><b>Nível de Desafio</b> ${esc(mo.cr || '0')} (${(+mo.xp || 0).toLocaleString('pt-BR')} XP${mo.xpLair ? `, ou ${(+mo.xpLair).toLocaleString('pt-BR')} no covil` : ''}) · <b>BP</b> ${sg(D.pb)}</p>
-      ${sec('traits', 'Traços')}${sec('actions', 'Ações')}${sec('bonus', 'Ações Bônus')}${sec('reactions', 'Reações')}${sec('legendary', 'Ações Lendárias')}
-      ${mo.lore ? `<details><summary>Descrição</summary>${fmtText(mo.lore)}</details>` : ''}
-      ${isGM() ? `<div class="row mown">${fld('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${Object.values(S.world.users).filter((u) => u.role !== 'gm').map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`)}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#b3392f')}">`)}</div>` : ''}
-    </div></div>`;
+  const gmEdit = w.tab === 'editar' && isGM();
+  keepScroll(w);
+  const spdL = ['walk', 'burrow', 'climb', 'fly', 'swim'].filter((k) => mo.speed?.[k] != null);
+  const spd = spdL.map((k) => (k === 'walk' ? `${mo.speed[k]} ft` : `${{ fly: 'voo', swim: 'natação', climb: 'escalada', burrow: 'escavação' }[k] || k} ${mo.speed[k]} ft${k === 'fly' && mo.speed.hover ? ' (pairar)' : ''}`)).join(', ');
+  const cur = +d.hp?.cur || 0, max = +d.hp?.max || 1, tmp = +d.hp?.temp || 0;
+  const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+  const state = cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok';
+  const dia = (inner, lbl) => `<span class="dsx-dia">${inner}</span><small>${lbl}</small>`;
+  const head = `<header class="dsx-head"${a.img ? ` style="--por:url('${esc(a.img)}')"` : ''}>
+    <button data-act="smode" class="dsx-tog" title="${mode === 'dark' ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}"><i></i></button>
+    ${isGM() ? `<div class="dsx-tools"><button data-act="tab" data-tab="${gmEdit ? 'bloco' : 'editar'}" class="${gmEdit ? 'on' : ''}" title="${gmEdit ? 'Voltar ao bloco' : 'Editar o bloco de estatísticas'}">${I.quill}</button></div>` : ''}
+    <div class="dsx-id"><input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false" title="${esc(a.name)}">
+      <div class="dsx-cls" title="${esc(`${R.SIZE_PT[mo.size] || mo.size || ''} ${mo.type || ''}`)}">${esc(R.SIZE_PT[mo.size] || mo.size || '')} ${esc(mo.type || '')}${mo.align ? `, ${esc(mo.align)}` : ''}${mo.src ? `<em class="edb">${esc(mo.src)}${mo.page ? ` p.${mo.page}` : ''}</em>` : ''}</div></div>
+    ${isGM() ? `<div class="dsx-acts"><button data-act="mrest" title="Restaurar: PV, usos por dia, recargas e ações lendárias">${I.moon}</button></div>` : ''}
+    ${medal(esc(mo.cr || '0'), 'Nível de desafio')}
+  </header>`;
+  const abil = `<div class="dsx-abil">${AB.map((k) => `<div class="dsx-ab"><div class="p"><small>${R.ABS[k]}</small>
+      <button class="abm" data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]}">${sg(D.m[k])}</button></div><span class="abs">${D.ab[k]}</span></div>`).join('')}</div>`;
+  const col = `<div class="dsx-dark">
+    <div class="dsx-por" data-act="img" title="Clique para trocar a imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div></div>
+    <div class="dsx-acrow"><span style="position:relative" title="Classe de Armadura${mo.acNote ? ` (${esc(mo.acNote)})` : ''}">${SHIELD}<span class="acv">${D.ac}</span></span></div>
+    <div class="dsx-badges">
+      <button data-act="init" title="Rolar iniciativa">${dia(sg(D.init), 'Iniciativa')}</button>
+      <div class="mid" title="${esc(spd)}">${dia(+mo.speed?.walk || 0, 'Desloc. (ft)')}</div>
+      <div>${dia(sg(D.pb), 'Proficiência')}</div>
+    </div>
+    ${spdL.length > 1 ? `<div class="dsx-spd">${esc(spd)}</div>` : ''}
+    <div class="dsx-lab">${I.heart}Pontos de vida</div>
+    <div class="dsx-hp ${state}"><i class="fill" style="width:${pct}%"></i>${tmp ? `<i class="tmpf" style="width:${Math.min(100, (tmp / max) * 100)}%"></i>` : ''}
+      <div class="v"><input type="number" data-path="data.hp.cur" value="${cur}" title="PV atuais"><span>/</span><input type="number" data-path="data.hp.max" value="${max}" title="PV máximo">${tmp ? `<em title="PV temporários">+${tmp}</em>` : ''}</div>
+      <label class="t" title="PV temporários">TEMP<input type="number" data-path="data.hp.temp" value="${tmp}"></label></div>
+    <div class="dsx-hpctl"><button data-act="hpdmg" class="dmg" title="Aplicar dano (valor do campo)">${I.minus}</button><input type="number" data-hpq="1" placeholder="dano / cura"><button data-act="hpheal" class="heal" title="Curar (valor do campo)">${I.plus}</button></div>
+    ${mo.hd ? `<button class="dsx-btn g dsx-rollhp" data-act="mrollhp" title="Rolar os PV (${esc(mo.hd)})">${I.d20} Rolar PV · ${esc(mo.hd)}</button>` : ''}
+  </div>`;
+  let body;
+  if (gmEdit) body = monEdit(a);
+  else {
+    const saves = AB.map((k) => `<div class="dsx-sv"><i class="dsx-pip ${D.saves[k].prof ? 'p1' : 'p0'}"></i><button class="sn" data-act="save" data-ab="${k}" title="Salvaguarda de ${R.ABN[k]}">${R.ABS[k]}</button><b>${sg(D.saves[k].b)}</b></div>`).join('');
+    const skills = Object.entries(mo.skills || {}).map(([k, v]) => `<button data-act="skill" data-sk="${k}" title="Rolar ${esc(R.SKILLS[k]?.[0] || k)}">${esc(R.SKILLS[k]?.[0] || k)}<b>${sg(v)}</b></button>`).join('');
+    const tag = (ic, title, txt) => (txt ? `<div class="dsx-sec"><h5>${I[ic] || ''}${title}</h5><div class="dsx-mtxt">${txt}</div></div>` : '');
+    const attacksBy = Object.fromEntries(D.attacks.map((x) => [`${x.sec}:${x.i}`, x]));
+    const dis = ctl ? '' : 'disabled';
+    const sec = (k, title) => {
+      if (!(mo[k] || []).length) return '';
+      const leg = k === 'legendary' && mo.legUses ? `<span class="dsx-pips">${Array.from({ length: mo.legUses }, (_, i) => `<i class="${i < (+d.legUsed || 0) ? 'used' : ''}" data-act="leg" data-i="${i}" title="Ação lendária"></i>`).join('')}</span>` : '';
+      const rows = mo[k].map((x, i) => {
+        const atk = attacksBy[`${k}:${i}`];
+        const key = `${k}_${i}`;
+        const spent = atk?.recharge && d.spent?.[key];
+        const used = atk?.perDay ? +d.used?.[key] || 0 : 0;
+        const btns = atk ? [
+          atk.bonus != null && atk.kind !== 'save' ? `<button class="dsx-btn" data-act="matk" data-id="${esc(atk.id)}" ${dis} title="Atacar">${sg(atk.bonus)}</button>` : '',
+          atk.save ? `<button class="dsx-btn" data-act="muse" data-id="${esc(atk.id)}" ${dis} title="Usar (salvaguarda)">${atk.area ? '◈ ' : ''}CD ${atk.save.dc} <small>${R.ABS[atk.save.ab]}</small></button>` : '',
+          atk.dmg.length ? `<button class="dsx-btn g" data-act="mdmg" data-id="${esc(atk.id)}" ${dis} title="Rolar o dano">${atk.dmg.map((p) => esc(p.d)).join(' + ')}</button>` : '',
+          atk.recharge ? `<span class="dsx-chip ${spent ? 'rd' : ''}" title="Recarga ${atk.recharge}–6">${spent ? 'gasta' : 'pronta'}</span>${spent && ctl ? `<button class="dsx-btn g" data-act="mrech" data-id="${esc(atk.id)}" title="Rolar a recarga">${I.d20}</button>` : ''}` : '',
+          atk.perDay ? `<span class="dsx-chip">${atk.perDay - used}/${atk.perDay} hoje</span>` : '',
+        ].join('') : '';
+        return `<div class="tr mtr"><div class="dsx-mtxt"><b>${esc(x.n)}.</b> ${linkSpells(esc(x.t))}</div><span class="r dsx-mbtn">${btns}</span></div>`;
+      }).join('');
+      return tbl(MCOL, `<b>${title}</b><span class="r">${leg}</span>`, `${k === 'legendary' && mo.legText ? `<div class="tr"><span class="empty">${esc(mo.legText)}</span></div>` : ''}${rows}`);
+    };
+    body = `<div class="dsx-two">
+        <div>${card(`${I.shield}Salvaguardas`, `<div class="dsx-svs">${saves}</div>`)}</div>
+        <div>${card(`${I.d20}Perícias`, skills ? `<div class="dsx-tags dsx-mskills">${skills}</div>` : '<p class="empty">—</p>')}</div></div>
+      <div class="dsx-two">
+        <div>${tag('eye', 'Sentidos', `${esc(mo.senses || '—')}; Percepção passiva ${D.pp}`)}${tag('scroll', 'Idiomas', esc(mo.langs || '—'))}${tag('star', 'Nível de desafio', `${esc(mo.cr || '0')} (${(+mo.xp || 0).toLocaleString('pt-BR')} XP${mo.xpLair ? `, ou ${(+mo.xpLair).toLocaleString('pt-BR')} no covil` : ''})`)}</div>
+        <div>${tag('shield', 'Resistências', esc(mo.res || ''))}${tag('shield', 'Imunidades', esc(mo.imm || ''))}${tag('shield', 'Vulnerabilidades', esc(mo.vuln || ''))}${tag('aura', 'Imune a condições', (mo.cimm || []).map((c) => esc(R.CONDITIONS[c]?.n || c)).join(', '))}${tag('bag', 'Equipamento', esc(mo.gear || ''))}</div></div>
+      ${sec('traits', 'Traços')}${sec('actions', 'Ações')}${sec('bonus', 'Ações bônus')}${sec('reactions', 'Reações')}${sec('legendary', 'Ações lendárias')}
+      ${mo.lore ? `<details class="dsx-lore"><summary>Descrição</summary><div class="ftext">${fmtText(mo.lore)}</div></details>` : ''}
+      ${isGM() ? `<div class="dsx-grid" style="grid-template-columns:1fr 120px">${fld('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${Object.values(S.world.users).filter((u) => u.role !== 'gm').map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`, 'dsx-fld')}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#b3392f')}">`, 'dsx-fld')}</div>` : ''}`;
+  }
+  return `<div class="dsx dch mon ${mode}">${head}
+    <div class="dsx-body"><aside class="dsx-col">${col}</aside>
+      <div class="dsx-right">${abil}<section class="dsx-pane">${body}</section></div></div></div>`;
 }
 /** Nomes de magias dentro do texto (Spellcasting) viram links que abrem a descrição. */
 function linkSpells(html) {
@@ -569,14 +612,15 @@ function linkSpells(html) {
 }
 function monEdit(a) {
   const mo = a.data.mon || {};
-  const n = (k, l) => fld(l, `<input type="number" data-mon="${k}" value="${esc(mo[k] ?? '')}">`);
-  const t = (k, l) => fld(l, `<input data-mon="${k}" value="${esc(mo[k] ?? '')}">`);
-  return `<div class="dsheet mon edit"><div class="row"><button data-act="tab" data-tab="bloco">‹ Voltar ao bloco</button></div>
-    <div class="row wrap">${t('size', 'TAMANHO (tiny…gargantuan)')}${t('type', 'TIPO')}${t('align', 'TENDÊNCIA')}${n('ac', 'CA')}${t('acNote', 'NOTA DA CA')}${t('hd', 'DADOS DE VIDA')}${t('cr', 'ND')}${n('xp', 'XP')}${n('pb', 'BP')}${n('init', 'INICIATIVA')}${n('pp', 'PERC. PASSIVA')}</div>
-    <div class="row wrap">${AB.map((k) => n(k, R.ABS[k])).join('')}</div>
-    <div class="row wrap">${t('res', 'RESISTÊNCIAS')}${t('imm', 'IMUNIDADES')}${t('vuln', 'VULNERABILIDADES')}${t('senses', 'SENTIDOS')}${t('langs', 'IDIOMAS')}</div>
-    ${fld('BLOCO COMPLETO (JSON — avançado)', `<textarea data-monjson="1" rows="18">${esc(JSON.stringify(mo, null, 1))}</textarea>`)}<button data-act="monjson" class="primary">Aplicar JSON</button>
-    <p class="hint">Ações têm o texto em “t” e a mecânica em “m” (atk.bonus, dmg[{d,t}], save{ab,dc,half}).</p></div>`;
+  const n = (k, l) => fld(l, `<input type="number" data-mon="${k}" value="${esc(mo[k] ?? '')}">`, 'dsx-fld');
+  const t = (k, l) => fld(l, `<input data-mon="${k}" value="${esc(mo[k] ?? '')}">`, 'dsx-fld');
+  const grid = (h) => `<div class="dsx-grid dsx-cfg">${h}</div>`;
+  return `<div class="dsx-ptitle">${I.quill}Editar bloco</div>
+    ${card(`${I.user}Identidade e defesa`, grid(`${t('size', 'TAMANHO (tiny…gargantuan)')}${t('type', 'TIPO')}${t('align', 'TENDÊNCIA')}${n('ac', 'CA')}${t('acNote', 'NOTA DA CA')}${t('hd', 'DADOS DE VIDA')}${t('cr', 'ND')}${n('xp', 'XP')}${n('pb', 'BP')}${n('init', 'INICIATIVA')}${n('pp', 'PERC. PASSIVA')}`))}
+    ${card(`${I.d20}Atributos`, `<div class="dsx-grid" style="grid-template-columns:repeat(6,1fr)">${AB.map((k) => n(k, R.ABS[k])).join('')}</div>`)}
+    ${card(`${I.shield}Defesas e sentidos`, grid(`${t('res', 'RESISTÊNCIAS')}${t('imm', 'IMUNIDADES')}${t('vuln', 'VULNERABILIDADES')}${t('senses', 'SENTIDOS')}${t('langs', 'IDIOMAS')}`))}
+    ${card(`${I.gear}Bloco completo (JSON — avançado)`, `${fld('', `<textarea data-monjson="1" rows="18">${esc(JSON.stringify(mo, null, 1))}</textarea>`, 'dsx-fld')}<button data-act="monjson" class="dsx-btn">Aplicar JSON</button>
+      <p class="hint">Ações têm o texto em “t” e a mecânica em “m” (atk.bonus, dmg[{d,t}], save{ab,dc,half}).</p>`)}`;
 }
 
 // ================================================================ ações da ficha

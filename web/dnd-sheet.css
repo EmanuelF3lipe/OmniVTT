@@ -230,6 +230,8 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
   .dsx-dark { display: grid; grid-template-columns: 120px 1fr; gap: 0 10px; align-items: start; }
   .dsx-dark .dsx-por { height: 120px; grid-row: span 4; } .dsx-dark .dsx-por::before { width: 104px; height: 104px; }
   .dsx-acrow { margin-top: 0; }
+  .dsx-dark > :not(.dsx-por) { grid-column: 2; }
+  .dsx-dark .dsx-por { grid-row: 1 / span 8; }
   .dsx-pane { overflow: visible; }
   .dsx-abil { margin: 10px 0; flex-wrap: wrap; justify-content: center; }
   .dsx-abil .dsx-ab { width: calc(33% - 12px); }
@@ -357,4 +359,18 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx-fv small { display: block; font-size: 10px; color: #b39a62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsx-fv em { font: 700 13px var(--cond); font-style: normal; color: #ffd66b; }
 .dsx-lab small { opacity: .6; text-transform: none; letter-spacing: 0; margin-left: 4px; }
+/* ficha de monstro (sem abas na borda) */
+.dsx.mon .dsx-body { padding-right: 14px; }
+.dsx.mon span.abs { display: grid; place-items: center; }
+.dsx-spd { margin: -2px 6px 8px; text-align: center; font-size: 10.5px; color: #b39a62; }
+.dsx-rollhp { width: calc(100% - 12px); margin: 6px 6px 0; height: 26px; }
+.dsx-mtxt { font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.dsx-mtxt b { color: var(--num); font-style: italic; }
+.dsx-sec .dsx-mtxt { font-size: 13px; }
+.dsx-tbl .tr.mtr { align-items: start; padding-top: 6px; padding-bottom: 6px; }
+.dsx-mbtn { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; align-items: center; }
+.dsx-mskills button b { margin-left: 5px; color: var(--num); }
+.dsx-lore { margin: 6px 0 12px; } .dsx-lore summary { cursor: pointer; font: 600 12px var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--tt); }
+.dsx .splink { color: var(--red2); } .dsx.dark .splink { color: #ffd66b; text-decoration: underline dotted; }
+@container (max-width: 720px) { .dsx.mon .dsx-body { padding-right: 14px; } }
 }

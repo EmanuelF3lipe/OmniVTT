@@ -183,6 +183,24 @@ e só então pede o login — o sistema vem sempre do mundo aberto. `/api/tables
 `created`), `modget {id}` e `modules {id, modules}` (vale para mundos fechados: lê e grava o `world.json`). Jogadores na rede
 veem só o mundo aberto.
 
+### Ficha de D&D: visual (dez/2026, estilo de ficha em lista)
+
+- Desenho: `docs/superpowers/specs/2026-12-15-ficha-dnd-foundry-design.md`; plano: `docs/superpowers/plans/2026-12-15-ficha-dnd-foundry.md`.
+- Raiz `.dsx` (personagem e monstro, `.dsx.mon`) com todo o CSS em `web/dnd-sheet.css`, dentro de `body.sys-dnd :is(.win, .dlg) { … }`
+  (aninhamento CSS) para vencer as regras genéricas do `dnd-grimorio.css`. O `.dsheet` antigo e as regras de ficha do Grimório
+  não valem mais para a ficha (o Grimório continua no HUD, compêndio, assistente e diálogos).
+- Estrutura: `headHTML` (faixa vermelha, nome, linha da classe com `classLine`, descansos, XP, medalhão do nível), `statsHTML`
+  (bandeirolas dos atributos), `colHTML` (coluna escura: retrato, CA no escudo com os testes contra a morte — vivos só com 0 PV —,
+  losangos, PV, Dados de Vida e favoritos) e as abas na borda direita: `det` (Detalhes, padrão), `acoes`, `magias`, `inv`, `tracos`,
+  `bio`, `cfg`. Listas em `.dsx-tbl` (colunas em `--cols`, linhas `.tr`, texto aberto em `.desc`), cartões `card()`, campos `.dsx-fld`.
+- Modo escuro/claro por jogador em `localStorage['lvtt.dnd.sheetMode']` (padrão escuro; classe `.dsx.dark`/`.dsx.light`, cores em
+  variáveis `--p`, `--card`, `--ink`, `--num`…). O botão `smode` funciona até em ficha só de leitura (`sheets.js`).
+- Favoritos: `data.fav` (até 8 chaves `atk:<id>`, `act:<id>`, `res:<id>`, `sp:<id da magia na ficha>`, `it:<id ou nome>`). Linhas com
+  `data-fk` ganham a estrela (`data-act="fav"`, só para quem controla a ficha); `favHTML` monta a lista da coluna (sem favoritos =
+  sugestão esmaecida). O que foi apagado some sozinho (`resolveFavs`).
+- Funções puras em `web/js/dnd-sheet-parts.js` (modo, XP, linha da classe, favoritos, ícone do item), testadas em
+  `tests/web/dnd-sheet-parts.test.mjs`. Janela estreita: `@container (max-width: 720px)`.
+
 ### Ficha de D&D: edição manual (estilo Roll20)
 
 "+ Personagem" pergunta (`newDndChar` em `dnd-sheet.js`): assistente (`openBuilder`) ou **ficha em branco** (`data.manual = true`,
