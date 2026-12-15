@@ -148,7 +148,8 @@ function colHTML(a, D, ed) {
   const pct = Math.max(0, Math.min(100, (cur / max) * 100));
   const state = cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok';
   const down = cur <= 0;
-  const pips = (k, n, lbl) => `<span class="dsx-ds ${k} ${down ? 'live' : ''}" title="Testes contra a morte: ${lbl}${down ? ' — clique para rolar' : ' (só com 0 PV)'}">${[0, 1, 2].map((i) => `<i class="${n > i ? 'on' : ''}" ${down ? 'data-act="death"' : ''}></i>`).join('')}</span>`;
+  const live = down && canControl(a);
+  const pips = (k, n, lbl) => `<span class="dsx-ds ${k} ${live ? 'live' : ''}" title="Testes contra a morte: ${lbl}${live ? ' — clique para rolar' : down ? '' : ' (só com 0 PV)'}">${[0, 1, 2].map((i) => `<i class="${n > i ? 'on' : ''}" ${live ? 'data-act="death"' : ''}></i>`).join('')}</span>`;
   const tk = tokenOf(a);
   const conds = tk ? Object.entries(R.CONDITIONS).filter(([c]) => tk.conds?.includes(c)) : [];
   const hdl = Object.entries(D.hd).map(([s, n]) => `<b>${n - (+d.hdUsed?.[s] || 0)}</b> / ${n} · d${s}`).join('  ·  ');
@@ -157,7 +158,7 @@ function colHTML(a, D, ed) {
     <div class="dsx-por" data-act="img" title="Clique para trocar a imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div></div>
     <div class="dsx-acrow">${pips('s', d.death?.s || 0, 'sucessos')}
       <span style="position:relative" title="Classe de Armadura${D.armor ? ` — ${esc(D.armor.name)}` : ''}${D.shield ? ' + escudo' : ''}">${SHIELD}<span class="acv">${ed ? ovIn(a, 'ac', D.auto.ac, '', 'Classe de Armadura') : D.ac}</span></span>
-      ${pips('f', d.death?.f || 0, 'falhas')}${down ? '<button class="dsx-dreset" data-act="deathreset" title="Zerar os testes contra a morte">↺</button>' : ''}</div>
+      ${pips('f', d.death?.f || 0, 'falhas')}${live ? '<button class="dsx-dreset" data-act="deathreset" title="Zerar os testes contra a morte">↺</button>' : ''}</div>
     ${conds.length ? `<div class="dsx-conds" title="${esc(conds.map(([, x]) => x.n).join(', '))}">${conds.map(([, x]) => x.i).join('')}</div>` : ''}
     <div class="dsx-badges">
       ${ed ? `<div>${dia(ovIn(a, 'init', sg(D.auto.init), '', 'Iniciativa'), 'Iniciativa')}</div>` : `<button data-act="init" title="Rolar iniciativa">${dia(sg(D.init), 'Iniciativa')}</button>`}
@@ -177,25 +178,29 @@ function colHTML(a, D, ed) {
 }
 
 /** Favoritos na coluna escura: atalhos para o que está fixado (ou uma sugestão esmaecida). */
-function favHTML(a, D) {
+function favPools(a, D) {
   const d = a.data;
   const rows = spellRows(a, D);
-  const pools = {
+  return {
     atk: new Map(D.attacks.map((x) => [String(x.id), x])),
     act: new Map(classActions(a, D).map((x) => [String(x.id), x])),
     res: new Map(D.res.map((x) => [String(x.id), x])),
     sp: new Map(rows.map((r) => [String(r.e.id), r])),
     it: new Map((d.items || []).map((it, i) => [String(it.id || it.name), { it, i }])),
   };
+}
+function favHTML(a, D) {
+  const d = a.data;
+  const pools = favPools(a, D);
   let list = resolveFavs(d.fav || [], pools);
   const sug = !list.length;
   if (sug) list = resolveFavs(suggestFavs(D.attacks, D.res), pools);
   if (!list.length) return '';
   const line = ({ kind, ref }) => {
     if (kind === 'atk') return [ref.id === 'unarmed' ? I.fist : ref.kind === 'ranged' ? I.bow : I.sword, ref.n, ref.save ? `CD ${ref.save.dc}` : sg(ref.bonus), dmgTxt(ref.dmg), `data-act="atk" data-id="${esc(ref.id)}"`];
-    if (kind === 'act') return [I[ref.ic] || I.star, ref.n, ref.res ? `${ref.res.max - ref.res.used}/${ref.res.max}` : '', R.ACT_PT[ref.act] || '', `data-act="cact" data-id="${esc(ref.id)}"`];
+    if (kind === 'act') return [I[ref.ic] || I.star, ref.n, ref.res ? `${ref.res.max - ref.res.used}/${ref.res.max}` : '', R.ACT_PT[ref.act] || '', `data-act="cact" data-id="${esc(ref.id)}"${(ref.res && ref.res.used >= ref.res.max && ref.id !== 'sorcery') || ref.noCost ? ' disabled' : ''}`];
     if (kind === 'res') return [I.hourglass, ref.n, `${ref.max - ref.used}/${ref.max}`, ref.reset === 'short' ? 'descanso curto' : 'descanso longo', `data-act="useres" data-id="${esc(ref.id)}"`];
-    if (kind === 'sp') return [SCHOOL_ICON[ref.sp.school] || I.sparkle, ref.sp.name, ref.lvl ? `${ref.lvl}º` : 'T', R.ACT_PT[ref.sp.act] || '', `data-act="cast" data-i="${ref.i}"`];
+    if (kind === 'sp') return [SCHOOL_ICON[ref.sp.school] || I.sparkle, ref.sp.name, ref.lvl ? `${ref.lvl}º` : 'T', R.ACT_PT[ref.sp.act] || '', `data-act="cast" data-i="${ref.i}"${ref.locked ? ' disabled title="Disponível em um nível mais alto"' : ''}`];
     const use = ref.it.heal || ref.it.consumable;
     return [I[itemIconKey(ref.it)] || I.bag, ref.it.name, `×${+ref.it.qty || 1}`, use ? 'usar' : 'item', `data-act="${use ? 'itemuse' : 'iteminfo'}" data-i="${ref.i}"`];
   };
@@ -555,7 +560,7 @@ function monHTML(a, w) {
       <div class="mid" title="${esc(spd)}">${dia(+mo.speed?.walk || 0, 'Desloc. (ft)')}</div>
       <div>${dia(sg(D.pb), 'Proficiência')}</div>
     </div>
-    ${spdL.length > 1 ? `<div class="dsx-spd">${esc(spd)}</div>` : ''}
+    ${spdL.some((k) => k !== 'walk') ? `<div class="dsx-spd">${esc(spd)}</div>` : ''}
     <div class="dsx-lab">${I.heart}Pontos de vida</div>
     <div class="dsx-hp ${state}"><i class="fill" style="width:${pct}%"></i>${tmp ? `<i class="tmpf" style="width:${Math.min(100, (tmp / max) * 100)}%"></i>` : ''}
       <div class="v"><input type="number" data-path="data.hp.cur" value="${cur}" title="PV atuais"><span>/</span><input type="number" data-path="data.hp.max" value="${max}" title="PV máximo">${tmp ? `<em title="PV temporários">+${tmp}</em>` : ''}</div>
@@ -700,7 +705,7 @@ export async function dndAct(w, a, b, ev) {
     // inventário
     case 'itemadd': return addItem(a, ds.k);
     case 'itemdel': { const it = d.items[+ds.i]; if (it && !confirm(`Remover ${it.name}?`)) return; return setA(a, 'data.items', (d.items || []).filter((_, i) => i !== +ds.i)); }
-    case 'fav': { const r = toggleFav(d.fav || [], ds.k); if (r.full) return toast('Até 8 favoritos', 'err'); return setA(a, 'data.fav', r.list); }
+    case 'fav': { const P = favPools(a, D); const r = toggleFav(d.fav || [], ds.k, 8, (k) => resolveFavs([k], P).length > 0); if (r.full) return toast('Até 8 favoritos', 'err'); return setA(a, 'data.fav', r.list); }
     case 'iteminfo': return showItem(d.items[+ds.i]);
     case 'itemuse': return useItem(a, +ds.i);
     case 'itemeq': return equipItem(a, +ds.i);

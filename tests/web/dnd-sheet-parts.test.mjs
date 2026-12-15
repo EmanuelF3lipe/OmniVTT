@@ -47,3 +47,11 @@ test('itemIconKey por tipo', () => {
   assert.equal(itemIconKey({ magic: true }), 'ring');
   assert.equal(itemIconKey({}), 'bag');
 });
+
+test('toggleFav: favoritos que sumiram não contam no limite', () => {
+  const live = (k) => k !== 'it:velho';
+  const r = toggleFav(['atk:a', 'it:velho'], 'res:b', 2, live);
+  assert.equal(r.full, false);
+  assert.deepEqual(r.list, ['atk:a', 'it:velho', 'res:b']);
+  assert.equal(toggleFav(['atk:a', 'res:b'], 'sp:c', 2, live).full, true);
+});

@@ -31,13 +31,14 @@ export function classLine(classes, ptName) {
 }
 
 /** Põe ou tira um favorito; cheio (max) recusa um novo. */
-export function toggleFav(list, key, max = 8) {
+export function toggleFav(list, key, max = 8, live = () => true) {
   const cur = list || [];
   if (cur.includes(key)) return { list: cur.filter((k) => k !== key), full: false };
-  if (cur.length >= max) return { list: cur, full: true };
+  if (cur.filter(live).length >= max) return { list: cur, full: true };
   return { list: [...cur, key], full: false };
 }
 
+// live(chave): a chave ainda aponta para algo da ficha (as que sumiram não contam no limite).
 /** Chaves "<tipo>:<id>" → itens existentes, na mesma ordem; o que sumiu é descartado. */
 export function resolveFavs(keys, pools) {
   const out = [];
