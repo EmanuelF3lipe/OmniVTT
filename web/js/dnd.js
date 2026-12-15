@@ -205,11 +205,14 @@ function deriveMon(a) {
   for (const k of AB) saves[k] = { b: mo.saves?.[k] ?? m[k], prof: mo.saves?.[k] != null };
   for (const [k, [, abk]] of Object.entries(R.SKILLS)) skills[k] = { b: mo.skills?.[k] ?? m[abk], p: mo.skills?.[k] != null ? 1 : 0, ab: abk };
   const D = { ed: d.ed || edition(), mon: true, lvl: 0, pb, ab, m, saves, skills, pp: +mo.pp || 10 + m.wis, init: mo.init ?? m.dex, ac: +mo.ac || 10, hpMax: +d.hp?.max || +mo.hp || 1,
-    speed: +mo.speed?.walk || 0, crit: 20, res2: splitList(mo.res), imm: splitList(mo.imm), vuln: splitList(mo.vuln), cimm: mo.cimm || [], slots: [], res: [], casting: [] };
+    speed: +mo.speed?.walk || 0, crit: 20, res2: splitList(mo.res), imm: splitList(mo.imm), vuln: splitList(mo.vuln), resNM: splitList(mo.res, true), immNM: splitList(mo.imm, true), cimm: mo.cimm || [], slots: [], res: [], casting: [] };
   D.attacks = monAttacks(a, D);
   return D;
 }
-const splitList = (s) => String(s || '').toLowerCase().split(/[,;]|\band\b/).map((x) => x.trim()).flatMap((x) => R.DMG[x] ? [x] : Object.keys(R.DMG).filter((k) => x.includes(k)));
+// "bludgeoning, piercing, and slashing from nonmagical attacks": esses tipos só valem contra ataque não mágico (nm = true devolve só eles;
+// sem nm, os condicionais ficam de fora). "from magical attacks" (o contrário) é raro e fica como está no texto.
+const NONMAG = /nonmagic|not magical|is nonmagical|aren't (?:silvered|adamantine|iron)|not made with/;
+const splitList = (s, nm = false) => String(s || '').toLowerCase().split(';').filter((seg) => NONMAG.test(seg) === nm).join(',').split(/[,]|\band\b/).map((x) => x.trim()).flatMap((x) => R.DMG[x] ? [x] : Object.keys(R.DMG).filter((k) => new RegExp(`\\b${k}\\b`).test(x)));
 
 // ================================================================ ataques
 /** Ataques do personagem: armas equipadas, ataque desarmado e ataques personalizados. */
@@ -247,7 +250,7 @@ function attacksFor(a, D) {
     const vers = props.find((p) => p.startsWith('versatile:'));
     const range = base.range ? `${base.range[0]}/${base.range[1]} ft` : props.includes('reach') ? '10 ft' : '5 ft';
     out.push({ id: 'w:' + it.id, n: it.name, kind: ranged ? 'ranged' : 'melee', bonus, dmg: parts, crit: D.crit, range, props, mastery: ed === '2024' && (d.masteries || []).includes(base.id) ? base.mastery : '', prof, abk, wb: base.id || '',
-      vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma' });
+      vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma', magic: !!(mb || it.magic || (it.rarity && it.rarity !== 'common') || it.extraDmg) });
   }
   // ataque desarmado
   const ud = monk ? `1d${D.martial}` : '1';
@@ -404,7 +407,7 @@ export function rollAttack(a, atk, ev, o = {}) {
   const ctx = { weapon, kind: atk.kind, unarmed: atk.id === 'unarmed', spell: !!atk.spell, gtype: atk.dmg?.[0]?.t || '', raging: !!me?.conds?.includes('raging'), sneak: !!sneak };
   const riders = D0 ? hitRiders(a, D0, ctx).map((x) => ({ id: x.id, n: x.n, sub: x.sub || '', once: x.once })) : [];
   const meta = { dnd: { k: 'atk', atk: atk.id, n: atk.n, crit: atk.crit || 20, to: tg?.token, scene: tg?.scene, tname: tg?.name, ac: tD?.ac, why: f.why, mastery: atk.mastery || '', vers: !!o.vers, graze, gtype: atk.dmg?.[0]?.t,
-    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, sneak, smite: riders.length ? false : smite, riders, ctx, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
+    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, magic: !!(atk.magic || atk.spell), sneak, smite: riders.length ? false : smite, riders, ctx, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
   roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus), f.mode, meta);
 }
 /** Dano: cada parte com o seu tipo; o crítico dobra os dados. */
@@ -419,7 +422,7 @@ export function rollDamage(a, atk, o = {}) {
   const tg = o.targets || (o.to ? [{ scene: o.scene, token: o.to, name: o.tname }] : (myTarget() ? [tgRef(myTarget())] : []));
   const heal = !!(o.heal || atk.heal);
   const lbl = heal ? (atk.temp || o.spell?.temp ? 'PV temporários' : 'cura') : `dano${crit ? ' (CRÍTICO)' : ''}`;
-  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined, ...(o.tag || {}) } });
+  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, magic: !!(o.spell || atk.spell || atk.magic || o.magic), from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined, ...(o.tag || {}) } });
 }
 function diceCount(expr) {
   let nd = 0, flat = 0;
@@ -458,7 +461,9 @@ export function applyDamage(a, parts, o = {}) {
     if (o.mult === 2) v *= 2;
     const t = p.t;
     if (t && D.imm.includes(t)) { notes.push(`imune a ${R.DMG[t] || t}`); continue; }
-    if (t && (D.res2.includes(t) || c.has('petrified'))) { v = Math.floor(v / 2); notes.push(`resiste a ${R.DMG[t] || t}`); }
+    if (t && !o.magic && D.immNM?.includes(t)) { notes.push(`imune a ${R.DMG[t] || t} não mágico`); continue; }
+    if (t && !o.magic && D.resNM?.includes(t) && !D.res2.includes(t)) { v = Math.floor(v / 2); notes.push(`resiste a ${R.DMG[t] || t} não mágico`); }
+    else if (t && (D.res2.includes(t) || c.has('petrified'))) { v = Math.floor(v / 2); notes.push(`resiste a ${R.DMG[t] || t}`); }
     if (t && D.vuln.includes(t)) { v *= 2; notes.push(`vulnerável a ${R.DMG[t] || t}`); }
     total += v;
   }
@@ -511,13 +516,15 @@ export function applyHeal(a, v, o = {}) {
   const was = +d.hp?.cur || 0;
   const cur = Math.min(D.hpMax, was + Math.max(0, v));
   setA(a, 'data.hp', { ...d.hp, cur, max: D.hpMax });
-  if (was === 0 && cur > 0 && a.kind === 'dchar') {
-    setA(a, 'data.death', { s: 0, f: 0 });
-    const tk = tokenOf(a);
-    if (tk) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: (tk.conds || []).filter((x) => x !== 'unconscious' && x !== 'dead') } });
-  }
+  if (was === 0 && cur > 0 && a.kind === 'dchar') setA(a, 'data.death', { s: 0, f: 0 });
+  // condições do token numa atualização só (levantar de 0 PV tira Inconsciente; Sangrando segue a metade dos PV)
   const tk = tokenOf(a);
-  if (tk && cur > D.hpMax / 2 && tk.conds?.includes('bloodied')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: tk.conds.filter((x) => x !== 'bloodied') } });
+  if (tk) {
+    const conds = new Set(tk.conds || []);
+    if (was === 0 && cur > 0 && a.kind === 'dchar') { conds.delete('unconscious'); conds.delete('dead'); }
+    if (cur > 0 && cur <= D.hpMax / 2) conds.add('bloodied'); else conds.delete('bloodied');
+    if ([...conds].join() !== (tk.conds || []).join()) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...conds] } });
+  }
   say(a, `${a.name} recupera ${cur - was} PV. PV ${cur}/${D.hpMax}.`, { dnd: { applied: o.card || null, tok: o.tok || null } });
 }
 function dropConc(a) {
@@ -795,10 +802,24 @@ export function monSpellcasting(a) {
     const mab = t.match(/using (Intelligence|Wisdom|Charisma)/i) || t.match(/spellcasting ability is (Intelligence|Wisdom|Charisma)/i);
     if (mab) ab = { intelligence: 'int', wisdom: 'wis', charisma: 'cha' }[mab[1].toLowerCase()];
     const re = new RegExp(`${HEAD}\\s*:\\s*(.+?)(?=\\s${HEAD}\\s*:|$)`, 'gi');
+    if (!t.match(re)) {
+      // sem lista ("Hellfire Spellcasting: casts Fireball (level 5 version) twice… replace one with Hold Monster or Wall of Fire")
+      const freq = (String(x.n).match(/\((\d+\/Day|Recharge[^)]*)\)/i) || [])[1] || { bonus: 'Ação Bônus', reactions: 'Reação', legendary: 'Lendária' }[sec] || 'Ação';
+      for (const m of t.matchAll(/[A-Z][a-z'’]+(?: (?:[A-Z][a-z'’]+|of|and|the|from|to|with))*(?: \(level (\d) version\))?/g)) {
+        const words = m[0].replace(/ \(level.*$/, '').split(' ');
+        // a frase pode começar com outra palavra ("The pit fiend casts…"): tenta os finais mais longos primeiro
+        for (let i = 0; i < words.length; i++) {
+          const s = spellByName(words.slice(i).join(' '), ed);
+          if (s && words.length - i > 0 && !list.some((y) => y.sp.id === s.id)) { list.push({ sp: s, freq, slot: +m[1] || s.lvl }); break; }
+        }
+      }
+    }
     for (const g of t.matchAll(re)) {
-      for (const raw of g[2].split(/,|;|\band\b/)) {
+      // vírgula separa as magias; "and" só quando o pedaço inteiro não é uma magia ("Detect Evil and Good" é uma só)
+      const clean = (x) => x.replace(/\([^)]*\)?/g, '').replace(/[*.]/g, '').trim();
+      for (const piece of g[2].split(/[,;](?![^(]*\))/)) for (const raw of spellByName(clean(piece), ed) ? [piece] : piece.split(/\band\b(?![^(]*\))/)) {
         const up = +(raw.match(/level (\d) version/i)?.[1] || 0);
-        const nm = raw.replace(/\(.*?\)/g, '').replace(/[*.]/g, '').trim();
+        const nm = clean(raw);
         const s = nm && nm.length > 2 ? spellByName(nm, ed) : null;
         if (s && !list.some((y) => y.sp.id === s.id)) list.push({ sp: s, freq: g[1].replace(/ each/i, ''), slot: up || s.lvl });
       }
@@ -1055,7 +1076,7 @@ export function dndChatClick(e) {
     const a = S.world.actors[k?.actor];
     if (!a) return true;
     // o cartão guarda o dano do momento do ataque; cartões antigos recalculam pela ficha
-    const atk = k.dmg?.length ? { id: k.atk, n: k.n, dmg: k.dmg, vers: k.versDmg, spell: k.spell } : derive(a).attacks.find((x) => x.id === k.atk) || spellAttackFromMsg(a, k);
+    const atk = k.dmg?.length ? { id: k.atk, n: k.n, dmg: k.dmg, vers: k.versDmg, spell: k.spell, magic: k.magic } : derive(a).attacks.find((x) => x.id === k.atk) || spellAttackFromMsg(a, k);
     if (!atk || !atk.dmg?.length) return toast('Este ataque não tem dano para rolar', 'err'), true;
     const tgt = k.to && S.world.scenes[k.scene]?.tokens[k.to];
     const auto5 = tgt && (tgt.conds || []).some((c) => R.CONDITIONS[c]?.crit5) && distFt(tokenOf(a), tgt) <= 5;
@@ -1097,7 +1118,7 @@ export function dndChatClick(e) {
     if (!a) return toast('O alvo não está mais no mapa', 'err'), true;
     const parts = splitDamage(m);
     if (ds.heal) applyHeal(a, parts.reduce((s, p) => s + p.v, 0), { card: m.id, tok: ds.tok, temp: k.spell?.temp });
-    else applyDamage(a, parts, { mult: +ds.mult, crit: k.crit, card: m.id, tok: ds.tok });
+    else applyDamage(a, parts, { mult: +ds.mult, crit: k.crit, card: m.id, tok: ds.tok, magic: !!k.magic });
     b.disabled = true;
     return true;
   }
@@ -1345,6 +1366,8 @@ export function dndHudClick(e, t, a) {
   if (ds.dcond) {
     if (!(isGM() || canControl(a))) return true;
     const has = t.conds?.includes(ds.dcond);
+    // imunidade a condição do monstro (Shift força, para efeitos que ignoram a imunidade)
+    if (!has && !e.shiftKey && a?.kind === 'dmon' && (a.data?.mon?.cimm || []).includes(ds.dcond)) return toast(`${a.name} é imune a ${R.CONDITIONS[ds.dcond]?.n || ds.dcond} (Shift + clique aplica mesmo assim)`, 'err'), true;
     send('token.update', { scene: sid, id: t.id, patch: { conds: has ? t.conds.filter((x) => x !== ds.dcond) : [...(t.conds || []), ds.dcond] } });
     if (ds.dcond === 'concentrating' && has && a?.data?.conc) setA(a, 'data.conc', '');
     return true;

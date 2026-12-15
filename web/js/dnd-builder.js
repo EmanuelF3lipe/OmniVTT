@@ -173,6 +173,8 @@ function stepOk(B, k) {
   if (k === 'class') { const c = B.cls && R.classDef(B.cls, B.ed); return !!c && B.clsSkills.length === c.skills[0] && (B.lvl < c.subLvl || !!B.sub); }
   if (k === 'bg') return !!B.bg && (B.ed === '2014' || (Object.values(bgPlus(B)).reduce((s, v) => s + v, 0) === 3 && bgAbil(B).length === 3 && (B.bg.ed === '2024' || !!B.bgFeat)));
   if (k === 'abil') return B.method !== 'point' || pointCost(B.base) <= 27;
+  // perícias extras (espécie, antecedente repetido, talento): sem isso o personagem sai com menos perícias do que tem direito
+  if (k === 'skills') return (B.extraSkills || []).filter((x) => !fixedSkills(B).has(x)).length >= freeSkillCount(B);
   if (k === 'feats') return asiLevels(B).every((l) => B.asi[l]?.type && (B.asi[l].type !== 'feat' || B.asi[l].feat)) && featSlots(B).every((s) => !featMissing(B, s).length);
   return true;
 }

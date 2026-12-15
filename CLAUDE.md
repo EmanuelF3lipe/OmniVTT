@@ -246,7 +246,13 @@ Para trabalhar em outra máquina com o mesmo conteúdo, copie manualmente (pendr
   **Revisão dos textos (dez/2026):** o `books.json` atual já passou por uma revisão linha a linha do OCR
   (`tools/dnd-import/rev-split.js` → `data/dnd/revisao/chunk-NNN` → correções em `fix-NNN.json` → `rev-apply.js`).
   O `rev-apply.js` sempre parte de `data/dnd/books.antes-revisao.json` e grava o `books.json` (+ `apply-report.json`;
-  `--dry` só o relatório); `rev-status.js` mostra quais pedaços faltam. **Não rode de novo** feat-fix, species-fix nem
+  `--dry` só o relatório); `rev-status.js` mostra quais pedaços faltam. **Depois de todo `rev-apply`, rode
+  `node tools/dnd-import/post-fix.js`** (idempotente; backup em `books.antes-post-fix.json`): recalcula a mecânica dos
+  monstros (`m`: ataque/dano/CD/recarga e `area`) a partir do texto revisado, move para `actions` as ações que caíram em
+  `traits`, separa imunidade a condição (`cimm`) da de dano, tira versões 2014 quebradas de monstros que o SRD tem, e nas
+  magias separa a descrição que caiu na duração, corrige durações/nomes do OCR e preenche classes vazias. O relatório lista
+  o que ainda precisa do livro (monstros sem ações, atributos quase todos 10, ND 0 suspeito). As magias dos livros de
+  World of Warcraft e Heroes of Faerûn estão com as descrições desalinhadas dos nomes (só com o livro dá para refazer). **Não rode de novo** feat-fix, species-fix nem
   text-fix sobre o `books.json` revisado — eles partem de cópias antigas e desfariam a revisão.
 - `data/dragonage/` — Dragon Age RPG. `txt/` tem o texto de cada livro (pdftotext -layout não; `pdftotext -enc UTF-8`, uma página
   por ``), e `node tools/da-import/build.js [--report]` gera `core.json` (históricos com a tabela de benefícios, classes e
