@@ -172,30 +172,54 @@ function colHTML(a, D, ed) {
   <div class="dsx-fav"></div>`;
 }
 const exhTxt = (ed) => (ed === '2024' ? 'Cada nível: −2 em todos os Testes de d20 e −5 pés de deslocamento (já aplicado). Nível 6: morte.' : '1: desvantagem em testes · 2: deslocamento pela metade · 3: desvantagem em ataques e salvaguardas · 4: PV máximo pela metade · 5: deslocamento 0 · 6: morte.');
-const profLine = (l, arr) => `<p class="dl"><small>${l}</small>${arr.length ? arr.map((x) => `<span class="chip">${esc(x)}</span>`).join('') : '<span class="dimt">—</span>'}</p>`;
+const tags = (arr, cls = '') => (arr.length ? `<div class="dsx-tags">${arr.map((x) => `<span class="${cls}">${x}</span>`).join('')}</div>` : '<span class="dimt">—</span>');
+const sec = (ic, title, inner) => `<div class="dsx-sec"><h5>${I[ic] || ''}${title}</h5>${inner}</div>`;
+const pip = (p) => `<i class="dsx-pip p${p}"></i>`;
 
-function detailsTab(a, D, w) { return sideHTML(a, D, !!w.edit && canControl(a)); }
-function sideHTML(a, D, ed) {
-  const d = a.data;
+/** Aba Detalhes: perícias e ferramentas à esquerda; estado, salvaguardas, origem, sentidos, defesas e proficiências à direita. */
+function detailsTab(a, D, w) {
+  const d = a.data, ed = !!w.edit && canControl(a);
+  const pr = d.profs || {};
   const sk = Object.entries(R.SKILLS).sort((x, y) => x[1][0].localeCompare(y[1][0], 'pt')).map(([k, [n, ab]]) => {
     const s = D.skills[k];
-    return `<div class="sk p${s.p}"><button class="pm" data-act="skprof" data-sk="${k}" title="Proficiência: nenhuma → proficiente → especialista">${s.p >= 2 ? '◆' : s.p ? '●' : '○'}</button><button class="sl" data-act="skill" data-sk="${k}" title="Rolar ${esc(n)} (Shift = vantagem, Ctrl = desvantagem)"><span>${esc(n)}</span><small>${R.ABS[ab]}</small></button>${ed ? ovIn(a, 'skill.' + k, sg(s.auto ?? s.b), 'skv') : `<b>${sg(s.b)}</b>`}</div>`;
+    return `<div class="dsx-sk"><button data-act="skprof" data-sk="${k}" title="Proficiência: nenhuma → proficiente → especialista">${pip(s.p)}</button><em>${R.ABS[ab]}</em>
+      <button class="sn" data-act="skill" data-sk="${k}" title="Rolar ${esc(n)} (Shift = vantagem, Ctrl = desvantagem)">${esc(n)}</button>
+      ${ed ? ovIn(a, 'skill.' + k, sg(s.auto ?? s.b)) : `<b>${sg(s.b)}</b>`}<small title="Valor passivo">${10 + s.b}</small></div>`;
   }).join('');
+  const tools = (pr.tools || []).map((t) => `<div class="dsx-sk tool">${pip(1)}<em></em><span class="sn">${esc(t)}</span><b></b><small></small></div>`).join('');
   const tk = tokenOf(a);
   const conds = tk ? Object.entries(R.CONDITIONS).filter(([c]) => tk.conds?.includes(c)) : [];
-  const chips = (arr, cls) => arr.map((x) => `<span class="chip ${cls}">${esc(R.DMG[x] || x)}</span>`).join('');
-  const pr = d.profs || {};
+  const estado = `${tk ? `<div class="dsx-tags">${conds.map(([c, x]) => `<button class="rd" data-act="cond" data-c="${c}" title="${esc(x.d)} — clique para tirar">${x.i} ${esc(x.n)}</button>`).join('')}<button data-act="condadd" title="Aplicar uma condição ao token">+ condição</button></div>` : '<small class="dimt">Coloque o personagem no mapa para marcar condições.</small>'}
+    <div class="dsx-exh"><span title="${esc(exhTxt(D.ed))}">Exaustão</span>${[0, 1, 2, 3, 4, 5, 6].map((n) => `<button data-act="exh" data-n="${n}" class="${D.exh === n ? 'on' : ''} ${n && n <= D.exh ? 'lit' : ''}" title="${n ? `Nível ${n}` : 'Sem exaustão'}">${n}</button>`).join('')}</div>`;
+  const saves = AB.map((k) => `<div class="dsx-sv">${ed ? `<button data-act="saveprof" data-ab="${k}" title="Proficiência na salvaguarda de ${R.ABN[k]}">${pip(D.saves[k].prof ? 1 : 0)}</button>` : pip(D.saves[k].prof ? 1 : 0)}
+      <button class="sn" data-act="save" data-ab="${k}" title="Salvaguarda de ${R.ABN[k]}${D.saves[k].prof ? ' (proficiente)' : ''}">${R.ABS[k]}</button>
+      ${ed ? ovIn(a, 'save.' + k, sg(D.saves[k].auto ?? D.saves[k].b)) : `<b>${sg(D.saves[k].b)}</b>`}</div>`).join('');
+  const hdSz = Object.keys(D.hd).map((s) => 'd' + s).join('/');
+  const orig = (ic, hue, title, sub) => `<div class="dsx-orig" style="--hue:${hue}"><span class="dsx-ic">${I[ic] || ''}</span><span><b title="${esc(title)}">${esc(title)}</b><small>${esc(sub)}</small></span></div>`;
+  const origins = [
+    orig('user', '#8fae6a', `${d.species?.name || 'Sem espécie'}${d.sub?.name ? ` (${d.sub.name})` : ''}`, `Espécie · ${R.SIZE_PT[d.size || 'medium'] || ''}`),
+    orig('sword', '#c98a5e', classLine(d.classes, clsPT), `Classe${hdSz ? ` · ${hdSz}` : ''}`),
+    orig('scroll', '#9a8fc4', d.background?.name || 'Sem antecedente', 'Antecedente'),
+  ].join('');
   const armorP = [...new Set([...(R.classDef(D.cls[0]?.cls, D.ed)?.armor || []), ...(pr.armor || [])])].map((x) => ARMOR_PT[x] || x);
   const weapP = [...new Set([...D.cls.flatMap((c) => R.classDef(c.cls, D.ed)?.weapons || []), ...(pr.weapons || [])])].map((x) => WEAP_PT[x] || x);
-  return `<div class="dcard"><h5>${I.d20}Perícias</h5><div class="skl">${sk}</div></div>
-    <div class="dcard"><h5>${I.eye}Sentidos</h5><div class="sens">
-      <div><b>${ed ? ovIn(a, 'pp', D.auto.pp) : D.pp}</b><span>Percepção passiva</span></div>${ed ? `<div><b><input type="number" min="0" step="5" data-path="data.senses.dv" value="${+d.senses?.dv || 0}"></b><span>Visão no escuro (ft)</span></div>` : ''}<div><b>${10 + D.skills.insight.b}</b><span>Intuição passiva</span></div><div><b>${10 + D.skills.investigation.b}</b><span>Investigação passiva</span></div>${+d.senses?.dv && !ed ? `<div><b>${+d.senses.dv}<small>ft</small></b><span>Visão no escuro</span></div>` : ''}</div></div>
-    <div class="dcard"><h5>${I.aura}Estado</h5>
-      ${tk ? `<div class="conds">${conds.map(([c, x]) => `<button class="chip cond" data-act="cond" data-c="${c}" title="${esc(x.d)} — clique para tirar">${x.i} ${esc(x.n)}</button>`).join('') || '<small class="dimt">Sem condições.</small>'}<button class="chip add" data-act="condadd" title="Aplicar uma condição ao token">+ condição</button></div>` : '<small class="dimt">Coloque o personagem no mapa para marcar condições.</small>'}
-      <div class="exh"><span title="${esc(exhTxt(D.ed))}">Exaustão</span>${[0, 1, 2, 3, 4, 5, 6].map((n) => `<button data-act="exh" data-n="${n}" class="${D.exh === n ? 'on' : ''} ${n && n <= D.exh ? 'lit' : ''}" title="${n ? `Nível ${n}` : 'Sem exaustão'}">${n}</button>`).join('')}</div></div>
-    ${D.res2.length || D.imm.length || D.vuln.length ? `<div class="dcard"><h5>${I.shield}Defesas</h5>${D.res2.length ? `<p class="dl"><small>Resistências</small>${chips([...new Set(D.res2)], 'res')}</p>` : ''}${D.imm.length ? `<p class="dl"><small>Imunidades</small>${chips(D.imm, 'imm')}</p>` : ''}${D.vuln.length ? `<p class="dl"><small>Vulnerabilidades</small>${chips(D.vuln, 'vul')}</p>` : ''}</div>` : ''}
-    <div class="dcard"><h5>${I.tool}Proficiências</h5>${ed ? [['armor', 'Armaduras', 'light, medium, heavy, shield'], ['weapons', 'Armas', 'simple, martial…'], ['tools', 'Ferramentas', ''], ['langs', 'Idiomas', '']].map(([k, l, ph]) => `<label class="dl ed"><small>${l}</small><input data-list="data.profs.${k}" value="${esc((pr[k] || []).join(', '))}" placeholder="${esc(ph)}"></label>`).join('') + '<small class="dimt">Separe por vírgula.</small>'
-      : `${profLine('Armaduras', armorP)}${profLine('Armas', weapP)}${profLine('Ferramentas', pr.tools || [])}${profLine('Idiomas', pr.langs || [])}<small class="dimt">Edite em Editar ficha.</small>`}</div>`;
+  const senses = ed
+    ? `<div class="dsx-grid" style="grid-template-columns:1fr 1fr">${fld('PERCEPÇÃO PASSIVA', ovIn(a, 'pp', D.auto.pp), 'dsx-fld')}${fld('VISÃO NO ESCURO (ft)', `<input type="number" min="0" step="5" data-path="data.senses.dv" value="${+d.senses?.dv || 0}">`, 'dsx-fld')}</div>`
+    : tags([`Percepção passiva<b>${D.pp}</b>`, `Intuição passiva<b>${10 + D.skills.insight.b}</b>`, `Investigação passiva<b>${10 + D.skills.investigation.b}</b>`, ...(+d.senses?.dv ? [`Visão no escuro<b>${+d.senses.dv} ft</b>`] : [])]);
+  const dmg = (arr) => [...new Set(arr)].map((x) => esc(R.DMG[x] || x));
+  const defs = D.res2.length || D.imm.length || D.vuln.length
+    ? [D.res2.length ? tags(dmg(D.res2), 'g') : '', D.imm.length ? tags(dmg(D.imm).map((x) => `Imune: ${x}`), 'bl') : '', D.vuln.length ? tags(dmg(D.vuln).map((x) => `Vulnerável: ${x}`), 'rd') : ''].join('')
+    : '';
+  const profEd = (k, l, ph) => fld(l, `<input data-list="data.profs.${k}" value="${esc((pr[k] || []).join(', '))}" placeholder="${esc(ph)}">`, 'dsx-fld');
+  const profs = ed
+    ? sec('tool', 'Proficiências', `${profEd('armor', 'ARMADURAS', 'light, medium, heavy, shield')}${profEd('weapons', 'ARMAS', 'simple, martial…')}${profEd('tools', 'FERRAMENTAS', '')}${profEd('langs', 'IDIOMAS', '')}<small class="dimt">Separe por vírgula.</small>`)
+    : `${sec('shield', 'Armaduras', tags(armorP.map(esc)))}${sec('sword', 'Armas', tags(weapP.map(esc)))}${sec('scroll', 'Idiomas', tags((pr.langs || []).map(esc)))}`;
+  return `<div class="dsx-two">
+    <div>${card(`${I.d20}Perícias`, sk)}${card(`${I.tool}Ferramentas`, tools || '<p class="empty">Nenhuma ferramenta.</p>')}</div>
+    <div>${card(`${I.aura}Estado`, estado)}${card(`${I.shield}Salvaguardas`, `<div class="dsx-svs">${saves}</div>`)}
+      ${origins}
+      ${sec('eye', 'Sentidos', senses)}${defs ? sec('shield', 'Defesas', defs) : ''}${profs}</div>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- aba Combate

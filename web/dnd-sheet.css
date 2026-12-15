@@ -28,7 +28,7 @@ body.sys-dnd :is(.win, .dlg) {
 }
 .dsx *, .dsx *::before, .dsx *::after { box-sizing: border-box; }
 .dsx .di { width: 1em; height: 1em; flex: none; }
-.dsx button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.dsx button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; box-shadow: none; border-radius: 0; text-shadow: none; }
 .dsx button:disabled { cursor: default; opacity: .55; }
 .dsx input, .dsx select, .dsx textarea { font: 13px var(--cond); color: var(--ink); background: var(--fld); border: 1px solid var(--ln); border-radius: 2px; padding: 3px 6px; box-shadow: inset 0 1px 3px #0002; }
 .dsx textarea { font: 14px/1.45 var(--ser); width: 100%; resize: vertical; }
@@ -241,4 +241,29 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx-hp .v input.ovr::placeholder, .dsx-acrow .acv input.ovr::placeholder { color: #ffffffbb; opacity: 1; }
 .dsx-dia input.ovr::placeholder { color: #1d1a17aa; opacity: 1; }
 .dsx-acrow .acv input.ovr { font: 700 16px var(--cond); height: 24px; }
+/* aba Detalhes */
+.dsx-pip { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.3px solid var(--pip); vertical-align: middle; }
+.dsx-pip.p1 { background: var(--pip); }
+.dsx-pip.p2 { background: radial-gradient(circle, var(--pip) 38%, transparent 42%); border-width: 2px; box-shadow: 0 0 0 1.5px var(--card), 0 0 0 2.6px var(--pip); }
+.dsx-sk { display: grid; grid-template-columns: 16px 30px minmax(0, 1fr) 40px 24px; align-items: center; gap: 4px; padding: 3px 2px; border-bottom: 1px solid var(--ln3); font-size: 13px; }
+.dsx-sk:last-child { border-bottom: 0; }
+.dsx-sk em { font: 600 10.5px var(--cond); font-style: normal; color: var(--dim); letter-spacing: .05em; }
+.dsx-sk .sn { text-align: left; color: var(--name); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsx-sk .sn:hover, .dsx-sv .sn:hover { color: var(--red2); } .dsx.dark .dsx-sk .sn:hover, .dsx.dark .dsx-sv .sn:hover { color: #fff; }
+.dsx-sk b, .dsx-sv b { justify-self: end; font: 700 13.5px var(--cond); color: var(--num); }
+.dsx-sk small { justify-self: end; color: var(--dim); opacity: .75; font-size: 11px; }
+.dsx-sk input.ovr, .dsx-sv input.ovr { width: 44px; height: 22px; padding: 0; justify-self: end; }
+.dsx-svs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.dsx-sv { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 5px; padding: 5px 2px; border-bottom: 1px solid var(--ln3); }
+.dsx-sv .sn { text-align: left; font: 600 13px var(--cond); color: var(--name); letter-spacing: .06em; }
+.dsx-exh { display: flex; align-items: center; gap: 3px; margin-top: 8px; font: 600 11px var(--cond); color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
+.dsx-exh span { margin-right: 6px; cursor: help; }
+.dsx-exh button { width: 22px; height: 22px; border: 1px solid var(--ln); background: var(--tag); color: var(--ink); font: 700 11px var(--cond); }
+.dsx-exh button.lit { background: #7b1a20; color: #fff; border-color: #4a0d11; } .dsx-exh button.on:not(.lit) { outline: 1px solid var(--gold2); }
+.dsx-orig { position: relative; display: flex; align-items: center; gap: 9px; height: 48px; margin-bottom: 8px; padding: 0 10px; overflow: hidden; border: 1px solid var(--ln); box-shadow: inset 0 0 0 2px var(--card), inset 0 0 0 3px var(--ln2);
+  background: linear-gradient(90deg, var(--card) 40%, transparent), radial-gradient(circle at 85% 50%, color-mix(in srgb, var(--hue) 45%, transparent), var(--card) 70%); }
+.dsx-orig > span:last-child { min-width: 0; }
+.dsx-orig b { display: block; font: 700 14px var(--ser); color: var(--num); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsx-orig small { color: var(--dim); font-size: 11px; }
+.dsx-orig .dsx-ic { width: 34px; height: 34px; flex-basis: 34px; color: var(--hue); }
 }
