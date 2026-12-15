@@ -255,6 +255,15 @@ body.sys-dnd :is(.win, .dlg) .bsp2 { background: #e6d9c3; border: 1px solid #b69
 body.sys-dnd :is(.win, .dlg) .bsp2 b { color: #421386; }
 body.sys-dnd :is(.win, .dlg) .bsp2 small { color: #4a3b20; }
 body.sys-dnd :is(.win, .dlg) .bsp2.in { color: #421386; }
+body.sys-dnd :is(.win, .dlg) .dchip { border: 1px solid #b69d72; background: linear-gradient(180deg, #efe5d2, #e4d6bc); color: #3b2a14; }
+body.sys-dnd :is(.win, .dlg) .dchip small { color: #7a5a1f; }
+body.sys-dnd :is(.win, .dlg) .bdesc { background: #efe5d2; color: #3b2a14; border-left-color: #8b6a2a; }
+body.sys-dnd :is(.win, .dlg) .bdesc summary { color: #7a5a1f; }
+body.sys-dnd :is(.win, .dlg) .btrait { border: 1px solid #bba47b; background: #ebe0ce; color: #3b2a14; }
+body.sys-dnd :is(.win, .dlg) .btrait > b { color: #6e1a12; }
+body.sys-dnd :is(.win, .dlg) .btrait.minor { background: transparent; }
+body.sys-dnd :is(.win, .dlg) .bfeat h5 svg, body.sys-dnd :is(.win, .dlg) .bspgrp h6 svg { width: 14px; height: 14px; vertical-align: -2px; }
+body.sys-dnd :is(.win, .dlg) .bspgrp h6 { color: #6e1a12; border-bottom-color: #bba47b; }
 body.sys-dnd :is(.win, .dlg) .brev { border: 1px solid #bba47b; background: #ebe0ce; }
 body.sys-dnd :is(.win, .dlg) .brev-h b { color: var(--parch, #7a621f); }
 body.sys-dnd :is(.win, .dlg) .brev-ab span { border: 1px solid #bba47b; background: #ede3d2; }

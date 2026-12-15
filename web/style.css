@@ -2300,3 +2300,6 @@ body.sys-da .dccats button { font-family: var(--serif); }
 #wallcfg .wco { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 6px; align-items: center; margin: 8px 0; font-size: 12px; color: var(--dim); } #wallcfg .wco input { width: 100%; }
 #wallcfg .row { display: flex; gap: 6px; margin-top: 12px; } #wallcfg .grow { flex: 1; }
 body #wallcfg label.fld { flex-direction: row; align-items: center; text-align: left; } body #wallcfg label.fld > span { text-align: left; }
+.bspgrp h6 { margin: 8px 0 3px; font: 700 11px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--gold, #c9a227); border-bottom: 1px solid var(--line, #4a3a28); padding-bottom: 2px; }
+.bspgrp h6 small { font-weight: 400; opacity: .75; letter-spacing: 0; text-transform: none; margin-left: 6px; }
+.bfeat h5 svg { width: 14px; height: 14px; vertical-align: -2px; }
