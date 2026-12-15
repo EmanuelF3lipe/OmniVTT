@@ -3,11 +3,13 @@
 // morte, conjuração de magias (cartão no chat, círculo, escalonamento), HUD de ações do token e combate.
 // A ficha em si fica em dnd-sheet.js.
 import { S, on, send, isGM, canControl, viewScene, viewSceneId } from './net.js';
-import { $, esc, toast } from './util.js';
+import { $, esc, toast, randomId } from './util.js';
 import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, get, spellByName } from './dnd-data.js';
 import { V } from './iso.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
+import * as E from './dnd-effects.js';
+import { castEffect, pickTargets, pickWeapon, bindWeapon, pickChoice, efxChips, removeEffects, dropCondEffects, initEfx } from './dnd-efx.js';
 import { subclassRes, hitRiders, riderButtons, runRider, turnKey } from './dnd-riders.js';
 
 export const isDND = () => S.world?.system === 'dnd';
@@ -44,6 +46,7 @@ const hasSub = (d, cls, re) => (d.classes || []).some((c) => c.cls === cls && re
 export function derive(a) {
   if (a.kind === 'dmon') return deriveMon(a);
   const d = a.data || {}, ed = d.ed || edition();
+  const M = E.sumMods(d); // efeitos ativos (Mage Armor, Bladesong, Bênção…)
   const cls = (d.classes || []).filter((c) => c.cls && +c.lvl > 0);
   const lvl = Math.max(1, cls.reduce((s, c) => s + (+c.lvl || 0), 0));
   // valores manuais da ficha (data.ovr): vazio = calculado; preenchido = vale o que o jogador digitou
@@ -61,17 +64,17 @@ export function derive(a) {
   const saves = {};
   const itemSave = (d.items || []).filter((i) => i.equipped && (!i.attune || i.attuned)).reduce((s, i) => s + (+i.saveBonus || 0), 0);
   const auraPal = clsLvl(d, 'paladin') >= 6 ? Math.max(1, m.cha) : 0;
-  for (const k of AB) saves[k] = { b: m[k] + (saveProf.has(k) ? pb : 0) + itemSave + auraPal + (+d.saveBonus?.[k] || 0) + exPen, prof: saveProf.has(k) };
-  for (const k of AB) if (has(O.save?.[k])) { saves[k].auto = saves[k].b; saves[k].b = +O.save[k]; }
+  for (const k of AB) saves[k] = { b: m[k] + (saveProf.has(k) ? pb : 0) + itemSave + auraPal + (+d.saveBonus?.[k] || 0) + exPen + E.saveFlat(M, k), prof: saveProf.has(k) };
+  for (const k of AB) if (has(O.save?.[k])) { saves[k].auto = saves[k].b; saves[k].b = +O.save[k] + E.saveFlat(M, k); }
   // perícias
   const jack = clsLvl(d, 'bard') >= 2;
   const reliable = clsLvl(d, 'rogue') >= 11;
   const skills = {};
   for (const [k, [, abk]] of Object.entries(R.SKILLS)) {
     const p = +d.profs?.skills?.[k] || 0;
-    const b = m[abk] + (p >= 2 ? pb * 2 : p >= 1 ? pb : jack ? Math.floor(pb / 2) : 0) + (+d.skillBonus?.[k] || 0) + exPen;
+    const b = m[abk] + (p >= 2 ? pb * 2 : p >= 1 ? pb : jack ? Math.floor(pb / 2) : 0) + (+d.skillBonus?.[k] || 0) + exPen + (M.skill[k] || 0);
     skills[k] = { b, p, ab: abk };
-    if (has(O.skill?.[k])) { skills[k].auto = b; skills[k].b = +O.skill[k]; }
+    if (has(O.skill?.[k])) { skills[k].auto = b; skills[k].b = +O.skill[k] + (M.skill[k] || 0); }
   }
   const obs = hasFeat(d, 'observant') && ed === '2014' ? 5 : 0;
   const pp = has(O.pp) ? +O.pp : 10 + skills.perception.b + obs;
@@ -142,7 +145,7 @@ export function derive(a) {
   }).filter(Boolean);
   // ficha manual: atributo de conjuração escolhido à mão (classes que o programa não conhece)
   if (!casting.length && AB.includes(O.castAb)) casting.push({ cls: '', ab: O.castAb, dc: 8 + pb + m[O.castAb] + (+d.spellDcBonus || 0), atk: pb + m[O.castAb] + (+d.spellAtkBonus || 0) + exPen, lvl, manual: true });
-  for (const c of casting) { c.dcAuto = c.dc; c.atkAuto = c.atk; if (has(O.dc)) c.dc = +O.dc; if (has(O.atk)) c.atk = +O.atk; }
+  for (const c of casting) { c.dcAuto = c.dc; c.atkAuto = c.atk; if (has(O.dc)) c.dc = +O.dc; if (has(O.atk)) c.atk = +O.atk; if (c.cls === 'sorcerer' || c.manual) c.dc += M.dc; }
   const slots = R.slotsFor(cls.filter((c) => R.classDef(c.cls, ed)?.caster !== 'pact').map((c) => ({ cls: c.cls, lvl: +c.lvl, sub: c.sub })), ed);
   const slotsAuto = [...slots];
   for (let lv = 1; lv <= 9; lv++) if (has(O.slots?.[lv])) { while (slots.length < lv) slots.push(0); slots[lv - 1] = Math.max(0, +O.slots[lv]); }
@@ -175,12 +178,17 @@ export function derive(a) {
   const hd = {};
   for (const c of cls) { const s = +c.hd || R.classDef(c.cls, ed)?.hd || 8; hd[s] = (hd[s] || 0) + (+c.lvl || 0); }
   const crit = hasSub(d, 'fighter', /champion/) ? (clsLvl(d, 'fighter') >= 15 ? 18 : clsLvl(d, 'fighter') >= 3 ? 19 : 20) : 20;
+  // efeitos ativos: valem por cima do automático e também dos valores manuais
+  const acx = { dex: m.dex, armor: !!armor, shield: shield ? 2 + (+shield.bonus || 0) : 0 };
+  ac = E.acWith(ac, M, acx);
+  speed = E.speedWith(speed, M);
+  hpMax += M.hpMax;
   // automáticos guardados para a ficha mostrar no modo de edição
   const auto = { pb: R.profBonus(lvl), ac, init, speed, hpMax: hpAuto, pp: 10 + (skills.perception.auto ?? skills.perception.b) + obs, slots: slotsAuto };
-  if (has(O.ac)) ac = +O.ac;
+  if (has(O.ac)) ac = E.acWith(+O.ac, M, acx);
   if (has(O.init)) init = +O.init;
-  if (has(O.speed)) speed = Math.max(0, +O.speed);
-  const D = { ed, lvl, pb, auto, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
+  if (has(O.speed)) speed = E.speedWith(+O.speed, M);
+  const D = { M, ed, lvl, pb, auto, ab, m, saves, skills, pp, init, ac, hpMax, speed, casting, slots, pact, res, hd, crit, exh, exPen, armor, shield, heavy, reliable, jack, cls, feats,
     psiDie: psi?.die || 0, psiStrike: !!psi && hasSub(d, 'fighter', /psi/i), ...sr.info,
     carry: ab.str * 15 * (d.size === 'large' ? 2 : 1), sneak: clsLvl(d, 'rogue') ? Math.ceil(clsLvl(d, 'rogue') / 2) : 0,
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
@@ -190,11 +198,15 @@ export function derive(a) {
     smite: ed === '2014' && clsLvl(d, 'paladin') >= 2,
     res2: [...(d.res || [])], imm: [...(d.imm || [])], vuln: [...(d.vuln || [])] };
   if (d.species?.res) D.res2.push(...d.species.res);
+  D.res2.push(...M.res);
+  D.imm.push(...M.imm);
+  D.resNM = M.resNM;
   if (isRaging(a)) D.res2.push('bludgeoning', 'piercing', 'slashing');
   D.attacks = attacksFor(a, D);
   return D;
 }
-export const isRaging = (a) => tokensOf(a).some((t) => t.conds?.includes('raging'));
+/** Em Fúria: pelo efeito da ficha (vale em qualquer cena) ou pela condição posta à mão no token. */
+export const isRaging = (a) => !!a?.data?.efx?.rage || tokensOf(a).some((t) => t.conds?.includes('raging'));
 
 function deriveMon(a) {
   const d = a.data || {}, mo = d.mon || {};
@@ -204,8 +216,11 @@ function deriveMon(a) {
   const saves = {}, skills = {};
   for (const k of AB) saves[k] = { b: mo.saves?.[k] ?? m[k], prof: mo.saves?.[k] != null };
   for (const [k, [, abk]] of Object.entries(R.SKILLS)) skills[k] = { b: mo.skills?.[k] ?? m[abk], p: mo.skills?.[k] != null ? 1 : 0, ab: abk };
-  const D = { ed: d.ed || edition(), mon: true, lvl: 0, pb, ab, m, saves, skills, pp: +mo.pp || 10 + m.wis, init: mo.init ?? m.dex, ac: +mo.ac || 10, hpMax: +d.hp?.max || +mo.hp || 1,
-    speed: +mo.speed?.walk || 0, crit: 20, res2: splitList(mo.res), imm: splitList(mo.imm), vuln: splitList(mo.vuln), resNM: splitList(mo.res, true), immNM: splitList(mo.imm, true), cimm: mo.cimm || [], slots: [], res: [], casting: [] };
+  const M = E.sumMods(d);
+  for (const k of AB) saves[k].b += E.saveFlat(M, k);
+  for (const k of Object.keys(M.skill)) if (skills[k]) skills[k].b += M.skill[k];
+  const D = { M, ed: d.ed || edition(), mon: true, lvl: 0, pb, ab, m, saves, skills, pp: +mo.pp || 10 + m.wis, init: mo.init ?? m.dex, ac: E.acWith(+mo.ac || 10, M, { dex: m.dex }), hpMax: +d.hp?.max || +mo.hp || 1,
+    speed: E.speedWith(+mo.speed?.walk || 0, M), crit: 20, res2: [...splitList(mo.res), ...M.res], imm: [...splitList(mo.imm), ...M.imm], vuln: splitList(mo.vuln), resNM: [...splitList(mo.res, true), ...M.resNM], immNM: splitList(mo.imm, true), cimm: mo.cimm || [], slots: [], res: [], casting: [] };
   D.attacks = monAttacks(a, D);
   return D;
 }
@@ -215,8 +230,17 @@ const NONMAG = /nonmagic|not magical|is nonmagical|aren't (?:silvered|adamantine
 const splitList = (s, nm = false) => String(s || '').toLowerCase().split(';').filter((seg) => NONMAG.test(seg) === nm).join(',').split(/[,]|\band\b/).map((x) => x.trim()).flatMap((x) => R.DMG[x] ? [x] : Object.keys(R.DMG).filter((k) => new RegExp(`\\b${k}\\b`).test(x)));
 
 // ================================================================ ataques
-/** Ataques do personagem: armas equipadas, ataque desarmado e ataques personalizados. */
-function attacksFor(a, D) {
+/** Soma o dano dos efeitos às partes de um ataque (parte sem tipo = tipo do ataque; a negativa entra na primeira parte). */
+function addFxDmg(parts, mods) {
+  for (const x of mods) {
+    if (!x.dmg || !parts.length) continue;
+    if (/^-/.test(x.dmg.d)) parts[0] = { ...parts[0], d: parts[0].d + x.dmg.d };
+    else parts.push({ d: x.dmg.d, t: x.dmg.t || parts[0].t });
+  }
+  return parts;
+}
+/** Ataques do personagem: armas equipadas, ataque desarmado e ataques personalizados. over.ab força o atributo (True Strike). */
+export function attacksFor(a, D, over = null) {
   const d = a.data, ed = D.ed;
   const out = [];
   const wprof = new Set([...(d.profs?.weapons || []).map((x) => x.toLowerCase())]);
@@ -233,30 +257,37 @@ function attacksFor(a, D) {
     const monkW = monk && !ranged && (base.cat.startsWith('simple') || (ed === '2024' && props.includes('light')) || base.id === 'shortsword') && !props.includes('two-handed') && !props.includes('heavy');
     let abk = ranged ? 'dex' : 'str';
     if ((finesse || monkW) && D.m.dex > D.m.str) abk = 'dex';
+    const wm = E.weaponMods(D.M, { id: it.id, base: base.id, melee: !ranged });
+    for (const x of wm) if (x.ab && D.m[x.ab] > D.m[abk]) abk = x.ab;
+    if (over?.ab) abk = over.ab;
+    const wSum = (k) => wm.reduce((s, x) => s + (+x[k] || 0), 0);
     const cat = base.cat.split('-')[0];
     const prof = wprof.has(cat) || wprof.has(String(base.name).toLowerCase()) || wprof.has(base.id) || (cat === 'martial' && wprof.has('martial-light') && props.includes('light')) || (cat === 'martial' && wprof.has('martial-finesse-light') && (props.includes('finesse') || props.includes('light')));
     const mb = +it.bonus || 0;
-    let bonus = D.m[abk] + (prof ? D.pb : 0) + mb + (+it.atkBonus || 0) + (D.exPen || 0);
+    let bonus = D.m[abk] + (prof ? D.pb : 0) + mb + (+it.atkBonus || 0) + (D.exPen || 0) + wSum('atk');
     if (d.style === 'archery' && ranged) bonus += 2;
     let dice = it.dmg || o14?.d || base.d;
     if (monkW && D.martial && /^1?d(\d+)$/.test(dice) && +dice.split('d')[1] < D.martial) dice = '1d' + D.martial;
-    let flat = D.m[abk] + mb + (+it.dmgBonus || 0);
+    const die = wm.find((x) => x.die)?.die;
+    if (die) dice = /^d/.test(die) ? '1' + die : die;
+    let flat = D.m[abk] + mb + (+it.dmgBonus || 0) + wSum('flat');
     if (raging && abk === 'str' && !ranged) flat += D.rage;
     // Duelo: só com a arma numa mão (a empunhadura versátil a duas mãos fica sem o +2)
     const flat2 = flat;
     if (d.style === 'dueling' && !ranged && !props.includes('two-handed')) flat += 2;
     const parts = [{ d: dice + (flat ? sg(flat) : ''), t: it.dt || base.t }];
     if (it.extraDmg) parts.push({ d: it.extraDmg, t: it.extraType || 'fire' });
-    const vers = props.find((p) => p.startsWith('versatile:'));
+    addFxDmg(parts, wm);
+    const vers = die ? null : props.find((p) => p.startsWith('versatile:'));
     const range = base.range ? `${base.range[0]}/${base.range[1]} ft` : props.includes('reach') ? '10 ft' : '5 ft';
     out.push({ id: 'w:' + it.id, n: it.name, kind: ranged ? 'ranged' : 'melee', bonus, dmg: parts, crit: D.crit, range, props, mastery: ed === '2024' && (d.masteries || []).includes(base.id) ? base.mastery : '', prof, abk, wb: base.id || '',
-      vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma', magic: !!(mb || it.magic || (it.rarity && it.rarity !== 'common') || it.extraDmg) });
+      vers: vers ? [{ d: vers.split(':')[1] + (flat2 ? sg(flat2) : ''), t: it.dt || base.t }, ...parts.slice(1)] : null, thrown: props.includes('thrown'), item: it.id, src: 'arma', magic: !!(mb || wm.some((x) => x.magic) || it.magic || (it.rarity && it.rarity !== 'common') || it.extraDmg) });
   }
   // ataque desarmado
   const ud = monk ? `1d${D.martial}` : '1';
   const uab = monk && D.m.dex > D.m.str ? 'dex' : 'str';
   const uf = D.m[uab] + (raging && uab === 'str' ? D.rage : 0);
-  out.push({ id: 'unarmed', n: 'Ataque Desarmado', kind: 'melee', bonus: D.m[uab] + D.pb + (D.exPen || 0), dmg: [{ d: ud === '1' ? String(Math.max(1, 1 + uf)) : ud + (uf ? sg(uf) : ''), t: 'bludgeoning' }], crit: D.crit, range: '5 ft', props: [], abk: uab, src: 'base' });
+  out.push({ id: 'unarmed', n: 'Ataque Desarmado', kind: 'melee', bonus: D.m[uab] + D.pb + (D.exPen || 0), dmg: addFxDmg([{ d: ud === '1' ? String(Math.max(1, 1 + uf)) : ud + (uf ? sg(uf) : ''), t: 'bludgeoning' }], E.weaponMods(D.M, { unarmed: true, melee: true })), crit: D.crit, range: '5 ft', props: [], abk: uab, src: 'base' });
   for (const c of d.atkCustom || []) out.push({ id: 'c:' + c.id, n: c.n, kind: c.kind || 'melee', bonus: +c.bonus || 0, dmg: [{ d: c.d || '1d6', t: c.t || 'slashing' }], crit: D.crit, range: c.range || '', props: [], save: c.save ? { ab: c.save, dc: +c.dc || 10, half: !!c.half } : null, src: 'custom', note: c.note || '' });
   return out;
 }
@@ -268,7 +299,7 @@ function monAttacks(a, D) {
   for (const sec of Object.keys(SECS)) (mo[sec] || []).forEach((x, i) => {
     const mc = x.m || {};
     if (!mc.atk && !mc.save && !mc.dmg && !x.area) return;
-    out.push({ id: `${sec}:${i}`, n: x.n.replace(/\s*\((Recharge|\d+\/Day)[^)]*\)/i, ''), full: x.n, kind: mc.atk?.kind || 'save', bonus: mc.atk?.bonus ?? null, dmg: (mc.dmg || []).filter((p) => !p.cond),
+    out.push({ id: `${sec}:${i}`, n: x.n.replace(/\s*\((Recharge|\d+\/Day)[^)]*\)/i, ''), full: x.n, kind: mc.atk?.kind || 'save', bonus: mc.atk?.bonus ?? null, dmg: addFxDmg((mc.dmg || []).filter((p) => !p.cond), mc.atk ? E.weaponMods(D.M, { unarmed: true, melee: true }) : []),
       cond: (mc.dmg || []).filter((p) => p.cond), save: mc.save || null, area: x.area || null, crit: 20, recharge: mc.recharge || 0, perDay: mc.perDay || 0, sec, i, range: mc.atk?.reach ? `${mc.atk.reach} ft` : mc.atk?.range ? `${mc.atk.range[0]}/${mc.atk.range[1]} ft` : '', text: x.t, secName: SECS[sec] });
   });
   return out;
@@ -309,13 +340,22 @@ export function advFlags(a, kind, ev, o = {}) {
   const ed = a.data?.ed || edition();
   const exh = +a.data?.exhaustion || 0;
   const C = R.CONDITIONS;
+  const M = E.sumMods(a.data);
+  const fxAdv = (...keys) => { for (const n of E.advNames(M, 'adv', ...keys)) { adv++; why.push(n); } for (const n of E.advNames(M, 'dis', ...keys)) { dis++; why.push(n); } };
   if (kind === 'atk') {
+    fxAdv('atk', o.weapon && 'watk', o.weapon && o.ab === 'str' && !o.ranged && 'stratk', o.spell && 'spell');
     for (const k of c) if (C[k]?.atkDis) { dis++; why.push(C[k].n); }
     for (const k of c) if (C[k]?.atkAdv) { adv++; why.push(C[k].n); }
     if (ed === '2014' && exh >= 3) { dis++; why.push('Exaustão 3'); }
     const tg = o.target;
     if (tg?.t) {
       const tc = new Set(tg.t.conds || []);
+      for (const x of E.sumMods(tg.a?.data).def) {
+        if (x.types && !new RegExp(x.types, 'i').test(a.data?.mon?.type || '')) continue;
+        if (x.by && x.by !== a.id) continue;
+        if (x.k === 'adv') adv++; else dis++;
+        why.push(`alvo: ${x.n}`);
+      }
       for (const k of tc) {
         if (k === 'prone') { const near = distFt(tokenOf(a), tg.t) <= 5; if (near && o.melee !== false) { adv++; why.push('alvo Caído (perto)'); } else { dis++; why.push('alvo Caído (longe)'); } continue; }
         if (C[k]?.defAdv) { adv++; why.push(`alvo ${C[k].n}`); }
@@ -328,17 +368,20 @@ export function advFlags(a, kind, ev, o = {}) {
   if (kind === 'check' || kind === 'skill') {
     for (const k of c) if (C[k]?.chkDis) { dis++; why.push(C[k].n); }
     if (ed === '2014' && exh >= 1) { dis++; why.push('Exaustão'); }
-    if (o.ab === 'str' && c.has('raging')) { adv++; why.push('Fúria'); }
+    if (o.ab === 'str' && isRaging(a)) { adv++; why.push('Fúria'); }
+    fxAdv('chk', `chk:${o.ab}`, o.skill && `skill:${o.skill}`);
     if (o.skill === 'stealth' && a.kind === 'dchar' && (a.data.items || []).some((i) => i.equipped && i.type === 'armor' && (i.stealth || R.ARMORS.find((x) => x.id === i.base)?.stealth))) { dis++; why.push('armadura barulhenta'); }
   }
   if (kind === 'save') {
     if (ed === '2014' && exh >= 3) { dis++; why.push('Exaustão 3'); }
     if (o.ab === 'dex' && c.has('restrained')) { dis++; why.push('Contido'); }
     if (o.ab === 'dex' && c.has('dodging')) { adv++; why.push('Esquivando'); }
-    if (o.ab === 'str' && c.has('raging')) { adv++; why.push('Fúria'); }
+    if (o.ab === 'str' && isRaging(a)) { adv++; why.push('Fúria'); }
+    fxAdv('save', o.ab && `save:${o.ab}`, o.death && 'death');
     if (o.ab === 'con' && o.conc && a.kind === 'dchar' && hasFeat(a.data, 'war-caster')) { adv++; why.push('Conjurador de Guerra'); }
   }
   if (kind === 'init') {
+    fxAdv('chk', 'chk:dex');
     if (c.has('incapacitated') && ed === '2024') { dis++; why.push('Incapacitado'); }
     if (a.kind === 'dchar' && clsLvl(a.data, 'barbarian') >= 7) { adv++; why.push('Instinto Selvagem'); }
     if (ed === '2014' && exh >= 1) { dis++; why.push('Exaustão'); }
@@ -358,18 +401,19 @@ const imgOf = (a) => a?.img || '';
 function roll(a, label, expr, mode, meta) {
   send('roll', { actor: a?.name || '', img: imgOf(a), label, expr, mode: mode || '', meta: { ...meta, dnd: { ...(meta?.dnd || {}), actor: a?.id } } });
 }
-const expr20 = (b) => `1d20${b ? sg(b) : ''}`;
+/** d20 + bônus + dados dos efeitos (Bênção, Orientação…). */
+const expr20 = (b, dice = '') => `1d20${b ? sg(b) : ''}${dice}`;
 
 export function rollCheck(a, ab, ev, o = {}) {
   const D = derive(a);
   const f = advFlags(a, 'check', ev, { ab });
-  roll(a, `Teste de ${R.ABN[ab]}`, expr20(D.m[ab] + (a.kind === 'dchar' && D.jack && D.ed === '2014' ? Math.floor(D.pb / 2) : 0) + (a.kind === 'dchar' ? D.exPen || 0 : 0)), f.mode, { dnd: { k: 'check', ab, dc: o.dc, why: f.why } });
+  roll(a, `Teste de ${R.ABN[ab]}`, expr20(D.m[ab] + (a.kind === 'dchar' && D.jack && D.ed === '2014' ? Math.floor(D.pb / 2) : 0) + (a.kind === 'dchar' ? D.exPen || 0 : 0), E.diceFor(D.M.chk)), f.mode, { dnd: { k: 'check', ab, dc: o.dc, why: f.why } });
 }
 export function rollSkill(a, sk, ev, o = {}) {
   const D = derive(a);
   const s = D.skills[sk];
   const f = advFlags(a, 'skill', ev, { ab: s.ab, skill: sk, reliable: D.reliable && s.p > 0 });
-  roll(a, `${R.SKILLS[sk][0]} (${R.ABS[s.ab]})`, expr20(s.b), f.mode, { dnd: { k: 'check', sk, dc: o.dc, why: f.why } });
+  roll(a, `${R.SKILLS[sk][0]} (${R.ABS[s.ab]})`, expr20(s.b, E.diceFor(D.M.chk)), f.mode, { dnd: { k: 'check', sk, dc: o.dc, why: f.why } });
 }
 export function rollSave(a, ab, ev, o = {}) {
   const D = derive(a);
@@ -377,7 +421,7 @@ export function rollSave(a, ab, ev, o = {}) {
   const auto = ['str', 'dex'].includes(ab) && [...c].some((k) => R.CONDITIONS[k]?.autoFailStrDex);
   const f = advFlags(a, 'save', ev, { ab, conc: o.conc });
   const meta = { dnd: { k: 'save', ab, dc: o.dc, for: o.for, tok: o.tok, conc: o.conc, why: f.why, autoFail: auto } };
-  roll(a, `${o.conc ? 'Concentração — ' : ''}Salvaguarda de ${R.ABN[ab]}${o.dc ? ` (CD ${o.dc})` : ''}`, expr20(D.saves[ab].b), f.mode, meta);
+  roll(a, `${o.conc ? 'Concentração — ' : ''}Salvaguarda de ${R.ABN[ab]}${o.dc ? ` (CD ${o.dc})` : ''}`, expr20(D.saves[ab].b + (o.conc ? D.M.conc : 0), E.saveDice(D.M, ab)), f.mode, meta);
 }
 export function rollInit(a, ev, cid) {
   const D = derive(a);
@@ -385,9 +429,10 @@ export function rollInit(a, ev, cid) {
   roll(a, 'Iniciativa', expr20(D.init), f.mode, { dnd: { k: 'init', why: f.why }, init: { cid } });
 }
 export function rollDeath(a) {
-  const f = advFlags(a, 'save', null, {});
-  const pen = a.kind === 'dchar' ? derive(a).exPen || 0 : 0;
-  roll(a, 'Teste contra a Morte', expr20(pen), f.mode, { dnd: { k: 'death', why: f.why } });
+  const f = advFlags(a, 'save', null, { death: true });
+  const D = derive(a);
+  const pen = D.exPen || 0;
+  roll(a, 'Teste contra a Morte', expr20(pen, E.saveDice(D.M, '')), f.mode, { dnd: { k: 'death', why: f.why } });
 }
 
 /** Ataque: rola contra a CA do alvo mirado (ou sem alvo). O cartão guarda o dano para o botão "Dano". */
@@ -396,7 +441,7 @@ export function rollAttack(a, atk, ev, o = {}) {
   const me = tokenOf(a);
   let long = false;
   if (tg?.t && me && atk.kind === 'ranged' && /\//.test(atk.range || '')) { const [n, l] = atk.range.split('/').map((x) => parseInt(x, 10)); const dist = distFt(me, tg.t); if (dist > n && dist <= l) long = true; }
-  const f = advFlags(a, 'atk', ev, { target: tg, ranged: atk.kind === 'ranged', long, melee: atk.kind !== 'ranged' });
+  const f = advFlags(a, 'atk', ev, { target: tg, ranged: atk.kind === 'ranged', long, melee: atk.kind !== 'ranged', weapon: atk.src === 'arma' || (a.kind === 'dmon' && !atk.spell), ab: atk.abk, spell: !!atk.spell });
   const tD = tg?.a && isDNDActor(tg.a) ? derive(tg.a) : null;
   const D0 = a.kind === 'dchar' ? derive(a) : null;
   const graze = atk.mastery === 'Graze' && D0 ? Math.max(0, D0.m[atk.abk || 'str']) : 0;
@@ -404,11 +449,12 @@ export function rollAttack(a, atk, ev, o = {}) {
   const sneak = D0?.sneak && weapon && (atk.props?.includes('finesse') || atk.kind === 'ranged') ? D0.sneak : 0;
   const smite = D0?.smite && weapon && atk.kind === 'melee';
   // golpes ao acertar desta classe/subclasse (Golpe Divino, Manobras, Golpe Psíquico, Golpe Atordoante…)
-  const ctx = { weapon, kind: atk.kind, unarmed: atk.id === 'unarmed', spell: !!atk.spell, gtype: atk.dmg?.[0]?.t || '', raging: !!me?.conds?.includes('raging'), sneak: !!sneak };
+  const ctx = { weapon, kind: atk.kind, unarmed: atk.id === 'unarmed', spell: !!atk.spell, gtype: atk.dmg?.[0]?.t || '', raging: isRaging(a), sneak: !!sneak };
   const riders = D0 ? hitRiders(a, D0, ctx).map((x) => ({ id: x.id, n: x.n, sub: x.sub || '', once: x.once })) : [];
   const meta = { dnd: { k: 'atk', atk: atk.id, n: atk.n, crit: atk.crit || 20, to: tg?.token, scene: tg?.scene, tname: tg?.name, ac: tD?.ac, why: f.why, mastery: atk.mastery || '', vers: !!o.vers, graze, gtype: atk.dmg?.[0]?.t,
-    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, magic: !!(atk.magic || atk.spell), sneak, smite: riders.length ? false : smite, riders, ctx, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown } };
-  roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus), f.mode, meta);
+    dmg: atk.dmg || [], versDmg: atk.vers || null, spell: atk.spell || null, magic: !!(atk.magic || atk.spell), sneak, smite: riders.length ? false : smite, riders, ctx, from: me?.id || null, wb: atk.wb || '', kind: atk.kind, thrown: !!atk.thrown, onhit: atk.onHit || undefined, leap: atk.leap || undefined } };
+  const dice = E.diceFor(E.sumMods(a.data).atk) + E.diceFor(tD?.M.defAtk);
+  roll(a, `${atk.n} — ataque${tg ? ` contra ${tg.name}` : ''}`, expr20(atk.bonus, dice), f.mode, meta);
 }
 /** Dano: cada parte com o seu tipo; o crítico dobra os dados. */
 export function rollDamage(a, atk, o = {}) {
@@ -422,7 +468,7 @@ export function rollDamage(a, atk, o = {}) {
   const tg = o.targets || (o.to ? [{ scene: o.scene, token: o.to, name: o.tname }] : (myTarget() ? [tgRef(myTarget())] : []));
   const heal = !!(o.heal || atk.heal);
   const lbl = heal ? (atk.temp || o.spell?.temp ? 'PV temporários' : 'cura') : `dano${crit ? ' (CRÍTICO)' : ''}`;
-  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, magic: !!(o.spell || atk.spell || atk.magic || o.magic), from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined, ...(o.tag || {}) } });
+  roll(a, `${atk.n} — ${lbl}`, expr, crit ? 'dcrit' : '', { dnd: { k: 'dmg', n: atk.n, parts: P, crit, targets: tg, save: o.save || atk.save || null, heal, atk: atk.id, spell: o.spell || atk.spell || null, magic: !!(o.spell || atk.spell || atk.magic || o.magic), from: tokenOf(a)?.id || null, area: o.area || null, psiFor: o.psiFor || undefined, onfail: atk.onFail || undefined, ...(o.tag || {}) } });
 }
 function diceCount(expr) {
   let nd = 0, flat = 0;
@@ -532,9 +578,10 @@ function dropConc(a) {
   if (tk?.conds?.includes('concentrating')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: tk.conds.filter((x) => x !== 'concentrating') } });
   if (a.data?.mark) setA(a, 'data.mark', null);
 }
-export function setConc(a, name) {
+export function setConc(a, name, id = randomId(6)) {
   if (a.data.conc && a.data.conc !== name) { say(a, `${a.name} encerra a Concentração em ${a.data.conc}.`); if (a.data.mark) setA(a, 'data.mark', null); }
   setA(a, 'data.conc', name);
+  setA(a, 'data.concId', id); // refazer a mesma magia em outro alvo encerra o efeito no anterior
   const tk = tokenOf(a);
   if (tk && !tk.conds?.includes('concentrating')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...(tk.conds || []), 'concentrating'] } });
 }
@@ -709,8 +756,10 @@ export function spellSummary(a, sp, e, slot) {
 /** Alvos para uma magia: o mirado; cura sem alvo cai no próprio conjurador. */
 function spellTargets(a, atk) {
   const t = myTarget();
-  if (t) return [tgRef(t)];
   const me = tokenOf(a);
+  // magia "Pessoal" com PV temporários (Armor of Agathys) nunca vai para o inimigo mirado
+  if (atk.heal && me && /^self/i.test(atk.range || '')) return [{ scene: viewSceneId(), token: me.id, name: a.name }];
+  if (t) return [tgRef(t)];
   return atk.heal && me ? [{ scene: viewSceneId(), token: me.id, name: a.name }] : [];
 }
 /** Conjura uma magia da ficha (e = entrada de data.spells, ou {id, ed} para monstros). */
@@ -750,9 +799,19 @@ export async function castSpell(a, e, ev, o = {}) {
     else if (ans.v === 'x') how = 'sem gastar espaço';
     else { setA(a, `data.slotsUsed.${slot}`, (+d.slotsUsed?.[slot] || 0) + 1); how = `espaço de ${slot}º círculo`; }
   }
+  const ci = castInfo(a, D, sp, e);
+  const cx = { ed: D.ed, slot, lvl: D.lvl || Math.round(R.crNum(d.mon?.cr) || 1), mod: D.m[ci.ab], ab: ci.ab, by: a.id };
+  const card = (atk) => send('chat', { actor: a.name, img: imgOf(a), text: `${a.name} conjura ${sp.name}${lvl && slot > lvl ? ` no ${slot}º círculo` : ''}${how ? ` (${how})` : ''}.`, meta: { dnd: { spellCard: { id: sp.id, ed: sp.ed, slot, dc: atk.save ? atk.dc : null, atk: atk.bonus, ab: atk.save?.ab || null, by: a.id, from: tokenOf(a)?.id || null, to: myTarget()?.token || null } } } });
+  // Booming Blade, Green-Flame Blade e True Strike (2024) são um ataque com a arma
+  const wc = a.kind === 'dchar' && E.weaponCantrip(sp, cx);
+  if (wc) return weaponCast(a, D, sp, wc, card, ev);
+  // efeito que a magia deixa (dnd-effects.js)
+  let fx = E.spellEffect(sp, cx);
+  if (fx?.pick) { const choice = await pickChoice(sp.name, fx.pick); if (!choice) return; fx = E.spellEffect(sp, { ...cx, choice }); }
+  const buff = fx && ['self', 'one', 'many'].includes(fx.on) ? fx : null;
   // tipo de dano à escolha / versão alternativa
   let type = null, alt = false;
-  if (sp.choose?.length && sp.dmg?.length) {
+  if (!buff && sp.choose?.length && sp.dmg?.length) {
     const r = await cask(`<h3>${esc(sp.name)} — tipo de dano</h3><div class="qgrid">${sp.choose.map((t) => `<button data-v="${t}" class="dtype" style="--dc:${R.DMG_COLOR[t] || '#ccc'}">${esc(R.DMG[t] || t)}</button>`).join('')}</div><div class="row"><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
     if (!r) return;
     type = r.v;
@@ -762,9 +821,17 @@ export async function castSpell(a, e, ev, o = {}) {
     if (!r) return;
     alt = r.v === 's';
   }
-  if (sp.conc) setConc(a, sp.name);
+  if (sp.conc) { const cid = randomId(6); setConc(a, sp.name, cid); if (fx) fx.e.cid = cid; }
   const atk = spellAtk(a, sp, slot, e, { type, alt });
-  send('chat', { actor: a.name, img: imgOf(a), text: `${a.name} conjura ${sp.name}${lvl && slot > lvl ? ` no ${slot}º círculo` : ''}${how ? ` (${how})` : ''}.`, meta: { dnd: { spellCard: { id: sp.id, ed: sp.ed, slot, dc: atk.save ? atk.dc : null, atk: atk.bonus, ab: atk.save?.ab || null, by: a.id, from: tokenOf(a)?.id || null, to: myTarget()?.token || null } } } });
+  if (fx?.on === 'hit') atk.onHit = fx.e;
+  if (fx?.on === 'fail') { atk.onFail = fx.e; if (lvl) atk.dmg = []; }
+  card(atk);
+  if (buff) {
+    const to = buff.on === 'self' ? [a] : await pickTargets(a, sp.name, buff.on === 'many');
+    const eff = to && (buff.weapon ? await bindWeapon(buff.e, to[0]) : buff.e);
+    if (eff) { if (sp.id === 'shield') shieldSaves(a); castEffect(a, eff, to); }
+    if (!atk.heal) return;
+  }
   const tgt = myTarget();
   if (atk.rider && tgt && a.kind === 'dchar') setA(a, 'data.mark', { n: sp.name, token: tgt.token, scene: tgt.scene, d: atk.rider.d, t: atk.rider.t });
   if (sp.atk) { for (let i = 0; i < atk.count; i++) rollAttack(a, { ...atk, n: atk.count > 1 ? `${atk.n} ${i + 1}/${atk.count}` : atk.n }, ev); return; }
@@ -774,9 +841,28 @@ export async function castSpell(a, e, ev, o = {}) {
   if (atk.save) return saveCard(a, atk, tgs);
   if (sp.roll) return roll(a, `${sp.name} — ${sp.roll.n}`, bump(sp.roll.d, Math.max(0, slot - lvl) * nOf(sp.roll.up)), '', { dnd: { k: 'misc' } });
 }
+/** Truque feito com um ataque de arma: escolhe a arma, soma o dano do nível e leva o efeito que fica no alvo. */
+async function weaponCast(a, D, sp, wc, card, ev) {
+  const isMelee = (i) => !String(R.WEAPONS.find((w) => w.id === i.base)?.cat || i.cat || '').endsWith('ranged');
+  const w = await pickWeapon(a, sp.name, wc.melee ? isMelee : null);
+  const base = w && attacksFor(a, D, wc.ab ? { ab: wc.ab } : null).find((x) => x.item === w.id);
+  if (!base) return;
+  if (wc.hit && !myTarget()) toast('Sem alvo mirado (T): o efeito no alvo não será aplicado', 'err');
+  card({ bonus: base.bonus });
+  const plus = (L) => L && [...L.map((p, i) => (!i && wc.radiant ? { ...p, t: 'radiant' } : p)), ...(wc.extra ? [wc.extra] : [])];
+  rollAttack(a, { ...base, n: `${sp.name} (${base.n})`, dmg: plus(base.dmg), vers: plus(base.vers), magic: true, onHit: wc.hit, leap: wc.leap }, ev);
+}
+/** Shield: avisa quando o +5 faz errar o ataque que acabou de acertar. */
+function shieldSaves(a) {
+  const mine = new Set(tokensOf(a).map((t) => t.id));
+  const m = S.world.chat.slice(-8).reverse().find((x) => x.roll && x.meta?.dnd?.k === 'atk' && mine.has(x.meta.dnd.to));
+  const k = m?.meta.dnd;
+  if (!k || a.data.efx?.shield || (m.roll.nat || 0) >= (k.crit || 20) || !E.isHit(k, m.roll)) return;
+  if (m.roll.total < k.ac + 5) say(a, `Com o Shield, o ataque ${k.n} (${m.roll.total}) contra ${a.name} passa a ERRAR: não aplique o dano dele.`);
+}
 /** Cartão de salvaguarda sem dano (Imobilizar Pessoa, Comando…): cada alvo rola e o resultado aparece no cartão. */
 function saveCard(a, atk, tgs) {
-  send('chat', { actor: a.name, img: imgOf(a), text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets: tgs, actor: a.id, spell: atk.spell || null, from: tokenOf(a)?.id || null } } });
+  send('chat', { actor: a.name, img: imgOf(a), text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets: tgs, actor: a.id, spell: atk.spell || null, from: tokenOf(a)?.id || null, onfail: atk.onFail || undefined } } });
 }
 
 /** Magias de um monstro (traço/ação Spellcasting): CD, ataque e as listas "At will", "1/day each"… */
@@ -868,7 +954,7 @@ function parseFeat(n, t, pb, m) {
   if (/number of times equal to your Proficiency Bonus/i.test(s)) max = pb;
   else if (/number of times equal to your (\w+) modifier/i.test(s)) max = Math.max(1, m[(s.match(/number of times equal to your (\w+) modifier/i)[1] || '').slice(0, 3).toLowerCase()] || 1);
   else if (/\bOnce you use this (?:trait|feature|benefit|ability)|\bOnce you take this (?:action|Bonus Action|Magic action)|\bOnce you do so, you can'?t (?:do so|use (?:it|this))/i.test(s)) max = 1;
-  else if (/\btwice\b[^.]*\b(?:Long|Short) Rest/i.test(s)) max = 2;
+  else if (/\btwice\b[^.]*\b(?:Long|Short) Rest|\buse this feature twice\b/i.test(s)) max = 2;
   if (!act && !max && !cost) return null;
   // magias e ataques comuns já aparecem nas outras abas
   if (!cost && /\b(?:cast|cantrip|spell slot)\b/i.test(s) && !/\b(?:shape-?shift|transform)/i.test(s)) return null;
@@ -881,9 +967,11 @@ function parseFeat(n, t, pb, m) {
   const dm = s.match(/dealing (\w+) damage to the target equal to the number rolled|deals? (\w+) damage equal to the number rolled/i);
   return { act: act || 'free', cost, max, reset: /Short or Long Rest|Short Rest/i.test(s) ? 'short' : 'long', temp, strikes: strikes ? NUM[strikes.toLowerCase()] : 0, rollAb, dmgT: dm ? (dm[1] || dm[2]).toLowerCase() : '' };
 }
+/** Começo de uma sub-entrada "Nome. texto". Frase comum ("You can use this feature twice. …") não é nome. */
+const SUB_SEP = /\n(?=(?!(?:You|If|When|While|Once|This|It)\b)[A-Z][\w'’ -]{2,40}\. )/;
 /** Sub-entradas "Nome. texto" de um texto de classe (ex.: Flurry of Blows dentro de Monk's Focus). */
 function subEntries(t) {
-  return String(t || '').split(/\n(?=[A-Z][\w'’ -]{2,40}\. )/).slice(1).map((p) => { const m = p.match(/^([A-Z][\w'’ -]{2,40})\. ([^]*)$/); return m ? { n: m[1].trim(), t: m[2].replace(/\n/g, ' ').trim() } : null; }).filter(Boolean);
+  return String(t || '').split(SUB_SEP).slice(1).map((p) => { const m = p.match(/^([A-Z][\w'’ -]{2,40})\. ([^]*)$/); return m ? { n: m[1].trim(), t: m[2].replace(/\n/g, ' ').trim() } : null; }).filter(Boolean);
 }
 const featCache = new Map();
 /** Características ativáveis do personagem (classe até o nível, subclasse e espécie). */
@@ -907,7 +995,7 @@ export function featureDefs(d, ed, pb, m) {
     // Divindade e do Foco do monge entram (com o custo do recurso do pai).
     const pk = fkey(f.n);
     const parts = f.species || (SKIP_FEAT.has(pk) && !(pk in SUB_OK)) ? [] : subEntries(f.t);
-    const main = parts.length ? f.t.split(/\n(?=[A-Z][\w'’ -]{2,40}\. )/)[0] : f.t;
+    const main = parts.length ? f.t.split(SUB_SEP)[0] : f.t;
     for (const x of [{ n: f.n, t: main }, ...parts]) {
       const isSub = x.n !== f.n;
       const k0 = fkey(x.n);
@@ -934,6 +1022,7 @@ export function classActions(a, D) {
   const r = (id) => D.res.find((x) => x.id === id);
   const add = (id, n, ic, act, res, sub = '') => { const x = res ? r(res) : null; if (res && !x) return; out.push({ id, n, ic, act, res: x, sub }); };
   add('rage', `Fúria (+${D.rage} dano)`, 'flame', 'bonus', 'rage');
+  if (clsLvl(a.data, 'barbarian') >= 2) add('reckless', 'Ataque Imprudente', 'sword', 'free', null, 'vantagem nos seus ataques com FOR e nos ataques contra você');
   add('secondwind', 'Retomar o Fôlego', 'heart', 'bonus', 'secondwind', `1d10+${clsLvl(a.data, 'fighter')}`);
   add('surge', 'Surto de Ação', 'bolt', 'free', 'surge', 'uma ação a mais');
   add('indomitable', 'Indomável', 'shield', 'free', 'indomitable', 'rerrolar salvaguarda');
@@ -980,7 +1069,7 @@ function laterFor(id) {
   }
   return { saves, applied, extra };
 }
-const saveOk = (x) => { const k = x.meta.dnd; if (k.autoFail) return false; return x.roll.total >= (+k.dc || 0); };
+export const saveOk = (x) => { const k = x.meta.dnd; if (k.autoFail) return false; return x.roll.total >= (+k.dc || 0); };
 /** Lista de alvos de um cartão (com salvaguarda, aplicar dano/cura). */
 function targetRows(m, k, L, withApply) {
   return [...(k.targets || []), ...L.extra.filter((x) => !(k.targets || []).some((t) => t.token === x.token))].map((t) => {
@@ -1040,7 +1129,7 @@ export function dndMsgExtra(m) {
     const canDmg = own && (hit || k.ac == null) && (k.dmg?.length || !('dmg' in k));
     return `${res ? `<div class="tbl ${hit ? 'crit' : 'miss'}"><b>${res}${k.tname ? ` — ${esc(k.tname)}` : ''}</b>${isGM() && k.ac != null ? `CA ${k.ac}` : ''}</div>` : ''}${why}
       ${own && !hit && k.graze && k.to ? `<div class="tbl dact"><button data-dgraze="${m.id}" title="Maestria Raspão: no erro, causa dano igual ao modificador de atributo">Raspão: ${k.graze} de dano</button></div>` : ''}
-      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.psi && (hit || k.ac == null) ? (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id) ? `<small class="ok">Golpe Psíquico usado</small>` : `<button data-dpsi="${m.id}" title="Golpe Psíquico (uma vez por turno): gaste um Dado de Energia Psiônica para causar dano de energia extra = dado + INT">${I.aura} Golpe Psíquico <small>${esc(k.psi)}</small></button>`) : ''}${k.riders?.length && (hit || k.ac == null) ? riderButtons(m, k) : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
+      ${canDmg ? `<div class="tbl dact"><button data-ddmg="${m.id}" class="primary">${I.d20} Dano${crit ? ' (crítico)' : ''}${k.dmg?.length ? ` <small>${esc(k.dmg.map((p) => p.d).join('+'))}</small>` : ''}</button>${k.sneak ? `<button data-ddmg="${m.id}" data-sneak="1" title="Ataque Furtivo: uma vez por turno, com vantagem ou um aliado adjacente ao alvo">+ Furtivo ${k.sneak}d6</button>` : ''}${k.smite && (hit || k.ac == null) ? `<button data-dsmite="${m.id}" title="Golpe Divino: gaste um espaço de magia para dano radiante extra">${I.sparkle} Golpe Divino</button>` : ''}${k.psi && (hit || k.ac == null) ? (S.world.chat.some((x) => x.meta?.dnd?.psiFor === m.id) ? `<small class="ok">Golpe Psíquico usado</small>` : `<button data-dpsi="${m.id}" title="Golpe Psíquico (uma vez por turno): gaste um Dado de Energia Psiônica para causar dano de energia extra = dado + INT">${I.aura} Golpe Psíquico <small>${esc(k.psi)}</small></button>`) : ''}${k.riders?.length && (hit || k.ac == null) ? riderButtons(m, k) : ''}${k.leap && k.leap.d !== '0' ? `<button data-dleap="${m.id}" title="Mire a segunda criatura (T), a até 5 ft do alvo, e clique">${I.flame} 2º alvo <small>${esc(k.leap.d)}</small></button>` : ''}${k.mastery ? `<small title="${esc(R.MASTERY[k.mastery] || '')}">Maestria: ${esc(k.mastery)}</small>` : ''}</div>` : ''}`;
   }
   if (k.k === 'dmg') {
     const parts = splitDamage(m);
@@ -1086,6 +1175,12 @@ export function dndChatClick(e) {
     const mk = a.data?.mark;
     if (mk && a.data.conc === mk.n && k.to && mk.token === k.to && k.spell?.id !== 'hex' && k.spell?.id !== 'hunter-s-mark') extra.push({ d: mk.d, t: mk.t === 'weapon' ? atk.dmg[0].t : mk.t });
     rollDamage(a, atk, { crit, to: k.to, scene: k.scene, tname: k.tname, vers: k.vers, extra, spell: k.spell });
+    return true;
+  }
+  if (ds.dleap) {
+    const k = msg(ds.dleap)?.meta?.dnd, a = S.world.actors[k?.actor], tg = myTarget();
+    if (!tg || tg.token === k?.to) return toast('Mire a segunda criatura primeiro (T)', 'err'), true;
+    if (a) rollDamage(a, { n: 'Green-Flame Blade (2º alvo)', dmg: [k.leap], magic: true }, { targets: [tgRef(tg)] });
     return true;
   }
   if (ds.dsmite) { smite(msg(ds.dsmite)); return true; }
@@ -1260,6 +1355,7 @@ export function dndHudHTML(t, a) {
         <div class="dhud-vit"><span title="Classe de Armadura">${I.shield}<b>${D.ac}</b></span><span title="Deslocamento">${I.boot}<b>${D.speed}</b></span><span title="Iniciativa">${I.bolt}<b>${sg(D.init)}</b></span></div>
         ${d.conc ? `<button class="dhud-conc" data-hconcend="1" title="Concentrando — clique para encerrar">${I.aura}<span>${esc(d.conc)}</span>${I.x}</button>` : ''}` : ''}
     </div>
+    ${show && E.effectsOf(d).length ? `<div class="efxrow">${efxChips(a, ctl)}</div>` : ''}
     <div class="dhud-cats">${cats.map(([k, n, ic]) => `<button data-hcat="${k}" class="${HUD.cat === k ? 'on' : ''}">${I[ic]}<span>${n}</span></button>`).join('')}</div>
     ${HUD.cat ? `<div class="dhud-pop" data-cat="${HUD.cat}">${hudPop(HUD.cat, t, a, D, ctl)}</div>` : ''}
   </div>`;
@@ -1370,6 +1466,7 @@ export function dndHudClick(e, t, a) {
     if (!has && !e.shiftKey && a?.kind === 'dmon' && (a.data?.mon?.cimm || []).includes(ds.dcond)) return toast(`${a.name} é imune a ${R.CONDITIONS[ds.dcond]?.n || ds.dcond} (Shift + clique aplica mesmo assim)`, 'err'), true;
     send('token.update', { scene: sid, id: t.id, patch: { conds: has ? t.conds.filter((x) => x !== ds.dcond) : [...(t.conds || []), ds.dcond] } });
     if (ds.dcond === 'concentrating' && has && a?.data?.conc) setA(a, 'data.conc', '');
+    if (has) dropCondEffects(a, ds.dcond);
     return true;
   }
   if (!a) return false;
@@ -1381,6 +1478,7 @@ export function dndHudClick(e, t, a) {
     if (inp) inp.value = '';
     return true;
   }
+  if (ds.efxdel) { removeEffects(a, [ds.efxdel], 'acabou'); return true; }
   if (ds.hconcend) { endConc(a); return true; }
   if (ds.dturn) { const acts = new Set(t.acts || []); acts.has(ds.dturn) ? acts.delete(ds.dturn) : acts.add(ds.dturn); send('token.update', { scene: sid, id: t.id, patch: { acts: [...acts] } }); return true; }
   if (ds.dinit) { const cb = S.world.combat; const c = cb.active && cb.list.find((x) => x.token === t.id); rollInit(a, ev, c?.id); return true; }
@@ -1668,5 +1766,6 @@ export async function initDND() {
   const { initDndSheet } = await import('./dnd-sheet.js');
   const { initDndComp } = await import('./dnd-comp.js');
   initDndSheet();
+  initEfx();
   initDndComp();
 }

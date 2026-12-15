@@ -1106,6 +1106,11 @@ body:is(.sys-dnd, .sys-da) #hud { clip-path: none; padding: 0; background: trans
 .hpq-row { display: flex; gap: 3px; } .hpq-row button { width: 26px; padding: 0; height: 22px; } .hpq-row input { flex: 1; width: auto; height: 22px; font-size: 12px; }
 .dhud-vit { display: flex; flex-direction: column; gap: 1px; } .dhud-vit span { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); } .dhud-vit .di { width: 13px; height: 13px; color: var(--gold); } .dhud-vit b { color: var(--parch); font: 700 13px var(--serif); }
 .dhud-conc { display: flex; align-items: center; gap: 4px; max-width: 130px; font-size: 10.5px !important; padding: 3px 8px !important; border-radius: 12px !important; background: #2a1d3a !important; border-color: #7a5aa8 !important; color: #d9c4ff !important; }
+.efxchip { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; font-size: 10.5px !important; padding: 3px 7px !important; border-radius: 12px !important; background: #3a2d10 !important; border: 1px solid #c9a227 !important; color: #ffe9a8 !important; }
+.efxchip.ext { background: #10303a !important; border-color: #3f9fb8 !important; color: #bfefff !important; }
+.efxchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .efxchip .di { width: 10px; height: 10px; flex: none; } .efxchip small { opacity: .8; }
+.efxrow { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.efxpick { display: grid; gap: 4px; max-height: 50vh; overflow: auto; margin: 8px 0; }
 .dhud-conc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dhud-conc .di { width: 12px; height: 12px; }
 .dhud-cats { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
 body:is(.sys-dnd, .sys-da) .dhud-cats button { flex: 1 1 0; min-width: 60px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px 4px; font: 600 10px var(--ui); letter-spacing: .04em; border-radius: 8px; background: linear-gradient(180deg, #261c12, #17120d); border-color: #4a3a28; color: #cbbb9c; }

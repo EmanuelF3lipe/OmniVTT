@@ -233,6 +233,18 @@ Dados de Energia Psiônica (Guerreiro Psíquico / Lâmina da Alma): recurso `psi
 descanso curto). Ataque com arma do Guerreiro Psíquico leva `meta.dnd.psi` e o cartão mostra "Golpe Psíquico" (`psiStrike`);
 o dano sai com `psiFor` = id do ataque (uma vez por ataque). No HUD, Psionic Strike usa o último ataque que acertou (`psiStrikeLast`).
 
+### Efeitos ativos (`dnd-effects.js` + `dnd-efx.js`)
+
+- Desenho: `docs/superpowers/specs/2026-12-15-efeitos-dnd-design.md`. Efeito = `actor.data.efx[<k>] = {k, n, by, conc, cid, rounds, left, last, ent,
+  at, cond, ko, guard, once, m}` (removido = `null`); `m` são os modificadores (CA, deslocamento, dano, resistência, vantagem, dados extras…).
+- `dnd-effects.js` é puro e testado (`tests/web/dnd-effects.test.mjs`): catálogo `spellEffect` (por id da magia), `weaponCantrip` (Booming Blade,
+  Green-Flame Blade, True Strike 2024), `featureEffect` (Fúria, Bladesong…), `sumMods`, duração (`startTimer`/`tick`), `staleEffects` e
+  `describe`. **Magia nova com efeito = uma entrada no catálogo + um teste.** `derive`/`deriveMon` somam tudo em `D.M`, também sobre valores manuais.
+- `dnd-efx.js` é a mesa: grava e remove, janelas de escolha, etiquetas (HUD, ficha, token) e reações. Só um cliente age: o Mestre conectado de menor id
+  (sem Mestre, o dono no próprio ator). Alvo que não é de quem conjurou vai em `meta.dnd.efx` e o Mestre aplica. `onhit` (ataque) e `onfail`
+  (salvaguarda) levam o efeito até o alvo. Movimento: evento `tokenMove` do `net.js`; `force` (Alt do Mestre) não dispara.
+- A Fúria vale pelo efeito ou pela condição `raging` posta à mão (`isRaging`).
+
 ### Golpes ao acertar e recursos de subclasse (`dnd-riders.js`)
 
 `subclassRes` cria os recursos próprios (Dados de Superioridade, Disparo Arcano, Poder de Gigante, Golpe Pavoroso, Choque

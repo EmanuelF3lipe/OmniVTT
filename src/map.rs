@@ -743,7 +743,8 @@ mod tests {
         assert_eq!(pos(&w, &sid), (2, 2));
         // jogador não consegue forçar
         assert!(w.apply(&ana(), &json!({ "t": "token.update", "scene": &sid, "id": "t1", "force": true, "patch": { "x": 6, "y": 2 } })).is_err());
-        w.apply(&gm(), &json!({ "t": "token.update", "scene": &sid, "id": "t1", "force": true, "patch": { "x": 6, "y": 2 } })).unwrap();
+        let out = w.apply(&gm(), &json!({ "t": "token.update", "scene": &sid, "id": "t1", "force": true, "patch": { "x": 6, "y": 2 } })).unwrap();
+        assert_eq!(out[0].1["force"], json!(true), "o evento avisa que o movimento foi forçado");
         assert_eq!(pos(&w, &sid), (6, 2));
     }
 

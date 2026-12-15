@@ -1041,7 +1041,11 @@ impl World {
                         clean[k.as_str()] = full[k.as_str()].clone();
                     }
                 }
-                let upd = json!({ "t": "token.update", "scene": sid, "id": id, "patch": clean });
+                let mut upd = json!({ "t": "token.update", "scene": sid, "id": id, "patch": clean });
+                // Alt do Mestre = movimento forçado: os clientes não disparam os efeitos de "se mover"
+                if plan.is_some() && gm && m["force"].as_bool().unwrap_or(false) {
+                    upd["force"] = json!(true);
+                }
                 let mut outs = match (was_hidden, nt.hidden) {
                     (false, false) => all(upd),
                     (true, true) => vec![Out(Aud::Gm, upd)],

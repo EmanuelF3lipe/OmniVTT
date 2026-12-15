@@ -7,6 +7,8 @@ import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN } from './dnd-data.js';
 import { derive, dndDefaults, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
 import { cask } from './cpr-ui.js';
+import * as E from './dnd-effects.js';
+import { efxChips, removeEffects, dropCondEffects, featureToggle } from './dnd-efx.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
 import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey } from './dnd-sheet-parts.js';
 
@@ -171,6 +173,7 @@ function colHTML(a, D, ed) {
       <label class="t" title="PV temporários">TEMP<input type="number" data-path="data.hp.temp" value="${tmp}"></label></div>
     <div class="dsx-hpctl"><button data-act="hpdmg" class="dmg" title="Aplicar dano (valor do campo)">${I.minus}</button><input type="number" data-hpq="1" placeholder="dano / cura" title="Digite e Enter: negativo = dano, positivo = cura"><button data-act="hpheal" class="heal" title="Curar (valor do campo)">${I.plus}</button></div>
     ${d.conc ? `<button class="dsx-conc" data-act="concend" title="Concentrando — clique para encerrar">${I.aura}<span>${esc(d.conc)}</span></button>` : ''}
+    ${E.effectsOf(d).length ? `<div class="dsx-efx">${efxChips(a, canControl(a))}</div>` : ''}
     <div class="dsx-lab">${I.d20}Dados de vida</div>
     <div class="dsx-hd" title="Dados de Vida restantes (gaste no descanso curto)">${hdl || '—'}</div>
   </div>
@@ -654,6 +657,7 @@ export async function dndAct(w, a, b, ev) {
     case 'exh': return setA(a, 'data.exhaustion', +ds.n);
     case 'insp': { setA(a, 'data.insp', !d.insp); return say(a, d.insp ? `${a.name} gasta a Inspiração Heroica.` : `${a.name} recebe Inspiração Heroica.`); }
     case 'concend': return endConc(a);
+    case 'efxdel': return removeEffects(a, [ds.efxdel], 'acabou');
     case 'cond': case 'condadd': return condToggle(a, ds.act === 'cond' ? ds.c : null);
     case 'death': return rollDeath(a);
     case 'deathreset': return setA(a, 'data.death', { s: 0, f: 0 });
@@ -739,6 +743,9 @@ async function useFeature(a, D, key, fxk) {
   // Golpe Psíquico depende do ataque que acertou: vai para o último ataque deste personagem
   const RIDER = { psionicstrike: 'psi', stunningstrike: 'stun', colossusslayer: 'colossus', dreadfulstrike: 'dreadful', cunningstrike: 'cunning', brutalstrike: 'brutal', divinefury: 'divinefury', arcanejolt: 'jolt', bladeflourish: 'flourish', arcaneshot: 'arcaneshot', giantsmight: 'giantsmight', frenzy: 'frenzy' };
   if (RIDER[key] && !(key === 'giantsmight' || key === 'frenzy')) return (await import('./dnd.js')).riderLast(a, RIDER[key], f.n);
+  // características que deixam um efeito ligado (Bladesong, Arma Sagrada…); já ativa = encerra sem gastar
+  const go = await featureToggle(a, D, key);
+  if (go === 'off' || go === 'no') return;
   let paid = false;
   if (f.cost) {
     const cr = D.res.find((x) => x.id === f.cost.res);
@@ -771,6 +778,7 @@ async function useFeature(a, D, key, fxk) {
   }
   fxk('feat');
   send('chat', { actor: a.name, img: a.img || '', text: `${a.name} usa ${f.n}${paid ? ` (gasta ${f.cost.n} ${COST_PT(D.ed)[f.cost.res]})` : ''}.`, meta: { dnd: { featCard: { actor: a.id, key: f.key, n: f.n, paid, temp: f.temp || 0 } } } });
+  if (go) go();
   // dado psiônico pago: rola o dano (dado + mod.) ou o valor (Campo Protetor: redução = dado + INT)
   if (paid && f.cost.res === 'psi' && (f.rollAb || f.dmgT)) {
     const mv = f.rollAb ? +D.m[f.rollAb] || 0 : 0;
@@ -803,6 +811,7 @@ async function condToggle(a, c) {
   const has = tk.conds?.includes(c);
   send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: has ? tk.conds.filter((x) => x !== c) : [...(tk.conds || []), c] } });
   if (c === 'concentrating' && has && a.data.conc) setA(a, 'data.conc', '');
+  if (has) dropCondEffects(a, c);
 }
 function stdAction(a, D, k, pt, ev) {
   const tk = tokenOf(a);
@@ -823,11 +832,13 @@ export async function doClassAction(a, id, ev) {
   if (id.startsWith('feat:')) return useFeature(a, D, id.slice(5), fxk);
   switch (id) {
     case 'rage': {
-      if (!spendRes(a, D, 'rage', 1)) return;
-      const tk = tokenOf(a);
-      if (tk && !tk.conds?.includes('raging')) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: [...(tk.conds || []), 'raging'] } });
-      return say(a, `${a.name} entra em FÚRIA: vantagem em testes e salvaguardas de FOR, +${D.rage} no dano corpo a corpo com FOR, resistência a dano cortante, perfurante e de concussão.`);
+      // clicar de novo encerra a Fúria sem gastar outro uso
+      const go = await featureToggle(a, D, 'rage');
+      if (typeof go !== 'function' || !spendRes(a, D, 'rage', 1)) return;
+      return go();
     }
+    case 'reckless': { const go = await featureToggle(a, D, 'reckless'); if (typeof go === 'function') go(); return; }
+    case 'innate': { const go = await featureToggle(a, D, 'innate'); if (typeof go === 'function' && spendRes(a, D, 'innate', 1, true)) { fxk('innate'); go(); } return; }
     case 'inspire': { if (!spendRes(a, D, 'inspiration', 1)) return; fxk('inspire'); return say(a, `${a.name} concede Inspiração de Bardo (d${D.inspDie}) ${myTarget() ? 'a ' + myTarget().name : 'a um aliado'}.`); }
     case 'secondwind': {
       if (!spendRes(a, D, 'secondwind', 1)) return;
@@ -899,7 +910,7 @@ export async function doClassAction(a, id, ev) {
       return;
     }
     default: {
-      const map = { channel: 'channel', divinesense: 'divinesense', wildshape: 'wildshape', ki: 'ki', innate: 'innate', favored: 'favored', genius: 'genius', giant: 'giant', adrenaline: 'adrenaline', lucky: 'lucky', leader: 'leader', luck: 'luck', indomitable: 'indomitable' };
+      const map = { channel: 'channel', divinesense: 'divinesense', wildshape: 'wildshape', ki: 'ki', favored: 'favored', genius: 'genius', giant: 'giant', adrenaline: 'adrenaline', lucky: 'lucky', leader: 'leader', luck: 'luck', indomitable: 'indomitable' };
       if (map[id] && spendRes(a, D, map[id], 1, true)) fxk(id);
       return;
     }
@@ -952,7 +963,7 @@ export async function placeArea(a, atk) {
     const targets = ids.map((id) => ({ scene: sc.id, token: id, name: S.world.actors[sc.tokens[id].actor]?.name || sc.tokens[id].name }));
     const from = tokenOf(a)?.id || null;
     if (atk.dmg?.length) rollDamage(a, atk, { targets, save: atk.save, heal: atk.heal, spell: atk.spell, area: tpl });
-    else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
+    else if (atk.save) send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}: salvaguarda de ${R.ABN[atk.save.ab]} CD ${atk.save.dc}.`, meta: { dnd: { k: 'savecard', n: atk.n, save: atk.save, targets, actor: a.id, spell: atk.spell || null, from, area: tpl, onfail: atk.onFail || undefined } } });
     else send('chat', { actor: a.name, img: a.img || '', text: `${atk.n}. Na área: ${targets.map((t) => t.name).join(', ') || 'ninguém'}.`, meta: { dnd: { k: 'areacard', n: atk.n, targets, actor: a.id, spell: atk.spell || null, from, area: tpl } } });
   });
 }
@@ -1060,7 +1071,7 @@ async function addFeat(a, D) {
 // ---------------------------------------------------------------- descansos
 export function doRest(a, kind) {
   const D = derive(a);
-  if (kind === 'mon') return send('actor.set', { id: a.id, path: 'data', value: { ...a.data, hp: { ...a.data.hp, cur: +a.data.hp.max, temp: 0 }, used: {}, spent: {}, legUsed: 0, conc: '' } });
+  if (kind === 'mon') return send('actor.set', { id: a.id, path: 'data', value: { ...a.data, hp: { ...a.data.hp, cur: +a.data.hp.max, temp: 0 }, used: {}, spent: {}, legUsed: 0, conc: '', efx: {} } });
   return kind === 'long' ? longRest(a, D) : shortRest(a, D);
 }
 async function shortRest(a, D) {
@@ -1076,6 +1087,7 @@ async function shortRest(a, D) {
   const resUsed = { ...(d.resUsed || {}) };
   for (const r of D.res) if (r.reset === 'short') resUsed[r.id] = 0; else if (r.shortPlus1 && resUsed[r.id]) resUsed[r.id] = Math.max(0, resUsed[r.id] - 1);
   send('actor.set', { id: a.id, path: 'data', value: { ...d, hdUsed: used, resUsed, pactUsed: 0 } });
+  removeEffects(a, E.endedBy(E.effectsOf(d), 'short'), 'acabou no descanso');
   if (parts.length) send('roll', { actor: a.name, img: a.img || '', label: 'Descanso curto — Dados de Vida', expr: parts.join('+'), meta: { dnd: { k: 'hdheal', actor: a.id } } });
   else say(a, `${a.name} faz um descanso curto.`);
 }
@@ -1086,9 +1098,10 @@ async function longRest(a, D) {
   const tot = Object.values(D.hd).reduce((s, n) => s + n, 0);
   let back = D.ed === '2024' ? tot : Math.max(1, Math.floor(tot / 2));
   for (const [s, n] of Object.entries(d.hdUsed || {})) { const r = Math.min(+n, back); back -= r; if (+n - r > 0) used[s] = +n - r; }
-  send('actor.set', { id: a.id, path: 'data', value: { ...d, hp: { cur: D.hpMax, max: D.hpMax, temp: 0 }, slotsUsed: {}, pactUsed: 0, resUsed: {}, freeUsed: {}, hdUsed: used, death: { s: 0, f: 0 }, exhaustion: Math.max(0, (+d.exhaustion || 0) - 1), conc: '', mark: null } });
+  send('actor.set', { id: a.id, path: 'data', value: { ...d, hp: { cur: D.hpMax - D.M.hpMax, max: D.hpMax - D.M.hpMax, temp: 0 }, efx: {}, slotsUsed: {}, pactUsed: 0, resUsed: {}, freeUsed: {}, hdUsed: used, death: { s: 0, f: 0 }, exhaustion: Math.max(0, (+d.exhaustion || 0) - 1), conc: '', mark: null } });
   const tk = tokenOf(a);
-  if (tk?.conds?.length) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: tk.conds.filter((c) => !['unconscious', 'bloodied', 'concentrating', 'raging', 'dodging', 'hidden'].includes(c)) } });
+  const fxc = E.effectsOf(d).map((e) => e.cond);
+  if (tk?.conds?.length) send('token.update', { scene: viewSceneId(), id: tk.id, patch: { conds: tk.conds.filter((c) => !fxc.includes(c) && !['unconscious', 'bloodied', 'concentrating', 'raging', 'dodging', 'hidden'].includes(c)) } });
   say(a, `${a.name} faz um descanso longo e recupera as forças.`);
 }
 

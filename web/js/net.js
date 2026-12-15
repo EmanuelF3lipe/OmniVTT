@@ -157,8 +157,10 @@ function apply(m) {
       break;
     case 'token.update': {
       const t = W.scenes[m.scene]?.tokens[m.id];
+      const from = t && { x: t.x, y: t.y };
       if (t) Object.assign(t, m.patch);
       emit('tokens');
+      if (t && (t.x !== from.x || t.y !== from.y)) emit('tokenMove', { scene: m.scene, id: m.id, from, force: !!m.force });
       break;
     }
     case 'token.delete':

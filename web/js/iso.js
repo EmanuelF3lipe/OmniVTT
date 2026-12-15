@@ -15,6 +15,7 @@ import { lancerPack, lancerBoom, lancerLock } from './lancer-jb2a.js';
 import { drawLwfx, initLwfx, lwfxLock } from './lwfx.js';
 import { derived as cprDerived } from './cpr.js';
 import { derive as dndDerive, isDNDActor } from './dnd.js';
+import { tokenBadge } from './dnd-efx.js';
 import { derive as daDerive, isDAActor } from './da.js';
 const isCPRKind = (k) => k === 'edge' || k === 'cnpc';
 const cprMove = (a, t) => ((t?.conds || []).includes('CAI') || (t?.conds || []).includes('AGR') ? 0 : cprDerived(a).move);
@@ -1365,9 +1366,10 @@ function drawTokenBody(p) {
     ctx.strokeText(label, X, ly - 2);
     ctx.fillStyle = ent?.acted ? '#9aa3ad' : rank === 'boss' ? '#ffd250' : rank === 'important' ? '#9fe8ff' : '#fff';
     ctx.fillText(label, X, ly - 2);
-    if (cs.length) {
+    const badge = isDNDActor(actor) ? tokenBadge(t, actor) : cs.join(' ');
+    if (badge) {
       ctx.font = '700 9px Consolas, monospace';
-      const txt = cs.join(' ');
+      const txt = badge;
       const w = ctx.measureText(txt).width + 8;
       ctx.fillStyle = 'rgba(224,72,58,.92)';
       ctx.fillRect(X - w / 2, ly - 26, w, 11);
