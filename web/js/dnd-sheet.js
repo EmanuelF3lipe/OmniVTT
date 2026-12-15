@@ -414,11 +414,16 @@ function itemSub(it) {
 }
 
 // ---------------------------------------------------------------- aba Características
+const FT = 'minmax(0,1fr) 110px 24px';
 function featsTab(a, D, w) {
   const d = a.data, ed = D.ed;
   const open = (w.open ||= new Set());
-  const card = (key, title, badges, text, extra = '') => `<div class="fcard ${open.has(key) ? 'open' : ''}"><div class="fch"><button data-act="ftoggle" data-k="${esc(key)}"><i class="chev">▸</i><b>${esc(title)}</b>${badges}</button>${extra}</div>${open.has(key) ? `<div class="ftext">${fmtText(text || 'Descrição completa no livro (veja o Compêndio).')}</div>` : ''}</div>`;
-  const badge = (t, cls = '') => `<span class="fb ${cls}">${esc(t)}</span>`;
+  const badge = (t, cls = '') => `<span class="dsx-chip ${cls}">${esc(t)}</span>`;
+  const row = (key, title, badges, text, right = '', extra = '') => `<div class="tr ft ${open.has(key) ? 'open' : ''}">
+      <button class="dsx-nm" data-act="ftoggle" data-k="${esc(key)}"><span class="dsx-ic">${open.has(key) ? '▾' : '▸'}</span><span><b>${esc(title)}</b>${badges ? `<small>${badges}</small>` : ''}</span></button>
+      <span class="c">${right}</span>${extra || '<span></span>'}
+      ${open.has(key) ? `<div class="desc"><div class="ftext">${fmtText(text || 'Descrição completa no livro (veja o Compêndio).')}</div></div>` : ''}</div>`;
+  const table = (head, rows, empty = '—', btn = '') => tbl(FT, `<b>${head}</b><span class="c">${btn || 'Nível'}</span><span></span>`, rows || `<div class="tr"><span class="empty">${empty}</span></div>`);
   const out = [];
   for (const c of D.cls) {
     const def = R.classDef(c.cls, ed);
@@ -429,52 +434,58 @@ function featsTab(a, D, w) {
     const sub = c.sub && DD.subclasses.find((s) => s.cls === c.cls && s.id === c.sub);
     if (sub) for (const f of sub.feats.filter((f) => f.lvl <= c.lvl)) names.push([f.lvl, f.n, f.t, true]);
     names.sort((x, y) => x[0] - y[0]);
-    const cards = names.filter(([, n]) => !/Subclass$|Subclass Feature|Ability Score Improvement/.test(n)).map(([lv, n, t, isSub]) => card(`${c.cls}:${n}:${lv}`, n, badge(`Nv ${lv}`, 'lv') + (isSub ? badge(c.subName || 'subclasse', 'sub') : ''), t)).join('');
-    out.push(`<div class="dsec"><h4 class="dh"><span>${I.book}${esc(clsPT(c.cls))} ${c.lvl}${c.subName ? ` — ${esc(c.subName)}` : c.plannedSub ? ' <small>(subclasse reservada)</small>' : ''}</span></h4>${cards || '<p class="empty">—</p>'}</div>`);
+    const keep = names.filter(([, n]) => !/Subclass$|Subclass Feature|Ability Score Improvement/.test(n));
+    const mk = (L) => L.map(([lv, n, t]) => row(`${c.cls}:${n}:${lv}`, n, '', t, badge(`Nv ${lv}`, 'lv'))).join('');
+    out.push(table(`${esc(clsPT(c.cls))} ${c.lvl}${!c.subName && c.plannedSub ? ' <small>(subclasse reservada)</small>' : ''}`, mk(keep.filter((x) => !x[3]))));
+    if (c.subName || sub) out.push(table(esc(c.subName || sub?.name || 'Subclasse'), mk(keep.filter((x) => x[3]))));
   }
   if (d.species) {
     const spc = d.species.id ? get('species', d.species.id, d.species.ed || ed) || get('species', d.species.id, ed) : null;
-    const tr = (spc?.traits || []).map((t) => card(`sp:${t.n}`, traitName(t.n), '', traitFull(t))).join('') || card('sp:all', d.species.name, badge('traços'), spc?.text || d.species.text || '');
-    out.push(`<div class="dsec"><h4 class="dh"><span>${I.user}${esc(d.species.name)}${d.sub?.name ? ` (${esc(d.sub.name)})` : ''}</span><small>espécie</small></h4>${tr}</div>`);
+    const tr = (spc?.traits || []).map((t) => row(`sp:${t.n}`, traitName(t.n), '', traitFull(t))).join('') || row('sp:all', d.species.name, badge('traços'), spc?.text || d.species.text || '');
+    out.push(table(`${esc(d.species.name)}${d.sub?.name ? ` (${esc(d.sub.name)})` : ''} <small>espécie</small>`, tr));
   }
   if (d.background) {
     const bg = get('backgrounds', d.background.id, d.background.ed || ed);
-    out.push(`<div class="dsec"><h4 class="dh"><span>${I.scroll}Antecedente</span></h4>${card('bg', d.background.name, (bg?.feat ? badge(`talento: ${bg.feat}`) : d.background.feature ? badge(d.background.feature) : ''), [bg?.text, bg?.equip ? `Equipamento: ${bg.equip}` : ''].filter(Boolean).join('\n\n'))}</div>`);
+    out.push(table('Antecedente', row('bg', d.background.name, bg?.feat ? badge(`talento: ${bg.feat}`) : d.background.feature ? badge(d.background.feature) : '', [bg?.text, bg?.equip ? `Equipamento: ${bg.equip}` : ''].filter(Boolean).join('\n\n'))));
   }
-  const feats = (d.feats || []).map((f, i) => { const ft = get('feats', f.id, ed); return card(`ft:${f.id}:${i}`, f.name, (ft?.cat ? badge(ft.cat) : '') + (f.opt ? badge(f.opt, 'sub') : '') + (f.ab ? badge(`+1 ${R.ABS[f.ab]}`, 'lv') : ''), ft?.text || '', `<button class="x" data-act="featdel" data-i="${i}" title="Remover talento">${I.x}</button>`); }).join('');
-  out.push(`<div class="dsec"><h4 class="dh"><span>${I.star}Talentos</span><button data-act="featadd" class="mini">${I.plus} Talento</button></h4>${feats || '<p class="empty">Nenhum talento.</p>'}</div>`);
-  const cust = (d.custom || []).map((f, i) => `<div class="fcard custom open"><div class="fch"><input data-path="data.custom.${i}.n" value="${esc(f.n)}" placeholder="Nome"><button class="x" data-act="custdel" data-i="${i}" title="Remover">${I.x}</button></div><textarea data-path="data.custom.${i}.t" rows="2" placeholder="Descrição">${esc(f.t || '')}</textarea></div>`).join('');
-  out.push(`<div class="dsec"><h4 class="dh"><span>${I.quill}Características personalizadas</span><button data-act="custadd" class="mini">${I.plus} Nova</button></h4>${cust || '<p class="empty">Itens, bênçãos, marcas… qualquer coisa extra.</p>'}</div>`);
-  return out.join('');
+  const feats = (d.feats || []).map((f, i) => { const ft = get('feats', f.id, ed); return row(`ft:${f.id}:${i}`, f.name, (ft?.cat ? badge(ft.cat) : '') + (f.opt ? badge(f.opt, 'm') : ''), ft?.text || '', f.ab ? badge(`+1 ${R.ABS[f.ab]}`, 'lv') : '', `<button class="dsx-x" data-act="featdel" data-i="${i}" title="Remover talento">${I.x}</button>`); }).join('');
+  out.push(table('Talentos', feats, 'Nenhum talento.', `<button data-act="featadd" class="dsx-btn g">${I.plus} Talento</button>`));
+  const cust = (d.custom || []).map((f, i) => `<div class="tr ft custom"><span class="dsx-cust"><input data-path="data.custom.${i}.n" value="${esc(f.n)}" placeholder="Nome"><textarea data-path="data.custom.${i}.t" rows="2" placeholder="Descrição">${esc(f.t || '')}</textarea></span><span></span><button class="dsx-x" data-act="custdel" data-i="${i}" title="Remover">${I.x}</button></div>`).join('');
+  out.push(table('Características personalizadas', cust, 'Itens, bênçãos, marcas… qualquer coisa extra.', `<button data-act="custadd" class="dsx-btn g">${I.plus} Nova</button>`));
+  return `<div class="dsx-ptitle">${I.book}Características</div>${out.join('')}`;
 }
 function bioTab(a) {
   const b = a.data.bio || {};
-  const t = (k, n, rows = 3, ph = '') => fld(n, `<textarea data-path="data.bio.${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(b[k] || '')}</textarea>`);
-  return `<div class="bio">
-    <div class="row wrap">${fld('NOME COMPLETO', `<input data-path="data.realname" value="${esc(a.data.realname || '')}">`)}${fld('TENDÊNCIA', `<input data-path="data.align" value="${esc(a.data.align || '')}" placeholder="ex.: Neutro e Bom">`)}${fld('IDADE', `<input data-path="data.bio.age" value="${esc(b.age || '')}">`)}${fld('ALTURA / PESO', `<input data-path="data.bio.size" value="${esc(b.size || '')}">`)}</div>
+  const f = (l, h) => fld(l, h, 'dsx-fld');
+  const t = (k, n, rows = 3, ph = '') => f(n, `<textarea data-path="data.bio.${k}" rows="${rows}" placeholder="${esc(ph)}">${esc(b[k] || '')}</textarea>`);
+  return `<div class="dsx-ptitle">${I.quill}Biografia</div><div class="dsx-bio">
+    <div class="dsx-grid" style="grid-template-columns:2fr 1.4fr 1fr 1.2fr">${f('NOME COMPLETO', `<input data-path="data.realname" value="${esc(a.data.realname || '')}">`)}${f('TENDÊNCIA', `<input data-path="data.align" value="${esc(a.data.align || '')}" placeholder="ex.: Neutro e Bom">`)}${f('IDADE', `<input data-path="data.bio.age" value="${esc(b.age || '')}">`)}${f('ALTURA / PESO', `<input data-path="data.bio.size" value="${esc(b.size || '')}">`)}</div>
     ${t('appearance', 'APARÊNCIA', 3, 'Como os outros veem o personagem')}
-    <div class="bgrid">${t('traits', 'TRAÇOS DE PERSONALIDADE', 3)}${t('ideals', 'IDEAIS', 3)}${t('bonds', 'VÍNCULOS', 3)}${t('flaws', 'DEFEITOS', 3)}</div>
+    <div class="dsx-grid" style="grid-template-columns:1fr 1fr">${t('traits', 'TRAÇOS DE PERSONALIDADE', 3)}${t('ideals', 'IDEAIS', 3)}${t('bonds', 'VÍNCULOS', 3)}${t('flaws', 'DEFEITOS', 3)}</div>
     ${t('backstory', 'HISTÓRIA', 7, 'De onde veio, o que busca…')}
-    ${fld('ANOTAÇÕES', `<textarea data-path="data.notes" rows="6" placeholder="Pistas, aliados, dívidas…">${esc(a.data.notes || '')}</textarea>`)}</div>`;
+    ${f('ANOTAÇÕES', `<textarea data-path="data.notes" rows="6" placeholder="Pistas, aliados, dívidas…">${esc(a.data.notes || '')}</textarea>`)}</div>`;
 }
 function cfgTab(a, D) {
   const d = a.data;
-  const n = (path, l, v, ph = '') => fld(l, `<input type="number" data-path="${path}" value="${esc(v ?? '')}" placeholder="${ph}">`);
-  const lst = (path, l, v, ph = '') => fld(l, `<input data-list="${path}" value="${esc((v || []).join(', '))}" placeholder="${esc(ph)}">`);
+  const F = (l, h) => fld(l, h, 'dsx-fld');
+  const n = (path, l, v, ph = '') => F(l, `<input type="number" data-path="${path}" value="${esc(v ?? '')}" placeholder="${ph}">`);
+  const lst = (path, l, v, ph = '') => F(l, `<input data-list="${path}" value="${esc((v || []).join(', '))}" placeholder="${esc(ph)}">`);
+  const grid = (h) => `<div class="dsx-grid dsx-cfg">${h}</div>`;
   const users = Object.values(S.world.users).filter((u) => u.role !== 'gm');
-  return `<div class="dsec"><h4 class="dh"><span>${I.shield}Combate</span></h4><div class="cfg">
-      ${fld('CA', `<select data-path="data.ac.mode"><option value="auto" ${d.ac?.mode !== 'manual' ? 'selected' : ''}>automática (armadura)</option><option value="manual" ${d.ac?.mode === 'manual' ? 'selected' : ''}>manual</option></select>`)}
+  return `<div class="dsx-ptitle">${I.gear}Ajustes</div>
+    ${card(`${I.shield}Combate`, grid(`
+      ${F('CA', `<select data-path="data.ac.mode"><option value="auto" ${d.ac?.mode !== 'manual' ? 'selected' : ''}>automática (armadura)</option><option value="manual" ${d.ac?.mode === 'manual' ? 'selected' : ''}>manual</option></select>`)}
       ${d.ac?.mode === 'manual' ? n('data.ac.manual', 'CA MANUAL', d.ac?.manual ?? 10) : ''}${n('data.ac.bonus', 'BÔNUS DE CA', +d.ac?.bonus || 0)}${n('data.initBonus', 'BÔNUS DE INICIATIVA', +d.initBonus || 0)}
       ${n('data.speed', 'DESLOCAMENTO BASE', +d.speed || 30)}${n('data.speedBonus', 'BÔNUS DE DESLOC.', +d.speedBonus || 0)}${n('data.hpBonus', 'BÔNUS DE PV MÁX.', +d.hpBonus || 0)}${n('data.senses.dv', 'VISÃO NO ESCURO (ft)', +d.senses?.dv || 0)}
       ${n('data.spellAtkBonus', 'BÔNUS ATAQUE MÁGICO', +d.spellAtkBonus || 0)}${n('data.spellDcBonus', 'BÔNUS NA CD', +d.spellDcBonus || 0)}
-      ${fld('TAMANHO', `<select data-path="data.size">${['tiny', 'small', 'medium', 'large'].map((k) => `<option value="${k}" ${(d.size || 'medium') === k ? 'selected' : ''}>${R.SIZE_PT[k]}</option>`).join('')}</select>`)}
-      ${fld('ESTILO DE LUTA', `<select data-path="data.style"><option value="">—</option>${[['archery', 'Arquearia (+2 à distância)'], ['defense', 'Defesa (+1 CA com armadura)'], ['dueling', 'Duelo (+2 dano, uma mão)'], ['great-weapon', 'Armas Grandes'], ['protection', 'Proteção'], ['two-weapon', 'Duas Armas']].map(([k, nn]) => `<option value="${k}" ${d.style === k ? 'selected' : ''}>${nn}</option>`).join('')}</select>`)}</div>
-      ${D.ed === '2024' ? lst('data.masteries', 'MAESTRIA EM ARMAS (ids das armas)', d.masteries, 'ex.: longsword, shortbow') : ''}</div>
-    <div class="dsec"><h4 class="dh"><span>${I.aura}Defesas</span><small>tipos em inglês, separados por vírgula</small></h4><div class="cfg">${lst('data.res', 'RESISTÊNCIAS', d.res, 'ex.: fire, poison')}${lst('data.imm', 'IMUNIDADES', d.imm)}${lst('data.vuln', 'VULNERABILIDADES', d.vuln)}</div>
-      <p class="hint">${Object.entries(R.DMG).filter(([k]) => k !== 'healing').map(([k, v]) => `${k} = ${v}`).join(' · ')}</p></div>
-    <div class="dsec"><h4 class="dh"><span>${I.tool}Proficiências</span><small>além das da classe</small></h4><div class="cfg">${lst('data.profs.armor', 'ARMADURAS', d.profs?.armor, 'light, medium, heavy, shield')}${lst('data.profs.weapons', 'ARMAS', d.profs?.weapons, 'simple, martial, longsword…')}${lst('data.profs.tools', 'FERRAMENTAS', d.profs?.tools)}${lst('data.profs.langs', 'IDIOMAS', d.profs?.langs)}${lst('data.profs.saves', 'SALVAGUARDAS EXTRAS', d.profs?.saves, 'str, dex, con, int, wis, cha')}</div></div>
-    <div class="dsec"><h4 class="dh"><span>${I.gear}Ficha</span></h4><div class="cfg">${n('data.xp', 'EXPERIÊNCIA (XP)', +d.xp || 0)}${fld('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#c9a227')}">`)}
-      ${isGM() ? fld('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${users.map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`) : ''}</div></div>`;
+      ${F('TAMANHO', `<select data-path="data.size">${['tiny', 'small', 'medium', 'large'].map((k) => `<option value="${k}" ${(d.size || 'medium') === k ? 'selected' : ''}>${R.SIZE_PT[k]}</option>`).join('')}</select>`)}
+      ${F('ESTILO DE LUTA', `<select data-path="data.style"><option value="">—</option>${[['archery', 'Arquearia (+2 à distância)'], ['defense', 'Defesa (+1 CA com armadura)'], ['dueling', 'Duelo (+2 dano, uma mão)'], ['great-weapon', 'Armas Grandes'], ['protection', 'Proteção'], ['two-weapon', 'Duas Armas']].map(([k, nn]) => `<option value="${k}" ${d.style === k ? 'selected' : ''}>${nn}</option>`).join('')}</select>`)}`)
+      + (D.ed === '2024' ? lst('data.masteries', 'MAESTRIA EM ARMAS (ids das armas)', d.masteries, 'ex.: longsword, shortbow') : ''))}
+    ${card(`${I.aura}Defesas <small class="dimt">tipos em inglês, separados por vírgula</small>`, grid(`${lst('data.res', 'RESISTÊNCIAS', d.res, 'ex.: fire, poison')}${lst('data.imm', 'IMUNIDADES', d.imm)}${lst('data.vuln', 'VULNERABILIDADES', d.vuln)}`)
+      + `<p class="hint">${Object.entries(R.DMG).filter(([k]) => k !== 'healing').map(([k, v]) => `${k} = ${v}`).join(' · ')}</p>`)}
+    ${card(`${I.tool}Proficiências <small class="dimt">além das da classe</small>`, grid(`${lst('data.profs.armor', 'ARMADURAS', d.profs?.armor, 'light, medium, heavy, shield')}${lst('data.profs.weapons', 'ARMAS', d.profs?.weapons, 'simple, martial, longsword…')}${lst('data.profs.tools', 'FERRAMENTAS', d.profs?.tools)}${lst('data.profs.langs', 'IDIOMAS', d.profs?.langs)}${lst('data.profs.saves', 'SALVAGUARDAS EXTRAS', d.profs?.saves, 'str, dex, con, int, wis, cha')}`))}
+    ${card(`${I.gear}Ficha`, grid(`${n('data.xp', 'EXPERIÊNCIA (XP)', +d.xp || 0)}${F('COR', `<input type="color" data-path="data.accent" value="${esc(d.accent || '#c9a227')}">`)}
+      ${isGM() ? F('ATRIBUÍDA A', `<select data-path="owner" data-nullable="1"><option value="">— Mestre —</option>${users.map((u) => `<option value="${u.id}" ${a.owner === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`) : ''}`))}`;
 }
 
 // ================================================================ ficha do monstro

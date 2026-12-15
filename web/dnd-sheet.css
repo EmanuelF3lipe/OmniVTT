@@ -329,4 +329,17 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx-chg { display: flex; align-items: center; gap: 1px; color: var(--dim); font-size: 11px; } .dsx-chg input { width: 30px; height: 20px; padding: 0; text-align: center; }
 .dsx-tbl .tr.mag .dsx-nm b { color: #b48be6; } .dsx.light .dsx-tbl .tr.mag .dsx-nm b { color: #6b3fa8; }
 .dsx-ited { display: flex; gap: 3px; } .dsx-ited input { min-width: 0; height: 22px; } .dsx-ited input:first-child { flex: 2; } .dsx-ited input[type=number] { width: 50px; flex: 0 0 50px; } .dsx-ited input:last-child { flex: 1.5; }
+/* abas Características, Biografia e Ajustes */
+.dsx-tbl .tr.ft .dsx-nm .dsx-ic { width: 16px; height: 16px; flex-basis: 16px; background: none; border: 0; color: var(--dim); font-size: 11px; }
+.dsx-tbl .tr.ft .desc .ftext { font-family: "Palatino Linotype", Palatino, "Book Antiqua", serif; font-size: 13.5px; line-height: 1.5; }
+.dsx-tbl .th .dsx-btn { height: 20px; padding: 0 8px; font-size: 10.5px; }
+.dsx-cust { display: flex; flex-direction: column; gap: 3px; } .dsx-cust input { height: 24px; font-weight: 700; } .dsx-cust textarea { resize: vertical; }
+.dsx-chip.lv { color: var(--num); border-color: var(--gold2); }
+.dsx-bio { display: flex; flex-direction: column; gap: 10px; }
+.dsx-bio .dsx-grid { gap: 10px; }
+.dsx-fld textarea { width: 100%; resize: vertical; line-height: 1.45; }
+.dsx.dark .dsx-fld :is(input, textarea, select) { color: var(--num); }
+.dsx-cfg { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.dsx .ftext, .dsx .ftext :is(p, li, td, th) { color: var(--ink); }
+.dsx .ftext :is(b, strong, h4, h5) { color: var(--num); }
 }
