@@ -667,7 +667,7 @@ function renderSheet(w) {
   body.innerHTML = isDAActor(a) ? daSheetHTML(a, w) : isDNDActor(a) ? dndSheetHTML(a, w) : isCPRActor(a) ? cprSheetHTML(a, w) : isSOActor(a) ? soSheetHTML(a, w) : a.kind === 'pilot' ? pilotHTML(a, w) : mechHTML(a, w);
   if (!canControl(a)) {
     w.el.classList.add('readonly');
-    for (const el of $$('input,textarea,select,button', body)) if (el.dataset.act !== 'tab' && el.dataset.act !== 'open') el.disabled = true;
+    for (const el of $$('input,textarea,select,button', body)) if (el.dataset.act !== 'tab' && el.dataset.act !== 'open' && el.dataset.act !== 'smode') el.disabled = true;
   }
   const tb = $('.tabbody', body);
   if (tb) tb.scrollTop = scroll;

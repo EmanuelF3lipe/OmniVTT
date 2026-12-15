@@ -791,7 +791,7 @@ body.sys-dnd .logo span, body.sys-dnd #topbar .brand span { color: var(--gold); 
 .dlg h5, .win.dnd h5, .dbuilder h5, #tab-dcomp h5 { margin: 10px 0 4px; font: 700 10px var(--mono); letter-spacing: .12em; color: var(--gold, var(--accent)); }
 
 /* ficha */
-.win.sheet.dnd { width: min(1000px, calc(100vw - 24px)); height: min(830px, calc(100vh - 56px)); resize: both; overflow: hidden; min-width: 560px; min-height: 440px; }
+.win.sheet.dnd { width: min(1060px, calc(100vw - 24px)); height: min(900px, calc(100vh - 56px)); resize: both; overflow: hidden; min-width: 560px; min-height: 440px; }
 .dsheet { display: flex; flex-direction: column; height: 100%; min-height: 0; --acc: #c9a227; container-type: inline-size;
   background: radial-gradient(120% 50% at 0 0, #2a1f15 0, transparent 60%), linear-gradient(180deg, #17120d, #120e0a); }
 .dsheet .di, .dhud .di, .spcard .di, .dlg .di { width: 1em; height: 1em; flex: none; }

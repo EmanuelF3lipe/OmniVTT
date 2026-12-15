@@ -8,6 +8,7 @@ import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, f
 import { derive, dndDefaults, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
 import { cask } from './cpr-ui.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
+import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey } from './dnd-sheet-parts.js';
 
 export { fmtText, showSpell };
 const { AB, sg } = R;
@@ -31,46 +32,63 @@ const clsPT = (c) => R.CLASS_PT[c] || c || 'Classe';
 export const dndSheetTitle = (a) => `${a.kind === 'dmon' ? 'MONSTRO' : 'PERSONAGEM'} // ${a.name}`;
 
 // ================================================================ ficha do personagem
-const TABS = [['acoes', 'Combate', 'sword'], ['magias', 'Magias', 'sparkle'], ['inv', 'Inventário', 'bag'], ['tracos', 'Características', 'scroll'], ['bio', 'Biografia', 'quill'], ['cfg', 'Ajustes', 'gear']];
+const TABS = [['det', 'Detalhes', 'd20'], ['acoes', 'Combate', 'sword'], ['magias', 'Magias', 'sparkle'], ['inv', 'Inventário', 'bag'], ['tracos', 'Características', 'scroll'], ['bio', 'Biografia', 'quill'], ['cfg', 'Ajustes', 'gear']];
 export function dndSheetHTML(a, w) {
   if (!DD.ready) ensureData().then(() => import('./sheets.js').then((s) => s.refreshSheet?.(a.id)));
   if (a.kind === 'dmon') return monHTML(a, w);
   const d = a.data, D = derive(a);
-  if (!TABS.some(([k]) => k === w.tab)) w.tab = 'acoes';
+  if (!TABS.some(([k]) => k === w.tab)) w.tab = 'det';
   if (w.edit === undefined) w.edit = !!d.manual && !(d.classes || []).some((c) => c.cls);
   if (+d.hp?.max !== D.hpMax && canControl(a)) setTimeout(() => setA(a, 'data.hp.max', D.hpMax), 0);
   keepScroll(w);
+  const ed = !!w.edit && canControl(a);
   let body = '';
   try {
-    if (w.tab === 'acoes') body = combatTab(a, D, w);
+    if (w.tab === 'det') body = detailsTab(a, D, w);
+    else if (w.tab === 'acoes') body = combatTab(a, D, w);
     else if (w.tab === 'magias') body = spellsTab(a, D, w);
     else if (w.tab === 'inv') body = invTab(a, D, w);
     else if (w.tab === 'tracos') body = featsTab(a, D, w);
     else if (w.tab === 'bio') body = bioTab(a);
     else body = cfgTab(a, D);
   } catch (err) { console.error(err); body = `<p class="bad">Erro ao desenhar esta aba: ${esc(err.message)}</p>`; }
-  const acc = /^#[0-9a-f]{6}$/i.test(d.accent || '') ? d.accent : '#c9a227';
-  const ed = !!w.edit && canControl(a);
-  return `<div class="dsheet dch ${ed ? 'editing' : ''}" style="--acc:${acc};--cls:${acc}">${headHTML(a, D, ed)}${statsHTML(a, D, ed)}
-    <div class="dsh-main"><aside class="dsh-side">${sideHTML(a, D, ed)}</aside>
-      <section class="dsh-content"><nav class="dsh-tabs">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}" title="${n}">${I[ic]}<span>${n}</span></button>`).join('')}</nav>
-      <div class="tabbody">${body}</div></section></div></div>`;
+  const mode = getSheetMode();
+  return `<div class="dsx dch ${mode} ${ed ? 'editing' : ''}">${headHTML(a, D, ed, mode)}
+    <div class="dsx-body"><aside class="dsx-col">${colHTML(a, D, ed)}</aside>
+      <div class="dsx-right">${statsHTML(a, D, ed)}<section class="dsx-pane">${body}</section></div></div>
+    <nav class="dsx-tabs">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}" aria-label="${n}">${I[ic]}<em>${n}</em></button>`).join('')}</nav></div>`;
 }
-/** A coluna lateral guarda a rolagem entre redesenhos; trocar de aba volta o conteúdo ao topo. */
+/** A coluna guarda a rolagem entre redesenhos; trocar de aba volta o conteúdo ao topo (e o redesenho comum o mantém). */
 function keepScroll(w) {
   if (!w._dsc) {
     w._dsc = 1;
-    w.el.addEventListener('scroll', (e) => { if (e.target.classList?.contains('dsh-side')) w.sideTop = e.target.scrollTop; }, true);
+    w.el.addEventListener('scroll', (e) => {
+      if (e.target.classList?.contains('dsx-col')) w.sideTop = e.target.scrollTop;
+      else if (e.target.classList?.contains('dsx-pane')) w.paneTop = e.target.scrollTop;
+    }, true);
   }
   const changed = w._lastTab !== w.tab;
   w._lastTab = w.tab;
+  if (changed) w.paneTop = 0;
   queueMicrotask(() => {
-    const s = w.el.querySelector('.dsh-side');
+    const s = w.el.querySelector('.dsx-col');
     if (s) s.scrollTop = w.sideTop || 0;
-    if (changed) { const tb = w.el.querySelector('.tabbody'); if (tb) tb.scrollTop = 0; }
+    const p = w.el.querySelector('.dsx-pane');
+    if (p) p.scrollTop = w.paneTop || 0;
     if (w.tab === 'magias' && w.el.dataset.spq) spFilter(w.el, w.el.dataset.spq);
   });
 }
+/** Cartão com moldura dupla e cantoneiras (as quatro são a mesma figura espelhada). */
+const card = (title, inner, cls = '') => `<div class="dsx-card ${cls}"><i class="cn a"></i><i class="cn b"></i><i class="cn c"></i><i class="cn d"></i>${title ? `<h4>${title}</h4>` : ''}${inner}</div>`;
+/** Medalhão com raios (nível do personagem / ND do monstro). */
+const medal = (txt, title) => `<svg class="dsx-medal" viewBox="0 0 86 86" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title>
+  <defs><radialGradient id="dsxmg" cx=".45" cy=".4"><stop offset="0" stop-color="#3a3632"/><stop offset="1" stop-color="#121110"/></radialGradient></defs>
+  <circle cx="43" cy="43" r="41" fill="#1a1816" stroke="#8c7d66" stroke-width="1.5"/>
+  <path d="M43 2v8M43 76v8M2 43h8M76 43h8M14 14l6 6M66 66l6 6M72 14l-6 6M14 72l6-6" stroke="#bda97f" stroke-width="2"/>
+  <circle cx="43" cy="43" r="31" fill="url(#dsxmg)" stroke="#d8c7a0" stroke-width="2.2"/><circle cx="43" cy="43" r="27" fill="none" stroke="#6b5f4e"/>
+  <text x="43" y="${String(txt).length > 2 ? 51 : 53}" text-anchor="middle" font-family="Bahnschrift SemiCondensed,Arial Narrow,sans-serif" font-weight="700" font-size="${String(txt).length > 2 ? 22 : 30}" fill="#f4ecdb">${esc(txt)}</text></svg>`;
+/** Escudo da CA (o número vai por cima, em HTML, para caber o campo do modo de edição). */
+const SHIELD = '<svg viewBox="0 0 58 66" aria-hidden="true"><path d="M29 2 54 10v22c0 16-11 26-25 32C15 58 4 48 4 32V10z" fill="#2a2724" stroke="#cdbb93" stroke-width="2"/><path d="M29 7 49 13.5V32c0 12.5-8.5 21-20 26C17.5 53 9 44.5 9 32V13.5z" fill="#3a3632" stroke="#7d705c"/></svg>';
 /** Filtro de magias por nome (sem redesenhar a ficha). */
 function spFilter(win, q) {
   q = String(q || '').toLowerCase();
@@ -87,67 +105,76 @@ function idEdit(a) {
     ${rows}<button data-act="clsadd" class="mini">${I.plus} Classe</button></div>`;
 }
 
-function headHTML(a, D, ed) {
+function headHTML(a, D, ed, mode) {
   const d = a.data;
-  const cls = (d.classes || []).filter((c) => c.cls).map((c) => `${esc(clsPT(c.cls))} ${c.lvl}${c.subName ? ` <small>· ${esc(c.subName)}</small>` : ''}`).join(' / ') || 'sem classe';
-  const xp = +d.xp || 0, next = R.XP_LEVELS[D.lvl] ?? null, prev = R.XP_LEVELS[D.lvl - 1] || 0;
-  const xpPct = next ? Math.max(0, Math.min(100, ((xp - prev) / (next - prev)) * 100)) : 100;
-  const cur = +d.hp?.cur || 0, max = D.hpMax, tmp = +d.hp?.temp || 0;
-  const pct = Math.max(0, Math.min(100, (cur / max) * 100));
-  const state = cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok';
-  const hdl = Object.entries(D.hd).map(([s, n]) => `<b>${n - (+d.hdUsed?.[s] || 0)}</b>/${n}d${s}`).join(' · ');
-  return `<header class="dsh-head">
-    <div class="dsh-por" data-act="img" title="Clique para trocar a imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div><b class="plv" title="Nível de personagem">${D.lvl}</b></div>
-    <div class="dsh-id">
-      <input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false" title="Nome">
-      ${ed ? idEdit(a) : `<div class="dsh-sub"><span>${esc(d.species?.name || 'sem espécie')}${d.sub?.name ? ` <small>(${esc(d.sub.name)})</small>` : ''}</span><i>◆</i><span>${cls}</span><i>◆</i><span>${esc(d.background?.name || 'sem antecedente')}</span><em class="edb">${D.ed}</em></div>
-      <div class="dsh-xp" title="${next ? `Faltam ${(next - xp).toLocaleString('pt-BR')} XP para o nível ${D.lvl + 1}` : 'Nível máximo'}"><div class="xpbar"><i style="width:${xpPct}%"></i></div><small>${xp.toLocaleString('pt-BR')}${next ? ` / ${next.toLocaleString('pt-BR')}` : ''} XP</small></div>`}
-      <div class="dsh-btns">
-        <button data-act="edit" class="edt ${ed ? 'on' : ''}" title="Deixa todos os campos da ficha editáveis (vazio = automático)">${I.quill}<span>${ed ? 'Concluir edição' : 'Editar ficha'}</span></button>
-        ${d.manual ? '' : `<button data-act="builder" class="primary" title="${d.built ? 'Subir de nível (ou refazer o personagem)' : 'Assistente de criação passo a passo'}">${I.up}<span>${d.built ? 'Subir de nível' : 'Criar personagem'}</span></button>`}
-        <button data-act="short" title="Gaste Dados de Vida e recupere os recursos de descanso curto">${I.campfire}<span>Descanso curto</span></button>
-        <button data-act="long" title="Recupera PV, espaços de magia, recursos e Dados de Vida">${I.moon}<span>Descanso longo</span></button>
-        <button data-act="insp" class="insp ${d.insp ? 'on' : ''}" title="Inspiração Heroica: clique para dar ou gastar">${I.star}<span>Inspiração</span></button>
-      </div>
+  const xp = +d.xp || 0;
+  const { pct, next } = xpProgress(xp, D.lvl, R.XP_LEVELS);
+  const line = classLine(d.classes, clsPT);
+  return `<header class="dsx-head"${a.img ? ` style="--por:url('${esc(a.img)}')"` : ''}>
+    <button data-act="smode" class="dsx-tog" title="${mode === 'dark' ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}"><i></i></button>
+    <div class="dsx-tools">
+      <button data-act="edit" class="${ed ? 'on' : ''}" title="${ed ? 'Concluir edição' : 'Editar ficha: todos os números viram campos (vazio = automático)'}">${I.quill}</button>
+      ${d.manual ? '' : `<button data-act="builder" title="${d.built ? 'Subir de nível (ou refazer o personagem)' : 'Assistente de criação passo a passo'}">${I.up}</button>`}
     </div>
-    <div class="dsh-hp ${state}">
-      <div class="hph"><span>${I.heart}Pontos de Vida</span>${d.conc ? `<button class="concchip" data-act="concend" title="Concentrando — clique para encerrar">${I.aura}<span>${esc(d.conc)}</span></button>` : ''}</div>
-      <div class="hpbar"><i class="fill" style="width:${pct}%"></i>${tmp ? `<i class="tmp" style="width:${Math.min(100, (tmp / max) * 100)}%"></i>` : ''}
-        <div class="hpv"><input type="number" data-path="data.hp.cur" value="${cur}" title="PV atuais"><span>/ ${ed ? '' : max}</span>${ed ? ovIn(a, 'hpMax', D.auto.hpMax, 'hpmx', 'PV máximo') : ''}${tmp ? `<em title="PV temporários">+${tmp}</em>` : ''}</div></div>
-      <div class="hpctl"><button data-act="hpdmg" class="dmg" title="Aplicar dano (valor do campo)">${I.minus}</button><input type="number" data-hpq="1" placeholder="valor" title="Digite e Enter: negativo = dano, positivo = cura"><button data-act="hpheal" class="heal" title="Curar (valor do campo)">${I.plus}</button>
-        <label class="tmpl" title="PV temporários">TEMP<input type="number" data-path="data.hp.temp" value="${tmp}"></label></div>
-      ${cur <= 0 ? `<div class="dth"><span>Morte</span><span class="sv">${[0, 1, 2].map((i) => `<i class="${(d.death?.s || 0) > i ? 'on' : ''}"></i>`).join('')}</span><span class="fl">${[0, 1, 2].map((i) => `<i class="${(d.death?.f || 0) > i ? 'on' : ''}"></i>`).join('')}</span><button data-act="death" class="primary">${I.skull}<span>Rolar</span></button><button class="x" data-act="deathreset" title="Zerar">↺</button></div>`
-        : `<div class="hdl" title="Dados de Vida restantes (gaste no descanso curto)">${I.d20}<span>Dados de Vida</span>${hdl || '—'}</div>`}
+    <div class="dsx-id">
+      <input class="dname" data-path="name" value="${esc(a.name)}" spellcheck="false" title="${esc(a.name)}">
+      ${ed ? idEdit(a) : `<div class="dsx-cls" title="${esc(line)}">${esc(line)}<em class="edb" title="Edição das regras">${D.ed}</em></div>`}
     </div>
+    <div class="dsx-acts">
+      <button data-act="short" title="Descanso curto: gaste Dados de Vida e recupere os recursos de descanso curto">${I.campfire}</button>
+      <button data-act="long" title="Descanso longo: recupera PV, espaços de magia, recursos e Dados de Vida">${I.moon}</button>
+      <button data-act="insp" class="${d.insp ? 'on' : ''}" title="Inspiração Heroica: clique para dar ou gastar">${I.star}</button>
+    </div>
+    <div class="dsx-xp" title="${next ? `Faltam ${(next - xp).toLocaleString('pt-BR')} XP para o nível ${D.lvl + 1}` : 'Nível máximo'}">${xp.toLocaleString('pt-BR')}${next ? ` / ${next.toLocaleString('pt-BR')}` : ''} XP<div><i style="width:${pct}%"></i></div></div>
+    ${medal(D.lvl, 'Nível de personagem')}
   </header>`;
 }
 
-function statsHTML(a, D, ed) {
-  const abil = AB.map((k) => `<div class="dab3 ${D.saves[k].prof ? 'sp' : ''}">
-      <span class="abn">${R.ABN[k]}</span>
-      <button class="abm" data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]} (Shift = vantagem, Ctrl = desvantagem)">${sg(D.m[k])}</button>
-      <input class="abs" type="number" min="1" max="30" data-path="data.abil.${k}" value="${D.ab[k]}" title="Valor de ${R.ABN[k]}">
-      ${ed ? `<span class="abv ed"><button class="svp ${D.saves[k].prof ? 'on' : ''}" data-act="saveprof" data-ab="${k}" title="Proficiência na salvaguarda de ${R.ABN[k]}"></button>Salv.${ovIn(a, 'save.' + k, sg(D.saves[k].auto ?? D.saves[k].b))}</span>`
-      : `<button class="abv" data-act="save" data-ab="${k}" title="Salvaguarda de ${R.ABN[k]}${D.saves[k].prof ? ' (proficiente)' : ''}"><i></i>Salv. ${sg(D.saves[k].b)}</button>`}
-    </div>`).join('');
-  if (ed) return `<div class="dsh-stats"><div class="dsh-abs">${abil}</div>
-    <div class="dsh-vit ed">
-      <div class="vt ac"><b>${ovIn(a, 'ac', D.auto.ac, '', 'Classe de Armadura')}</b><small>CA</small></div>
-      <div class="vt"><b>${ovIn(a, 'init', sg(D.auto.init), '', 'Iniciativa')}</b><small>Iniciativa</small></div>
-      <div class="vt"><b>${ovIn(a, 'speed', D.auto.speed, '', 'Deslocamento (ft)')}</b><small>Desloc.</small></div>
-      <div class="vt"><b>${ovIn(a, 'pb', sg(D.auto.pb), '', 'Bônus de proficiência')}</b><small>Profic.</small></div>
-    </div></div>`;
-  return `<div class="dsh-stats"><div class="dsh-abs">${abil}</div>
-    <div class="dsh-vit">
-      <div class="vt ac" title="Classe de Armadura${D.armor ? ` — ${esc(D.armor.name)}` : ''}${D.shield ? ' + escudo' : ''}"><b>${D.ac}</b><small>CA</small></div>
-      <button class="vt" data-act="init" title="Rolar iniciativa"><b>${sg(D.init)}</b><small>Iniciativa</small></button>
-      <div class="vt" title="Deslocamento"><b>${D.speed}<em>ft</em></b><small>Desloc.</small></div>
-      <div class="vt" title="Bônus de proficiência"><b>${sg(D.pb)}</b><small>Profic.</small></div>
-    </div></div>`;
+/** Bandeirolas dos atributos: sigla, modificador (teste) e valor. A salvaguarda fica na aba Detalhes. */
+function statsHTML(a, D) {
+  return `<div class="dsx-abil">${AB.map((k) => `<div class="dsx-ab"><div class="p"><small>${R.ABS[k]}</small>
+      <button class="abm" data-act="check" data-ab="${k}" title="Teste de ${R.ABN[k]} (Shift = vantagem, Ctrl = desvantagem)">${sg(D.m[k])}</button></div>
+      <input class="abs" type="number" min="1" max="30" data-path="data.abil.${k}" value="${D.ab[k]}" title="Valor de ${R.ABN[k]}"></div>`).join('')}</div>`;
+}
+
+/** Coluna escura: retrato, CA no escudo com os testes contra a morte, losangos, PV, Dados de Vida e favoritos. */
+function colHTML(a, D, ed) {
+  const d = a.data;
+  const cur = +d.hp?.cur || 0, max = D.hpMax, tmp = +d.hp?.temp || 0;
+  const pct = Math.max(0, Math.min(100, (cur / max) * 100));
+  const state = cur <= 0 ? 'down' : cur <= max / 4 ? 'crit' : cur <= max / 2 ? 'hurt' : 'ok';
+  const down = cur <= 0;
+  const pips = (k, n, lbl) => `<span class="dsx-ds ${k} ${down ? 'live' : ''}" title="Testes contra a morte: ${lbl}${down ? ' — clique para rolar' : ' (só com 0 PV)'}">${[0, 1, 2].map((i) => `<i class="${n > i ? 'on' : ''}" ${down ? 'data-act="death"' : ''}></i>`).join('')}</span>`;
+  const tk = tokenOf(a);
+  const conds = tk ? Object.entries(R.CONDITIONS).filter(([c]) => tk.conds?.includes(c)) : [];
+  const hdl = Object.entries(D.hd).map(([s, n]) => `<b>${n - (+d.hdUsed?.[s] || 0)}</b> / ${n} · d${s}`).join('  ·  ');
+  const dia = (inner, lbl, extra = '') => `<span class="dsx-dia">${inner}</span><small>${lbl}</small>${extra}`;
+  return `<div class="dsx-dark">
+    <div class="dsx-por" data-act="img" title="Clique para trocar a imagem"><div class="pimg" style="${a.img ? `background-image:url('${esc(a.img)}')` : ''}">${a.img ? '' : `<span>${esc(initials(a.name))}</span>`}</div></div>
+    <div class="dsx-acrow">${pips('s', d.death?.s || 0, 'sucessos')}
+      <span style="position:relative" title="Classe de Armadura${D.armor ? ` — ${esc(D.armor.name)}` : ''}${D.shield ? ' + escudo' : ''}">${SHIELD}<span class="acv">${ed ? ovIn(a, 'ac', D.auto.ac, '', 'Classe de Armadura') : D.ac}</span></span>
+      ${pips('f', d.death?.f || 0, 'falhas')}${down ? '<button class="dsx-dreset" data-act="deathreset" title="Zerar os testes contra a morte">↺</button>' : ''}</div>
+    ${conds.length ? `<div class="dsx-conds" title="${esc(conds.map(([, x]) => x.n).join(', '))}">${conds.map(([, x]) => x.i).join('')}</div>` : ''}
+    <div class="dsx-badges">
+      ${ed ? `<div>${dia(ovIn(a, 'init', sg(D.auto.init), '', 'Iniciativa'), 'Iniciativa')}</div>` : `<button data-act="init" title="Rolar iniciativa">${dia(sg(D.init), 'Iniciativa')}</button>`}
+      <div class="mid">${dia(ed ? ovIn(a, 'speed', D.auto.speed, '', 'Deslocamento (ft)') : D.speed, 'Desloc. (ft)')}</div>
+      <div>${dia(ed ? ovIn(a, 'pb', sg(D.auto.pb), '', 'Bônus de proficiência') : sg(D.pb), 'Proficiência')}</div>
+    </div>
+    <div class="dsx-lab">${I.heart}Pontos de vida</div>
+    <div class="dsx-hp ${state}"><i class="fill" style="width:${pct}%"></i>${tmp ? `<i class="tmpf" style="width:${Math.min(100, (tmp / max) * 100)}%"></i>` : ''}
+      <div class="v"><input type="number" data-path="data.hp.cur" value="${cur}" title="PV atuais"><span>/</span>${ed ? ovIn(a, 'hpMax', D.auto.hpMax, '', 'PV máximo') : `<span>${max}</span>`}${tmp ? `<em title="PV temporários">+${tmp}</em>` : ''}</div>
+      <label class="t" title="PV temporários">TEMP<input type="number" data-path="data.hp.temp" value="${tmp}"></label></div>
+    <div class="dsx-hpctl"><button data-act="hpdmg" class="dmg" title="Aplicar dano (valor do campo)">${I.minus}</button><input type="number" data-hpq="1" placeholder="dano / cura" title="Digite e Enter: negativo = dano, positivo = cura"><button data-act="hpheal" class="heal" title="Curar (valor do campo)">${I.plus}</button></div>
+    ${d.conc ? `<button class="dsx-conc" data-act="concend" title="Concentrando — clique para encerrar">${I.aura}<span>${esc(d.conc)}</span></button>` : ''}
+    <div class="dsx-lab">${I.d20}Dados de vida</div>
+    <div class="dsx-hd" title="Dados de Vida restantes (gaste no descanso curto)">${hdl || '—'}</div>
+  </div>
+  <div class="dsx-fav"></div>`;
 }
 const exhTxt = (ed) => (ed === '2024' ? 'Cada nível: −2 em todos os Testes de d20 e −5 pés de deslocamento (já aplicado). Nível 6: morte.' : '1: desvantagem em testes · 2: deslocamento pela metade · 3: desvantagem em ataques e salvaguardas · 4: PV máximo pela metade · 5: deslocamento 0 · 6: morte.');
 const profLine = (l, arr) => `<p class="dl"><small>${l}</small>${arr.length ? arr.map((x) => `<span class="chip">${esc(x)}</span>`).join('') : '<span class="dimt">—</span>'}</p>`;
 
+function detailsTab(a, D, w) { return sideHTML(a, D, !!w.edit && canControl(a)); }
 function sideHTML(a, D, ed) {
   const d = a.data;
   const sk = Object.entries(R.SKILLS).sort((x, y) => x[1][0].localeCompare(y[1][0], 'pt')).map(([k, [n, ab]]) => {
@@ -452,6 +479,7 @@ export async function dndAct(w, a, b, ev) {
   switch (ds.act) {
     case 'builder': return (await import('./dnd-builder.js')).openBuilder(a.id);
     case 'edit': { w.edit = !w.edit; return refresh(); }
+    case 'smode': { setSheetMode(getSheetMode() === 'dark' ? 'light' : 'dark'); const sh = await import('./sheets.js'); for (const el of document.querySelectorAll('.win.sheet .dsx')) sh.refreshSheet(el.closest('.win').dataset.actor); return; }
     case 'clsadd': return setA(a, 'data.classes', [...(d.classes || []), { cls: '', lvl: 1, hp: [] }]);
     case 'clsdel': { const c = d.classes?.[+ds.i]; if (c?.cls && !confirm(`Tirar ${clsPT(c.cls)} ${c.lvl} da ficha?`)) return; return setA(a, 'data.classes', (d.classes || []).filter((_, i) => i !== +ds.i)); }
     case 'saveprof': {
