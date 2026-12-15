@@ -366,38 +366,46 @@ function spRow(a, D, r, open) {
 
 // ---------------------------------------------------------------- aba Inventário
 const itemGroup = (it) => (it.type === 'weapon' ? 'weapon' : it.type === 'armor' ? 'armor' : it.consumable || it.heal || it.type === 'consumable' ? 'consumable' : it.magic || it.type === 'magic' ? 'magic' : it.type === 'tool' ? 'tool' : 'gear');
+const INV = 'minmax(0,1fr) 64px 92px 84px 70px 24px';
 function invTab(a, D, w) {
   const d = a.data, ed = !!w?.edit && canControl(a);
   const items = (d.items || []).map((it, i) => ({ it, i }));
   const wt = items.reduce((s, { it }) => s + (+it.wt || 0) * (+it.qty || 1), 0);
   const att = items.filter(({ it }) => it.attuned).length;
   const coins = [['pp', 'PL', 'Peças de platina'], ['gp', 'PO', 'Peças de ouro'], ['ep', 'PE', 'Peças de electro'], ['sp', 'PP', 'Peças de prata'], ['cp', 'PC', 'Peças de cobre']];
-  const groups = [['weapon', 'Armas', 'sword'], ['armor', 'Armaduras e escudos', 'armor'], ['consumable', 'Consumíveis', 'potion'], ['magic', 'Itens mágicos', 'ring'], ['tool', 'Ferramentas', 'tool'], ['gear', 'Equipamento', 'bag']];
+  const groups = [['weapon', 'Armas'], ['armor', 'Armaduras e escudos'], ['consumable', 'Consumíveis'], ['magic', 'Itens mágicos'], ['tool', 'Ferramentas'], ['gear', 'Equipamento']];
   const encPct = Math.min(100, (wt / Math.max(1, D.carry)) * 100);
-  const inner = groups.map(([g, n, ic]) => { const L = items.filter(({ it }) => itemGroup(it) === g); return L.length ? `<div class="dsec"><h4 class="dh"><span>${I[ic]}${n}</span><small>${L.length}</small></h4>${L.map(({ it, i }) => itemRow(it, i, ed)).join('')}</div>` : ''; }).join('');
-  return `<div class="invtop">
-      <div class="coins">${coins.map(([c, ab, n]) => `<label class="coin c-${c}" title="${n}"><i>${ab}</i><input type="number" min="0" data-path="data.money.${c}" value="${+d.money?.[c] || 0}"></label>`).join('')}</div>
-      <div class="encb" title="Capacidade de carga: FOR × 15"><div class="bar ${encPct > 66 ? 'heavy' : ''}"><i style="width:${encPct}%"></i></div><small>Carga <b>${rnd(wt)}</b> / ${D.carry} lb</small></div>
-      <div class="attn ${att > 3 ? 'over' : ''}" title="Itens sintonizados (máximo 3)">${I.ring}<b>${att}</b>/3</div>
+  const inner = groups.map(([g, n]) => {
+    const L = items.filter(({ it }) => itemGroup(it) === g);
+    return L.length ? tbl(INV, `<b>${n} <small>${L.length}</small></b><span class="c">Peso</span><span class="c">Qtd</span><span class="c">Estado</span><span></span><span></span>`, L.map(({ it, i }) => itemRow(it, i, ed)).join('')) : '';
+  }).join('');
+  return `<div class="dsx-ptitle">${I.bag}Inventário</div>
+    <div class="dsx-invtop">
+      <div class="dsx-coins">${coins.map(([c, ab, n]) => `<label class="dsx-coin c-${c}" title="${n}"><i>${ab}</i><input type="number" min="0" data-path="data.money.${c}" value="${+d.money?.[c] || 0}"></label>`).join('')}</div>
+      <div class="dsx-enc" title="Capacidade de carga: FOR × 15"><small>Carga <b>${rnd(wt)}</b> / ${D.carry} lb</small><div class="bar ${encPct > 66 ? 'heavy' : ''}"><i style="width:${encPct}%"></i></div></div>
+      <div class="dsx-attn ${att > 3 ? 'over' : ''}" title="Itens sintonizados (máximo 3)">${I.ring}<b>${att}</b>/3</div>
     </div>
-    <div class="invadd">${[['weapon', 'Arma', 'sword'], ['armor', 'Armadura', 'armor'], ['gear', 'Equipamento', 'bag'], ['magic', 'Item mágico', 'ring'], ['custom', 'Personalizado', 'plus']].map(([k, n, ic]) => `<button data-act="itemadd" data-k="${k}">${I[ic]}<span>${n}</span></button>`).join('')}</div>
-    ${inner || `<div class="dempty">${I.chest}<p>Inventário vazio.</p></div>`}
-    <p class="hint">Equipe armas e armaduras clicando no ícone à esquerda: a CA e os ataques se ajustam sozinhos. Itens mágicos +1/+2/+3 entram no acerto e no dano ou na CA.</p>`;
+    <div class="dsx-tags dsx-invadd">${[['weapon', 'Arma', 'sword'], ['armor', 'Armadura', 'armor'], ['gear', 'Equipamento', 'bag'], ['magic', 'Item mágico', 'ring'], ['custom', 'Personalizado', 'plus']].map(([k, n, ic]) => `<button data-act="itemadd" data-k="${k}">${I[ic]}${n}</button>`).join('')}</div>
+    ${inner || `<div class="dsx-empty">${I.chest}<p>Inventário vazio.</p></div>`}
+    <p class="hint">Equipe armas e armaduras no quadrado verde: a CA e os ataques se ajustam sozinhos. O quadrado roxo sintoniza. Itens mágicos +1/+2/+3 entram no acerto e no dano ou na CA.</p>`;
 }
 function itemRow(it, i, ed) {
   const eqable = it.type === 'weapon' || it.type === 'armor' || it.magic || it.type === 'magic';
-  const ic = it.type === 'armor' ? I.armor : it.type === 'weapon' ? I.sword : it.heal || it.consumable ? I.potion : it.type === 'tool' ? I.tool : it.magic ? I.ring : I.bag;
-  return `<div class="itr ${it.equipped ? 'eq' : ''} ${it.magic ? 'mag' : ''}">
-    ${eqable ? `<button class="eqt ${it.equipped ? 'on' : ''}" data-act="itemeq" data-i="${i}" title="${it.equipped ? 'Equipado — clique para tirar' : 'Clique para equipar'}">${ic}</button>` : `<span class="eqt off">${ic}</span>`}
-    ${ed ? `<div class="itn ed"><input data-path="data.items.${i}.name" value="${esc(it.name || '')}" placeholder="Nome"><input type="number" min="0" step="0.1" data-path="data.items.${i}.wt" value="${+it.wt || 0}" title="Peso unitário (lb)"><input data-path="data.items.${i}.note" value="${esc(it.note || '')}" placeholder="Notas"></div>`
-      : `<button class="itn" data-act="iteminfo" data-i="${i}"><b>${esc(it.name)}</b><small>${esc([itemSub(it), it.note].filter(Boolean).join(' · '))}</small></button>`}
-    ${it.attune ? `<button class="att ${it.attuned ? 'on' : ''}" data-act="itematt" data-i="${i}" title="${it.attuned ? 'Sintonizado' : 'Requer sintonia — clique para sintonizar'}">${I.ring}</button>` : ''}
-    ${it.charges != null ? `<label class="chg" title="Cargas"><input type="number" data-path="data.items.${i}.charges" value="${+it.charges}">${it.maxCharges ? `<small>/${it.maxCharges}</small>` : ''}</label>` : ''}
-    ${it.heal || it.consumable ? `<button class="use" data-act="itemuse" data-i="${i}">Usar</button>` : ''}
-    <div class="qty"><button data-act="qty" data-i="${i}" data-d="-1" title="Menos">−</button><input type="number" min="0" data-path="data.items.${i}.qty" value="${+it.qty || 1}" title="Quantidade"><button data-act="qty" data-i="${i}" data-d="1" title="Mais">+</button></div>
-    <span class="wt">${it.wt ? `${rnd((+it.wt) * (+it.qty || 1))} lb` : ''}</span>
-    <button class="x" data-act="itemdel" data-i="${i}" title="Remover">${I.x}</button>
-  </div>`;
+  const ic = I[itemIconKey(it)] || I.bag;
+  const name = ed
+    ? `<span class="dsx-nm"><span class="dsx-ic">${ic}</span><span class="dsx-ited"><input data-path="data.items.${i}.name" value="${esc(it.name || '')}" placeholder="Nome"><input type="number" min="0" step="0.1" data-path="data.items.${i}.wt" value="${+it.wt || 0}" title="Peso unitário (lb)"><input data-path="data.items.${i}.note" value="${esc(it.note || '')}" placeholder="Notas"></span></span>`
+    : `<button class="dsx-nm" data-act="iteminfo" data-i="${i}"><span class="dsx-ic">${ic}</span><span><b>${esc(it.name)}</b><small>${esc([itemSub(it), it.note].filter(Boolean).join(' · '))}</small></span></button>`;
+  const state = [
+    eqable ? `<button class="dsx-sq eq ${it.equipped ? 'on' : ''}" data-act="itemeq" data-i="${i}" title="${it.equipped ? 'Equipado — clique para tirar' : 'Clique para equipar'}"></button>` : '',
+    it.attune ? `<button class="dsx-sq att ${it.attuned ? 'on' : ''}" data-act="itematt" data-i="${i}" title="${it.attuned ? 'Sintonizado' : 'Requer sintonia — clique para sintonizar'}"></button>` : '',
+    it.charges != null ? `<label class="dsx-chg" title="Cargas"><input type="number" data-path="data.items.${i}.charges" value="${+it.charges}">${it.maxCharges ? `<small>/${it.maxCharges}</small>` : ''}</label>` : '',
+  ].join('');
+  return `<div class="tr ${it.equipped ? 'eq' : ''} ${it.magic ? 'mag' : ''}" data-fk="it:${esc(String(it.id || it.name))}">${name}
+    <span class="c dsx-wt">${it.wt ? `${rnd((+it.wt) * (+it.qty || 1))} lb` : '—'}</span>
+    <span class="c dsx-qty"><button data-act="qty" data-i="${i}" data-d="-1" title="Menos">−</button><input type="number" min="0" data-path="data.items.${i}.qty" value="${+it.qty || 1}" title="Quantidade"><button data-act="qty" data-i="${i}" data-d="1" title="Mais">+</button></span>
+    <span class="c dsx-state">${state || '—'}</span>
+    <span class="r">${it.heal || it.consumable ? `<button class="dsx-btn g" data-act="itemuse" data-i="${i}">Usar</button>` : ''}</span>
+    <button class="dsx-x" data-act="itemdel" data-i="${i}" title="Remover">${I.x}</button></div>`;
 }
 function itemSub(it) {
   if (it.type === 'weapon') { const b = R.WEAPONS.find((w) => w.id === it.base); return `${it.dmg || b?.d || ''} ${R.DMG[it.dt || b?.t] || ''}${it.bonus ? ` · +${it.bonus}` : ''}${b ? ` · ${b.props.map((p) => R.PROP_PT[p.split(':')[0]] || p).join(', ')}` : ''}`; }
