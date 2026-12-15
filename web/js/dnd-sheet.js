@@ -52,6 +52,10 @@ export function dndSheetHTML(a, w) {
     else if (w.tab === 'bio') body = bioTab(a);
     else body = cfgTab(a, D);
   } catch (err) { console.error(err); body = `<p class="bad">Erro ao desenhar esta aba: ${esc(err.message)}</p>`; }
+  if (canControl(a)) {
+    const fav = new Set(d.fav || []);
+    body = body.replace(/(<div class="tr[^"]*"[^>]*? data-fk="([^"]+)"[^>]*>)/g, (m, open, k) => `${open}<button class="dsx-star ${fav.has(k) ? 'on' : ''}" data-act="fav" data-k="${k}" title="${fav.has(k) ? 'Tirar dos favoritos' : 'Fixar nos favoritos'}">${I.star}</button>`);
+  }
   const mode = getSheetMode();
   return `<div class="dsx dch ${mode} ${ed ? 'editing' : ''}">${headHTML(a, D, ed, mode)}
     <div class="dsx-body"><aside class="dsx-col">${colHTML(a, D, ed)}</aside>
@@ -169,8 +173,38 @@ function colHTML(a, D, ed) {
     <div class="dsx-lab">${I.d20}Dados de vida</div>
     <div class="dsx-hd" title="Dados de Vida restantes (gaste no descanso curto)">${hdl || '—'}</div>
   </div>
-  <div class="dsx-fav"></div>`;
+  <div class="dsx-fav">${favHTML(a, D)}</div>`;
 }
+
+/** Favoritos na coluna escura: atalhos para o que está fixado (ou uma sugestão esmaecida). */
+function favHTML(a, D) {
+  const d = a.data;
+  const rows = spellRows(a, D);
+  const pools = {
+    atk: new Map(D.attacks.map((x) => [String(x.id), x])),
+    act: new Map(classActions(a, D).map((x) => [String(x.id), x])),
+    res: new Map(D.res.map((x) => [String(x.id), x])),
+    sp: new Map(rows.map((r) => [String(r.e.id), r])),
+    it: new Map((d.items || []).map((it, i) => [String(it.id || it.name), { it, i }])),
+  };
+  let list = resolveFavs(d.fav || [], pools);
+  const sug = !list.length;
+  if (sug) list = resolveFavs(suggestFavs(D.attacks, D.res), pools);
+  if (!list.length) return '';
+  const line = ({ kind, ref }) => {
+    if (kind === 'atk') return [ref.id === 'unarmed' ? I.fist : ref.kind === 'ranged' ? I.bow : I.sword, ref.n, ref.save ? `CD ${ref.save.dc}` : sg(ref.bonus), dmgTxt(ref.dmg), `data-act="atk" data-id="${esc(ref.id)}"`];
+    if (kind === 'act') return [I[ref.ic] || I.star, ref.n, ref.res ? `${ref.res.max - ref.res.used}/${ref.res.max}` : '', R.ACT_PT[ref.act] || '', `data-act="cact" data-id="${esc(ref.id)}"`];
+    if (kind === 'res') return [I.hourglass, ref.n, `${ref.max - ref.used}/${ref.max}`, ref.reset === 'short' ? 'descanso curto' : 'descanso longo', `data-act="useres" data-id="${esc(ref.id)}"`];
+    if (kind === 'sp') return [SCHOOL_ICON[ref.sp.school] || I.sparkle, ref.sp.name, ref.lvl ? `${ref.lvl}º` : 'T', R.ACT_PT[ref.sp.act] || '', `data-act="cast" data-i="${ref.i}"`];
+    const use = ref.it.heal || ref.it.consumable;
+    return [I[itemIconKey(ref.it)] || I.bag, ref.it.name, `×${+ref.it.qty || 1}`, use ? 'usar' : 'item', `data-act="${use ? 'itemuse' : 'iteminfo'}" data-i="${ref.i}"`];
+  };
+  return `<div class="dsx-lab">${I.star}Favoritos${sug ? ' <small>sugestão</small>' : ''}</div><div class="dsx-favs ${sug ? 'sug' : ''}">${list.map((f) => {
+    const [ic, n, big, sub, attr] = line(f);
+    return `<button class="dsx-fv" ${attr} title="${esc(n)}"><span class="dsx-ic">${ic}</span><span class="t"><b>${esc(n)}</b><small>${esc(sub || '')}</small></span><em>${esc(String(big))}</em></button>`;
+  }).join('')}</div>`;
+}
+const dmgTxt = (dm) => (Array.isArray(dm) ? dm.map((x) => x.d || x).join(' + ') : typeof dm === 'object' && dm ? dm.d || '' : dm || '');
 const exhTxt = (ed) => (ed === '2024' ? 'Cada nível: −2 em todos os Testes de d20 e −5 pés de deslocamento (já aplicado). Nível 6: morte.' : '1: desvantagem em testes · 2: deslocamento pela metade · 3: desvantagem em ataques e salvaguardas · 4: PV máximo pela metade · 5: deslocamento 0 · 6: morte.');
 const tags = (arr, cls = '') => (arr.length ? `<div class="dsx-tags">${arr.map((x) => `<span class="${cls}">${x}</span>`).join('')}</div>` : '<span class="dimt">—</span>');
 const sec = (ic, title, inner) => `<div class="dsx-sec"><h5>${I[ic] || ''}${title}</h5>${inner}</div>`;
@@ -622,6 +656,7 @@ export async function dndAct(w, a, b, ev) {
     // inventário
     case 'itemadd': return addItem(a, ds.k);
     case 'itemdel': { const it = d.items[+ds.i]; if (it && !confirm(`Remover ${it.name}?`)) return; return setA(a, 'data.items', (d.items || []).filter((_, i) => i !== +ds.i)); }
+    case 'fav': { const r = toggleFav(d.fav || [], ds.k); if (r.full) return toast('Até 8 favoritos', 'err'); return setA(a, 'data.fav', r.list); }
     case 'iteminfo': return showItem(d.items[+ds.i]);
     case 'itemuse': return useItem(a, +ds.i);
     case 'itemeq': return equipItem(a, +ds.i);

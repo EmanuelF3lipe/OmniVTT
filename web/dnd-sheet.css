@@ -342,4 +342,19 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx-cfg { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 6px; }
 .dsx .ftext, .dsx .ftext :is(p, li, td, th) { color: var(--ink); }
 .dsx .ftext :is(b, strong, h4, h5) { color: var(--num); }
+/* favoritos */
+.dsx-tbl .tr { position: relative; }
+.dsx-star { position: absolute; left: -2px; top: 50%; translate: 0 -50%; width: 14px; height: 14px; color: var(--dim); opacity: 0; transition: opacity .12s; z-index: 1; }
+.dsx-star .di { width: 12px; height: 12px; }
+.dsx-tbl .tr:hover .dsx-star { opacity: .7; } .dsx-star:hover { opacity: 1 !important; color: var(--gold2); }
+.dsx-star.on { opacity: 1; color: #e6bf5c; } .dsx-star.on .di { fill: currentColor; }
+.dsx-favs { display: flex; flex-direction: column; gap: 3px; }
+.dsx-favs.sug { opacity: .55; }
+.dsx-fv { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 6px; text-align: left; background: #ffffff08; border: 1px solid #e6bf5c26; }
+.dsx-fv:hover { background: #e6bf5c1a; border-color: #e6bf5c66; }
+.dsx-fv .dsx-ic { width: 24px; height: 24px; flex-basis: 24px; }
+.dsx-fv .t { min-width: 0; } .dsx-fv b { display: block; font: 600 12.5px var(--cond); color: #ead7a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsx-fv small { display: block; font-size: 10px; color: #b39a62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsx-fv em { font: 700 13px var(--cond); font-style: normal; color: #ffd66b; }
+.dsx-lab small { opacity: .6; text-transform: none; letter-spacing: 0; margin-left: 4px; }
 }
