@@ -281,4 +281,24 @@ button.dsx-ic.on { background: linear-gradient(135deg, #3e9a54, #1f5a2c); color:
 .dsx .eatk input { width: 110px; } .dsx .eatk input[type=number] { width: 54px; } .dsx .eatk label { display: flex; gap: 3px; align-items: center; font-size: 11px; color: var(--dim); }
 .dsx .sdot { font-style: normal; display: grid; place-items: center; }
 .dsx-tags > button:hover:not(:disabled) { border-color: var(--gold2); color: var(--red2); } .dsx.dark .dsx-tags > button:hover:not(:disabled) { color: #fff; }
+/* aba Magias */
+.dsx-slots { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.dsx-slot { flex: 1 1 140px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--card) var(--noise); border: 1px solid var(--ln); font: 600 11.5px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.dsx-slot.pact { border-color: #9d6fd0; }
+.dsx-tools2 { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+.dsx-tools2 input { flex: 1; height: 28px; }
+.dsx-tools2 .dsx-btn { height: 28px; }
+.dsx-splist.only .spr.unprep { display: none; }
+.dsx-tbl .tr.spr { cursor: default; }
+.dsx-tbl .tr.unprep .dsx-nm { opacity: .6; } .dsx-tbl .tr.locked { opacity: .55; }
+.dsx-prep { display: grid; place-items: center; width: 18px; height: 18px; color: var(--pip); }
+.dsx-tbl .c .dsx-chip { margin: 2px 0 0 4px; }
+.dsx-spgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; font-family: var(--cond); }
+.dsx-spgrid small { display: block; font-size: 9.5px; letter-spacing: .12em; color: var(--dim); }
+.dsx-spgrid b { font-size: 12.5px; color: var(--num); }
+.dsx .tg { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border: 1px solid var(--ln); font: 600 10px var(--cond); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.dsx .ftext p { margin: 0 0 6px; }
+.dsx-empty { text-align: center; padding: 30px 10px; color: var(--dim); }
+.dsx-empty .di { width: 36px; height: 36px; color: var(--tt); }
+.dsx-btn.on { box-shadow: inset 0 0 0 1px var(--gold2); }
 }
