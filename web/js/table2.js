@@ -11,7 +11,7 @@ import { initMapx } from './mapx.js';
 import { $, esc, toast, pickFile, uploadImage, uploadAudio, clamp } from './util.js';
 
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem('lvtt.' + k); localStorage.setItem('lvtt.' + k, v); } catch { return null; } return null; };
-export const VERSION = '3.1.2';
+export const VERSION = '3.1.3';
 
 // ------------------------------------------------------------ painel da névoa
 /** Células em volta dos tokens dos jogadores (raio em quadrados). */
