@@ -11,7 +11,7 @@ import * as E from './dnd-effects.js';
 import { efxChips, removeEffects, dropCondEffects, featureToggle, pickWeapon } from './dnd-efx.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
 import { classProfs, classNeeds, needText, needSig, STYLES } from './dnd-multi.js';
-import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey } from './dnd-sheet-parts.js';
+import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey, spellBooks } from './dnd-sheet-parts.js';
 
 export { fmtText, showSpell };
 const { AB, sg } = R;
@@ -352,7 +352,7 @@ function prepLimit(def, c, D) {
   if (def.known) return { n: def.known(c.lvl), label: 'conhecidas' };
   return null;
 }
-const SPC = '20px minmax(0,1fr) 92px 96px 118px 84px 22px';
+const SPC = '20px minmax(0,1fr) 84px 92px 82px 22px';
 function spellsTab(a, D, w) {
   const d = a.data;
   const rows = spellRows(a, D);
@@ -364,33 +364,39 @@ function spellsTab(a, D, w) {
       <div class="dsx-grid" style="grid-template-columns:repeat(9,1fr)">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((lv) => fld(`${lv}º`, ovIn(a, 'slots.' + lv, D.auto.slots[lv - 1] || 0), 'dsx-fld')).join('')}</div>`) : '';
   const title = `<div class="dsx-ptitle">${I.sparkle}Magias</div>`;
   if (!D.casting.length && !rows.length) return title + edBox + `<div class="dsx-empty">${I.sparkle}<p>Este personagem não conjura magias.</p><p class="hint">Talentos como Iniciado em Magia e algumas espécies também dão magias — elas aparecem aqui.</p><button data-act="spadd" class="dsx-btn">${I.plus} Adicionar magia</button></div>`;
-  const stat = (v, l, cls = '', tip = '') => `<div class="dsx-stat ${cls}"${tip ? ` title="${esc(tip)}"` : ''}><b>${v}</b><small>${l}</small></div>`;
-  const cast = D.casting.map((c) => {
-    const def = R.classDef(c.cls, D.ed);
-    const lim = def ? prepLimit(def, c, D) : null;
-    const mine = rows.filter((r) => r.lvl > 0 && !r.e.always && !r.e.free && !r.e.will && (!r.e.cls || r.e.cls === c.cls));
-    const n = lim?.label === 'preparadas' ? mine.filter((r) => r.e.prep).length : mine.length;
-    const nc = def?.cantrips ? def.cantrips(c.lvl) : 0;
-    const hc = rows.filter((r) => r.lvl === 0 && !r.e.always && (!r.e.cls || r.e.cls === c.cls)).length;
-    return `<div class="dsx-strip">${stat(R.ABS[c.ab], c.manual ? 'Conjuração' : `${esc(clsPT(c.cls))} ${c.lvl}`, '', R.ABN[c.ab])}${stat(c.dc, 'CD')}${stat(sg(c.atk), 'Ataque mágico')}
-      ${nc ? stat(`${hc}/${nc}`, 'Truques', hc > nc ? 'over' : '') : ''}${lim ? stat(`${n}/${lim.n}`, lim.label, n > lim.n ? 'over' : '', lim.label === 'preparadas' ? 'Marque as preparadas na bolinha à esquerda de cada magia' : 'Magias conhecidas') : ''}</div>`;
-  }).join('') || `<div class="dsx-strip">${stat(I.sparkle, 'Magias de talento ou espécie')}</div>`;
   const gem = (act, lv, k, used, tip) => `<i class="${k < used ? 'used' : ''}" data-act="${act}" ${lv ? `data-lv="${lv}"` : ''} data-i="${k}" title="${tip}"></i>`;
-  const slots = D.slots.map((n, i) => { const lv = i + 1, used = +d.slotsUsed?.[lv] || 0; return n ? `<div class="dsx-slot"><span>${lv}º círculo</span><span class="dsx-pips">${Array.from({ length: n }, (_, k) => gem('slot', lv, k, used, `Espaço de ${lv}º círculo — clique para gastar/recuperar`)).join('')}</span></div>` : ''; }).join('');
-  const pact = D.pact ? `<div class="dsx-slot pact"><span>Pacto ${D.pact.lv}º</span><span class="dsx-pips">${Array.from({ length: D.pact.n }, (_, k) => gem('pact', 0, k, +d.pactUsed || 0, 'Espaço de Pacto (volta no descanso curto)')).join('')}</span></div>` : '';
+  const slotBox = (act, lv, n, used, tip) => `<div class="dsx-slot"><b>${lv}º</b><span class="dsx-pips">${Array.from({ length: n }, (_, k) => gem(act, act === 'slot' ? lv : 0, k, used, tip)).join('')}</span><small>${Math.max(0, n - used)}/${n}</small></div>`;
+  const line = (n, when, inner) => `<div class="dsx-slots"><span class="lb"><b>${n}</b><small>${when}</small></span>${inner}</div>`;
+  const slots = line('Espaços de magia', 'voltam no descanso longo', D.slots.map((n, i) => (n ? slotBox('slot', i + 1, n, +d.slotsUsed?.[i + 1] || 0, `Espaço de ${i + 1}º círculo — clique para gastar/recuperar`) : '')).join(''));
+  const pact = D.pact ? line('Espaços de Pacto', 'voltam no descanso curto', slotBox('pact', D.pact.lv, D.pact.n, +d.pactUsed || 0, 'Espaço de Pacto — clique para gastar/recuperar')) : '';
   const only = !!w.sponly;
-  const by = {};
-  for (const r of rows) (by[r.lvl] ||= []).push(r);
   const open = (w.spOpen ||= new Set());
-  const list = Object.keys(by).sort((x, y) => x - y).map((lv) => {
-    const n = D.slots[lv - 1] || 0, used = +d.slotsUsed?.[lv] || 0;
-    const info = +lv ? n ? `${n - used}/${n} espaços` : D.pact && D.pact.lv >= +lv ? 'espaços de Pacto' : 'sem espaços' : 'à vontade';
-    return tbl(SPC, `<span></span><b>${+lv ? `${lv}º círculo` : 'Truques'}</b><span class="c">Tempo</span><span class="c">Alcance</span><span class="c">Componentes</span><span class="r">${info}</span><span></span>`,
-      by[lv].sort((x, y) => x.sp.name.localeCompare(y.sp.name)).map((r) => spRow(a, D, r, open)).join(''), 'splv');
+  const { books, shared } = spellBooks(D.casting, d.classes || [], rows, D, (d.custom || []).map((c) => c.n));
+  const fact = (l, v, cls = '', tip = '') => `<span class="fc ${cls}"${tip ? ` title="${esc(tip)}"` : ''}><small>${l}</small><b>${v}</b></span>`;
+  const keyOf = (b) => b.cls || '-';
+  const sel = books.length > 1 && books.some((b) => keyOf(b) === w.spBook) ? w.spBook : '';
+  const left = D.slots.reduce((t, n, i) => t + Math.max(0, n - (+d.slotsUsed?.[i + 1] || 0)), 0), tot = D.slots.reduce((t, n) => t + n, 0);
+  const bar = books.length > 1 ? `<div class="dsx-bks"><button data-act="spbook" data-k="" class="${sel ? '' : 'on'}"><b>Todas</b><small>${rows.length} magias</small></button>${books.map((b) => `<button data-act="spbook" data-k="${esc(keyOf(b))}" class="${sel === keyOf(b) ? 'on' : ''} ${b.pact ? 'pact' : b.c ? '' : 'other'}"><b>${b.c ? esc(b.c.manual ? 'Conjuração' : clsPT(b.cls)) : 'Outras'}</b><small>${b.pact ? `${Math.max(0, D.pact.n - (+d.pactUsed || 0))}/${D.pact.n} de Pacto` : b.slots ? `${left}/${tot} espaços` : `${b.rows.length} magias`}</small></button>`).join('')}</div>` : '';
+  const list = books.filter((b) => !sel || keyOf(b) === sel).map((b) => {
+    const c = b.c, def = c && R.classDef(c.cls, D.ed);
+    let facts = '';
+    if (c) {
+      const lim = def ? prepLimit(def, c, D) : null, nc = def?.cantrips ? def.cantrips(c.lvl) : 0;
+      const mine = b.rows.filter((r) => !r.e.always && !r.e.free && !r.e.will), sp = mine.filter((r) => r.lvl > 0);
+      const n = lim?.label === 'preparadas' ? sp.filter((r) => r.e.prep).length : sp.length, hc = mine.length - sp.length;
+      facts = fact('Atributo', R.ABS[c.ab], '', R.ABN[c.ab]) + fact('CD', c.dc) + fact('Ataque', sg(c.atk)) + (nc ? fact('Truques', `${hc}/${nc}`, hc > nc ? 'over' : '') : '')
+        + (lim ? fact(lim.label, `${n}/${lim.n}`, n > lim.n ? 'over' : '', lim.label === 'preparadas' ? 'Marque as preparadas na bolinha à esquerda de cada magia' : 'Magias conhecidas') : '');
+    }
+    const by = {};
+    for (const r of b.rows) (by[r.lvl] ||= []).push(r);
+    const body = Object.keys(by).sort((x, y) => x - y).map((lv) => `<div class="splv"><div class="dsx-lv">${+lv ? `${lv}º círculo` : 'Truques'}</div>${by[lv].sort((x, y) => x.sp.name.localeCompare(y.sp.name)).map((r) => spRow(a, D, r, open)).join('')}</div>`).join('');
+    const name = !c ? 'Talentos, espécie e outros' : c.manual ? 'Conjuração' : `${esc(clsPT(c.cls))} <i>${c.lvl}</i>`;
+    return `<section class="dsx-book ${b.pact ? 'pact' : c ? '' : 'other'} "><header><div class="bk">${I[c ? (b.pact ? 'eye' : 'book') : 'star']}<b>${name}</b></div><div class="fcs">${facts}</div></header>
+      ${b.slots ? slots : ''}${b.pact ? pact : ''}
+      <div class="dsx-tbl" style="--cols:${SPC}">${body || '<p class="empty">Nenhuma magia desta classe ainda.</p>'}</div></section>`;
   }).join('');
-  return `${title}${edBox}${cast}
-    ${slots || pact ? `<div class="dsx-slots">${slots}${pact}</div>` : ''}
-    <div class="dsx-tools2"><input type="search" placeholder="Filtrar magias…" data-spq="1" value="${esc(w.el?.dataset.spq || '')}"><button data-act="sponly" class="dsx-btn g ${only ? 'on' : ''}" title="Mostrar só as preparadas">${only ? 'Só preparadas' : 'Todas'}</button><button data-act="spadd" class="dsx-btn">${I.plus}<span>Adicionar magia</span></button></div>
+  return `${title}${edBox}${bar}${shared ? `<section class="dsx-book">${slots}</section>` : ''}
+    <div class="dsx-tools2"><input type="search" placeholder="Filtrar magias…" data-spq="1" value="${esc(w.el?.dataset.spq || '')}"><button data-act="sponly" class="dsx-btn g ${only ? 'on' : ''}" title="Mostrar só as preparadas">Só preparadas</button><button data-act="spadd" class="dsx-btn">${I.plus}<span>Adicionar magia</span></button></div>
     <div class="dsx-splist ${only ? 'only' : ''}">${list || '<p class="empty">Nenhuma magia.</p>'}</div>
     <p class="hint">Conjurar escolhe o círculo, gasta o espaço, marca a Concentração, mostra a magia no chat e rola ataque, dano, cura ou salvaguarda. Magias de área pedem para posicionar o gabarito no mapa e pegam os alvos dentro dele.</p>`;
 }
@@ -406,9 +412,8 @@ function spRow(a, D, r, open) {
     : `<button class="dsx-prep" data-act="sprep" data-i="${i}" title="${e.prep ? 'Preparada' : 'Não preparada'} — clique para alternar"><i class="dsx-pip ${e.prep ? 'p1' : 'p0'}"></i></button>`;
   const sum = [s.hit, s.dm].filter(Boolean).join(' · ');
   return `<div class="tr spr ${r.prep ? '' : 'unprep'} ${r.locked ? 'locked' : ''} ${isOpen ? 'open' : ''}" data-name="${esc(sp.name.toLowerCase())}" data-fk="sp:${esc(key)}">
-    ${prep}<button class="dsx-nm" data-act="spopen" data-k="${esc(key)}" data-tip-spell="${esc(sp.id + '|' + (sp.ed || ''))}"><span class="dsx-ic sdot sch-${esc(sp.school || '')}" title="${esc(R.SCHOOL_PT[sp.school] || '')}">${SCHOOL_ICON[sp.school] || ''}</span><span><b title="${esc(sp.name)}">${esc(sp.name)}</b><small>${esc(R.SCHOOL_PT[sp.school] || '')}${sum ? ` · ${esc(sum)}` : ''}</small></span></button>
+    ${prep}<button class="dsx-nm" data-act="spopen" data-k="${esc(key)}" data-tip-spell="${esc(sp.id + '|' + (sp.ed || ''))}"><span class="dsx-ic sdot sch-${esc(sp.school || '')}" title="${esc(R.SCHOOL_PT[sp.school] || '')}">${SCHOOL_ICON[sp.school] || ''}</span><span><b title="${esc(sp.name)}">${esc(sp.name)}${chips}</b><small>${esc(R.SCHOOL_PT[sp.school] || '')}${sum ? ` · ${esc(sum)}` : ''}</small></span></button>
     <span class="c">${esc(R.ACT_PT[sp.act] || ptTime(sp.time) || '—')}</span><span class="c">${esc(ptRange(sp.range) || '—')}</span>
-    <span class="c" title="${esc(comp)}">${esc(comp.split(' (')[0] || '—')}${chips}</span>
     <span class="r"><button class="dsx-btn" data-act="cast" data-i="${i}" ${r.locked ? 'disabled title="Disponível em um nível mais alto"' : 'title="Conjurar"'}>Conjurar</button></span>
     <button class="dsx-x" data-act="spdel" data-i="${i}" title="Remover da ficha">${I.x}</button>
     ${isOpen ? `<div class="desc"><div class="dsx-spgrid"><div><small>TEMPO</small><b>${esc(ptTime(sp.time) || '—')}</b></div><div><small>ALCANCE</small><b>${esc(ptRange(sp.range) || '—')}</b></div><div><small>COMPONENTES</small><b>${esc(comp || '—')}</b></div><div><small>DURAÇÃO</small><b>${sp.conc ? 'Concentração, ' : ''}${esc(ptDur(sp.dur) || '—')}</b></div></div>${spellTags(sp)}<div class="ftext">${fmtText(sp.text)}${sp.higher ? `<p><b>${lvl ? 'Em círculos superiores.' : 'Melhoria de truque.'}</b> ${esc(sp.higher)}</p>` : ''}</div><p class="hint">${esc(sp.src || '')}${sp.page ? ` p.${sp.page}` : ''} · ${esc((sp.cls || []).join(', '))}</p></div>` : ''}
@@ -713,6 +718,7 @@ export async function dndAct(w, a, b, ev) {
     case 'spdel': { const s = d.spells[+ds.i]; if (s?.always && !confirm(`${s.name} vem de ${s.src || 'uma característica'}. Remover mesmo assim?`)) return; return setA(a, 'data.spells', (d.spells || []).filter((_, i) => i !== +ds.i)); }
     case 'sprep': return setA(a, `data.spells.${+ds.i}.prep`, !d.spells[+ds.i]?.prep);
     case 'spopen': { const o = (w.spOpen ||= new Set()); o.has(ds.k) ? o.delete(ds.k) : o.add(ds.k); return refresh(); }
+    case 'spbook': { w.spBook = ds.k; return refresh(); }
     case 'sponly': { w.sponly = !w.sponly; return refresh(); }
     case 'spinfo': { const s = d.spells[+ds.i]; const sp = get('spells', s.id, s.ed || D.ed) || s; return showSpell(sp); }
     case 'cast': { const e = d.spells[+ds.i]; return e && castSpell(a, e, ev); }

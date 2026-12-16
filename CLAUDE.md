@@ -195,6 +195,9 @@ veem só o mundo aberto.
   `bio`, `cfg`. Listas em `.dsx-tbl` (colunas em `--cols`, linhas `.tr`, texto aberto em `.desc`), cartões `card()`, campos `.dsx-fld`.
 - Modo escuro/claro por jogador em `localStorage['lvtt.dnd.sheetMode']` (padrão escuro; classe `.dsx.dark`/`.dsx.light`, cores em
   variáveis `--p`, `--card`, `--ink`, `--num`…). O botão `smode` funciona até em ficha só de leitura (`sheets.js`).
+- Aba Magias: um grimório (`.dsx-book`) por classe conjuradora, com os próprios números e espaços (o de Pacto só no do bruxo, em roxo), e
+  "Outras" para talentos/espécie; `spellBooks` (puro, testado) separa. Com mais de um grupo, a barra `.dsx-bks` filtra (`w.spBook`). Dois conjuradores
+  comuns dividem os mesmos espaços, que ganham um cartão próprio no topo.
 - Favoritos: `data.fav` (até 8 chaves `atk:<id>`, `act:<id>`, `res:<id>`, `sp:<id da magia na ficha>`, `it:<id ou nome>`). Linhas com
   `data-fk` ganham a estrela (`data-act="fav"`, só para quem controla a ficha); `favHTML` monta a lista da coluna (sem favoritos =
   sugestão esmaecida). O que foi apagado some sozinho (`resolveFavs`).

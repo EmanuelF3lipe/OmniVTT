@@ -70,3 +70,21 @@ export function itemIconKey(it) {
   if (it.magic || it.type === 'magic') return 'ring';
   return 'bag';
 }
+
+/** Separa as magias da ficha por origem: um grimório por classe conjuradora e, no fim, talentos/espécie.
+ *  slots/pact = de qual grimório são os espaços; shared = espaços comuns divididos entre classes (cartão próprio).
+ *  invos = nomes das invocações do personagem (as magias delas são do bruxo). */
+export function spellBooks(casting, classes, rows, D, invos = []) {
+  const normal = casting.filter((c) => c.cls !== 'warlock');
+  const hasSlots = (D.slots || []).some((n) => n > 0);
+  const books = casting.map((c) => ({ cls: c.cls, c, rows: [], slots: hasSlots && normal.length === 1 && normal[0] === c, pact: c.cls === 'warlock' && !!D.pact }));
+  const other = { cls: '', c: null, rows: [], slots: false, pact: false };
+  const of = (cls) => books.find((b) => b.cls === cls);
+  for (const r of rows) {
+    const { cls, src, always, free, will } = r.e;
+    const sub = src && classes.find((c) => c.subName && c.subName === src);
+    const b = (cls && of(cls)) || (sub && of(sub.cls)) || (src && invos.includes(src) && of('warlock')) || (!always && !free && !will && books[0]) || other;
+    b.rows.push(r);
+  }
+  return { books: other.rows.length ? [...books, other] : books, shared: hasSlots && normal.length !== 1 };
+}

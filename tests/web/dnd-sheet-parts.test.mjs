@@ -55,3 +55,18 @@ test('toggleFav: favoritos que sumiram não contam no limite', () => {
   assert.deepEqual(r.list, ['atk:a', 'it:velho', 'res:b']);
   assert.equal(toggleFav(['atk:a', 'res:b'], 'sp:c', 2, live).full, true);
 });
+
+test('spellBooks: um grimório por classe, e o resto à parte', async () => {
+  const { spellBooks } = await import('../../web/js/dnd-sheet-parts.js');
+  const cast = [{ cls: 'paladin', lvl: 11 }, { cls: 'warlock', lvl: 1 }];
+  const classes = [{ cls: 'paladin', lvl: 11, subName: 'Oath of Vengeance' }, { cls: 'warlock', lvl: 1 }];
+  const R = [{ e: { id: 'a', cls: 'paladin' } }, { e: { id: 'b', cls: 'warlock' } }, { e: { id: 'c', always: true, src: 'Magic Initiate' } }, { e: { id: 'd', always: true, src: 'Oath of Vengeance' } }, { e: { id: 'e' } }, { e: { id: 'f', will: true, src: 'Armor of Shadows' } }];
+  const ids = (b) => b.rows.map((r) => r.e.id).join('');
+  const B = spellBooks(cast, classes, R, { slots: [4, 3, 3], pact: { n: 1, lv: 1 } }, ['Armor of Shadows']);
+  assert.deepEqual(B.books.map((b) => [b.cls, ids(b), b.slots, b.pact]), [['paladin', 'ade', true, false], ['warlock', 'bf', false, true], ['', 'c', false, false]]);
+  assert.equal(B.shared, false);
+  const two = spellBooks([{ cls: 'cleric' }, { cls: 'wizard' }], [], [], { slots: [4] });
+  assert.equal(two.shared, true, 'dois conjuradores comuns dividem os mesmos espaços');
+  assert.ok(two.books.every((b) => !b.slots));
+  assert.equal(spellBooks([], [], [{ e: { id: 'x', always: true } }], { slots: [2] }).shared, true, 'espaços manuais sem classe ainda aparecem');
+});
