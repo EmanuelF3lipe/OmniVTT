@@ -9,7 +9,7 @@ import { DD, ensureData, edition, get, spellByName } from './dnd-data.js';
 import { V } from './iso.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
 import * as E from './dnd-effects.js';
-import { classProfs, hasStyle, hasPick } from './dnd-multi.js';
+import { classProfs, hasStyle, hasPick, smiteSlots } from './dnd-multi.js';
 import { castEffect, pickTargets, pickWeapon, bindWeapon, pickChoice, efxChips, removeEffects, dropCondEffects, initEfx } from './dnd-efx.js';
 import { subclassRes, hitRiders, riderButtons, runRider, turnKey } from './dnd-riders.js';
 
@@ -1255,23 +1255,24 @@ function spellAttackFromMsg(a, k) {
   const sp = get('spells', k.spell.id, k.spell.ed || a.data.ed);
   return sp ? spellAtk(a, sp, k.spell.slot) : null;
 }
-/** Golpe Divino (paladino 2014): gasta um espaço e rola 2d8 radiante + 1d8 por círculo acima do 1º (máx. 5d8), +1d8 contra morto-vivo/corruptor. */
+/** Golpe Divino (paladino 2014): gasta um espaço e rola 2d8 radiante + 1d8 por círculo acima do 1º (2014: máx. 5d8), +1d8 contra morto-vivo/corruptor. */
 async function smite(m) {
   const k = m?.meta?.dnd;
   const a = S.world.actors[k?.actor];
   if (!a || !(isGM() || canControl(a))) return;
   const { cask } = await import('./cpr-ui.js');
   const D = derive(a), d = a.data;
-  const opts = D.slots.map((n, i) => ({ lv: i + 1, left: n - (+d.slotsUsed?.[i + 1] || 0) })).filter((x) => x.left > 0);
+  const opts = smiteSlots(D, d); // inclui o espaço de Pacto do bruxo multiclasse
   if (!opts.length) return toast('Sem espaços de magia para o Golpe Divino', 'err');
   const tA = k.to && tokActor(k.scene, k.to);
   const fiend = tA?.kind === 'dmon' && /undead|fiend|morto|corruptor/i.test(tA.data?.mon?.type || '');
-  const r = await cask(`<h3>${I.sparkle} GOLPE DIVINO</h3><p class="hint">2d8 radiante no 1º círculo, +1d8 por círculo acima (máximo 5d8)${fiend ? ' · +1d8: o alvo é morto-vivo ou corruptor' : ''}.</p><div class="slotpick">${opts.map((x, i) => `<button data-v="${x.lv}" class="${i ? '' : 'primary'}"><b>${x.lv}º círculo</b><small>${x.left} restantes · ${Math.min(5, x.lv + 1) + (fiend ? 1 : 0)}d8</small></button>`).join('')}</div><div class="row"><span class="grow"></span><button data-x="1">Cancelar</button></div>`, 'castdlg');
-  if (!r) return;
-  const lv = +r.v;
-  setA(a, `data.slotsUsed.${lv}`, (+d.slotsUsed?.[lv] || 0) + 1);
+  const r = await cask(`<h3>${I.sparkle} GOLPE DIVINO</h3><p class="hint">2d8 radiante no 1º círculo, +1d8 por círculo acima${D.ed === '2014' ? ' (máximo 5d8)' : ''}${fiend ? ' · +1d8: o alvo é morto-vivo ou corruptor' : ''}.</p><div class="slotpick">${opts.map((x, i) => `<button data-v="${x.v}" class="${i ? '' : 'primary'} ${x.pact ? 'pact' : ''}"><b>${x.pact ? `Pacto ${x.lv}º` : `${x.lv}º círculo`}</b><small>${x.left} restantes · ${x.d + (fiend ? 1 : 0)}d8</small></button>`).join('')}</div><div class="row"><span class="grow"></span><button data-x="1">Cancelar</button></div>`, 'castdlg');
+  const pick = r && opts.find((x) => x.v === r.v);
+  if (!pick) return;
+  if (pick.pact) setA(a, 'data.pactUsed', (+d.pactUsed || 0) + 1);
+  else setA(a, `data.slotsUsed.${pick.lv}`, (+d.slotsUsed?.[pick.lv] || 0) + 1);
   const crit = (m.roll.nat || 0) >= (k.crit || 20);
-  rollDamage(a, { n: 'Golpe Divino', dmg: [{ d: `${Math.min(5, lv + 1) + (fiend ? 1 : 0)}d8`, t: 'radiant' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname, tag: { rider: 'smite', riderFor: m.id, turn: turnKey() } });
+  rollDamage(a, { n: 'Golpe Divino', dmg: [{ d: `${pick.d + (fiend ? 1 : 0)}d8`, t: 'radiant' }] }, { crit, to: k.to, scene: k.scene, tname: k.tname, tag: { rider: 'smite', riderFor: m.id, turn: turnKey() } });
 }
 
 /** Golpe Psíquico (Guerreiro Psíquico): gasta um Dado de Energia Psiônica e rola dado + INT de dano de energia no alvo do ataque. */

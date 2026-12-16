@@ -72,3 +72,10 @@ test('magia posta à mão, sem classe, conta; grátis e à vontade não', () => 
   d.spells[3].will = true; d.spells[4].free = { max: 1 };
   assert.deepEqual(need(X.classNeeds(d, M)), { spell: 2 });
 });
+test('Golpe Divino oferece os espaços comuns e o de Pacto', () => {
+  const D = { ed: '2024', slots: [4, 3, 3], pact: { n: 1, lv: 1 } };
+  assert.deepEqual(X.smiteSlots(D, { slotsUsed: { 1: 4 }, pactUsed: 0 }), [{ v: '2', lv: 2, left: 3, d: 3 }, { v: '3', lv: 3, left: 3, d: 4 }, { v: 'p', lv: 1, left: 1, d: 2, pact: true }]);
+  assert.ok(!X.smiteSlots(D, { pactUsed: 1 }).some((x) => x.pact), 'Pacto gasto não aparece');
+  assert.deepEqual(X.smiteSlots({ ed: '2014', slots: [0, 0, 0, 0, 1], pact: null }, {}).map((x) => x.d), [5], '2014 para em 5d8');
+  assert.deepEqual(X.smiteSlots({ ed: '2024', slots: [0, 0, 0, 0, 1], pact: null }, {}).map((x) => x.d), [6]);
+});

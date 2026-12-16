@@ -112,3 +112,11 @@ export function invocationsFor(all, lvl, have = []) {
 }
 /** Magias que a invocação deixa conjurar à vontade, sem gastar espaço. */
 export const INVO_SPELL = { 'Armor of Shadows': 'mage-armor', 'Fiendish Vigor': 'false-life', 'Mask of Many Faces': 'disguise-self', 'Misty Visions': 'silent-image', 'Otherworldly Leap': 'jump', 'Ascendant Step': 'levitate', 'Master of Myriad Forms': 'alter-self', 'Visions of Distant Realms': 'arcane-eye', 'Whispers of the Grave': 'speak-with-dead', 'One with Shadows': 'invisibility', 'Pact of the Chain': 'find-familiar' };
+
+/** Espaços que o Golpe Divino pode gastar: os comuns e o de Pacto. d = dados d8 (2014: no máximo 5). */
+export function smiteSlots(D, d) {
+  const dice = (lv) => (D.ed === '2014' ? Math.min(5, lv + 1) : lv + 1);
+  const out = D.slots.map((n, i) => ({ v: String(i + 1), lv: i + 1, left: n - (+d.slotsUsed?.[i + 1] || 0), d: dice(i + 1) }));
+  if (D.pact) out.push({ v: 'p', lv: D.pact.lv, left: D.pact.n - (+d.pactUsed || 0), d: dice(D.pact.lv), pact: true });
+  return out.filter((x) => x.left > 0);
+}
