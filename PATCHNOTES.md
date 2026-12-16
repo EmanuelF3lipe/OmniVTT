@@ -1,6 +1,11 @@
-# Omni VTT: novidades da 3.1.1 à 3.1.6
+# Omni VTT: novidades da 3.1.1 à 3.1.7
 
 Esta série é quase toda de **D&D 5e**. O que mais muda na mesa: ficha nova, efeitos de magia que valem de verdade e multiclasse completa.
+
+## 3.1.7 (16/12/2026): tokens no quadrado
+
+- No mapa visto de cima, os tokens ficam centrados e inteiros dentro do quadrado, em qualquer tamanho e sistema.
+- A área de clique do token não passa mais para o quadrado de baixo.
 
 ## 3.1.6 (16/12/2026): magias de subclasse
 
