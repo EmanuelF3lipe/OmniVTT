@@ -1185,6 +1185,8 @@ table.babil { border-collapse: collapse; margin: 8px 0; } table.babil td, table.
 #toast { z-index: 1200; }
 .bsubf { margin-top: 8px; border: 1px solid var(--line); border-left: 3px solid var(--gold, #c9a227); padding: 6px 10px; background: #0f0b08; }
 .bsubf details { margin: 4px 0; } .bsubf summary { cursor: pointer; font-weight: 600; } .bsubf summary em { font: 700 10px var(--mono); font-style: normal; color: var(--gold, #c9a227); margin-right: 6px; } .bsubf details.later summary { color: var(--dim); }
+.chlist { max-height: 52vh; overflow: auto; padding: 4px 8px; border: 1px solid var(--line); margin-bottom: 8px; } .chlist h5 { margin: 8px 0 2px; } .chq { width: 100%; margin-bottom: 6px; }
+.chrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; } .chrow label.chk { flex: 1; margin: 3px 0; } .chrow details { font-size: 12px; } .chrow details[open] { flex-basis: 100%; } .chrow summary { cursor: pointer; opacity: .75; }
 .bsubpick { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; } .bsubopt { display: block; padding: 5px 8px; border: 1px solid var(--line); background: var(--panel2); } .bsubopt small { color: var(--dim); } .bsubopt details { font-size: 12px; margin-top: 3px; }
 /* criador: talentos com escolhas, magias de espécie, revisão */
 .bfeat { margin: 8px 0 12px; padding: 8px 12px 10px; border: 1px solid #4a3a28; border-left: 3px solid var(--gold, #c9a227); border-radius: 8px; background: linear-gradient(180deg, #1d1610, #15100c); }

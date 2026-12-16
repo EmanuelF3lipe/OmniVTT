@@ -9,6 +9,8 @@ import { cwin, cask } from './cpr-ui.js';
 import { fmtText, showSpell, featChoices } from './dnd-sheet.js';
 import { derive, dndDefaults, speciesChips, traitHTML, traitName } from './dnd.js';
 import { I } from './dnd-icons.js';
+import { multiMissing, multiTools, spellNeeds, STYLES } from './dnd-multi.js';
+import { askNeeds, pickSub } from './dnd-choices.js';
 import { ptItem, ptEquip, ptCat } from './dnd-pt.js';
 
 const { AB, sg } = R;
@@ -252,7 +254,7 @@ function stepHTML(B) {
           ${B.sub ? (() => { const s = subs.find((x) => x.id === B.sub); return s ? `<div class="bsubf"><h5>CARACTERÍSTICAS DE ${esc(s.name.toUpperCase())} <small>${esc(s.src)}</small></h5>${s.desc ? `<p class="hint">${esc(s.desc)}</p>` : ''}${[...s.feats].sort((x, y) => x.lvl - y.lvl).map((f) => `<details ${f.lvl <= B.lvl ? 'open' : ''} class="${f.lvl <= B.lvl ? 'have' : 'later'}"><summary><em>Nível ${f.lvl}</em> ${esc(f.n)}${f.lvl <= B.lvl ? ' <b class="ok">✓ já ganha</b>' : ''}</summary>${fmtText(f.t)}</details>`).join('')}</div>` : ''; })() : ''}
           <h5>PERÍCIAS DA CLASSE — escolha ${c.skills[0]}</h5><div class="bchips">${c.skills[1].map((k) => `<button data-csk="${k}" class="${B.clsSkills.includes(k) ? 'on' : ''}">${R.SKILLS[k][0]}</button>`).join('')}</div>
           ${expertiseHTML(B, c)}
-          ${(c.style && B.lvl >= c.style) || (B.cls === 'fighter') ? fld('ESTILO DE LUTA', `<select data-b="style"><option value="">—</option>${[['archery', 'Arquearia'], ['defense', 'Defesa'], ['dueling', 'Duelo'], ['great-weapon', 'Combate com Armas Grandes'], ['protection', 'Proteção'], ['two-weapon', 'Combate com Duas Armas']].map(([k, n]) => `<option value="${k}" ${B.style === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`) : ''}
+          ${(c.style && B.lvl >= c.style) || (B.cls === 'fighter') ? fld('ESTILO DE LUTA', `<select data-b="style"><option value="">—</option>${STYLES.map(([k, n]) => `<option value="${k}" ${B.style === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`) : ''}
           ${ed === '2024' && c.mastery ? `<h5>MAESTRIA EM ARMAS — escolha ${c.mastery(B.lvl)}</h5><div class="bchips">${R.WEAPONS.filter((x) => x.mastery && (c.weapons.includes('martial') || c.weapons.includes(x.cat.split('-')[0]) || (B.cls === 'rogue' && (x.props.includes('finesse') || x.props.includes('light'))) || (B.cls === 'monk' && x.props.includes('light')))).map((x) => `<button data-mast="${x.id}" class="${B.masteries.includes(x.id) ? 'on' : ''}" title="${esc(`${x.name} — ${R.MASTERY[x.mastery]}`)}">${esc(ptItem(x.name))} <small>${esc((R.MASTERY[x.mastery] || x.mastery).split(':')[0])}</small></button>`).join('')}</div>` : ''}
           <h5>EQUIPAMENTO INICIAL</h5><div class="row wrap"><label class="chk"><input type="radio" name="eq" data-b="equip" value="A" ${B.equip === 'A' ? 'checked' : ''}><span>Pacote: ${esc(se[0].map(ptItem).join(', '))}${se[1] ? ` e ${se[1]} po` : ''}</span></label><label class="chk"><input type="radio" name="eq" data-b="equip" value="B" ${B.equip === 'B' ? 'checked' : ''}><span>Ouro: ${se[2]} po</span></label></div>
           <details><summary>Características da classe até o nível ${B.lvl}</summary>${(txt.length ? txt.filter((f) => f.lvl <= B.lvl) : Object.entries(c.feat || {}).filter(([l]) => +l <= B.lvl).flatMap(([l, fs]) => fs.map((n) => ({ lvl: +l, n, t: '' })))).map((f) => `<p><b>Nível ${f.lvl}: ${esc(f.n)}.</b></p>${fmtText(f.t)}`).join('')}</details>` : '<p class="hint">Escolha uma classe à esquerda.</p>'}</div></div>${nav('species', 'bg')}`;
@@ -451,20 +453,7 @@ function langCount(B) {
 }
 function spellCounts(B) {
   const c = R.classDef(B.cls, B.ed);
-  if (!c?.caster) return { nCan: 0, nSp: 0, maxLv: 0 };
-  const slots = c.caster === 'pact' ? [R.pactSlots(B.lvl).lv] : R.slotsFor([{ cls: B.cls, lvl: B.lvl, sub: B.sub }], B.ed);
-  const maxLv = c.caster === 'pact' ? R.pactSlots(B.lvl).lv : slots.length;
-  const nCan = c.cantrips ? c.cantrips(B.lvl) : 0;
-  const m = R.mod(finalScores(B)[c.castAb]);
-  let nSp = 0;
-  if (c.prepTable) nSp = c.prepTable(B.lvl);
-  else if (c.known) nSp = c.known(B.lvl);
-  else if (c.book) nSp = 6 + 2 * (B.lvl - 1);
-  else if (c.prepared === 'level') nSp = Math.max(1, m + B.lvl);
-  else if (c.prepared === 'half') nSp = B.lvl >= 2 ? Math.max(1, m + Math.floor(B.lvl / 2)) : 0;
-  else if (c.prepared === 'halfUp') nSp = Math.max(1, m + Math.floor(B.lvl / 2));
-  if (!maxLv) nSp = 0;
-  return { nCan, nSp, maxLv };
+  return c ? spellNeeds(B.cls, B.lvl, B.ed, R.mod(finalScores(B)[c.castAb] || 10), B.lvl >= c.subLvl ? B.sub : '') : { nCan: 0, nSp: 0, maxLv: 0 };
 }
 function parseItem(str) {
   const m = String(str).trim().match(/^(\d+)\s+(.+)$/);
@@ -656,12 +645,13 @@ async function levelUp(a) {
   const D = derive(a);
   const total = D.lvl;
   if (total >= 20) return toast('Nível 20: o máximo', 'err');
-  const opts = (d.classes || []).map((c, i) => `<option value="${i}">${R.CLASS_PT[c.cls]} ${c.lvl} → ${c.lvl + 1}</option>`).join('');
+  const opts = (d.classes || []).map((c, i) => `<option value="${i}">${R.CLASS_PT[c.cls] || esc(c.cls)} ${c.lvl} → ${c.lvl + 1}</option>`).join('');
+  const lack = (k) => multiMissing(d.classes || [], k, D.ab, ed).map((x) => `${R.CLASS_PT[x.cls]}: ${x.ab.map((q) => R.ABN[q]).join(' e ')} 13`);
+  const news = Object.keys(R.CLASS_PT).filter((k) => !(d.classes || []).some((c) => c.cls === k)).map((k) => `<option value="new:${k}">${R.CLASS_PT[k]} 1${lack(k).length ? ' (falta atributo)' : ''}</option>`).join('');
   const r = await cask(`<h3>${I.up} SUBIR DE NÍVEL — ${esc(a.name)} (nível ${total} → ${total + 1})</h3>
-    ${fld('CLASSE', `<select name="ci">${opts}<option value="new">Multiclasse: nova classe…</option></select>`)}
-    ${fld('NOVA CLASSE (se multiclasse)', `<select name="nc">${Object.keys(R.CLASS_PT).filter((k) => !(d.classes || []).some((c) => c.cls === k)).map((k) => `<option value="${k}">${R.CLASS_PT[k]}</option>`).join('')}</select>`)}
+    ${fld('CLASSE', `<select name="ci"><optgroup label="Suas classes">${opts}</optgroup><optgroup label="Multiclasse (classe nova)">${news}</optgroup></select>`)}
     ${fld('PONTOS DE VIDA', '<select name="hp"><option value="avg">Média fixa</option><option value="roll">Rolar o dado</option></select>')}
-    <p class="hint">Multiclasse pede 13 no atributo principal das duas classes. A subclasse e o Aumento de Atributo/talento são perguntados em seguida, quando o nível der direito.</p>
+    <p class="hint">Multiclasse pede 13 no atributo principal de todas as classes. Em seguida vêm as escolhas que o nível dá: subclasse, atributo ou talento, perícias, maestrias, magias, invocações…</p>
     <div class="row"><button data-v="ok" class="primary">Subir</button><button data-v="rebuild">Refazer do zero</button><span class="grow"></span><button data-x="1">Cancelar</button></div>`);
   if (!r) return;
   if (r.v === 'rebuild') {
@@ -674,11 +664,10 @@ async function levelUp(a) {
   }
   const classes = structuredClone(d.classes || []);
   let c;
-  if (r.ci === 'new') {
-    const def = R.classDef(r.nc, ed);
-    const okPrim = def.prim.some((k) => D.ab[k] >= 13);
-    if (!okPrim && !confirm(`Multiclasse em ${R.CLASS_PT[r.nc]} pede ${def.prim.map((k) => R.ABN[k]).join(' ou ')} 13. Continuar mesmo assim?`)) return;
-    c = { cls: r.nc, lvl: 0, sub: '', subName: '', hp: [] };
+  const nc = r.ci.startsWith('new:') ? r.ci.slice(4) : '';
+  if (nc) {
+    if (lack(nc).length && !confirm(`A multiclasse pede atributo mínimo (${lack(nc).join('; ')}). Continuar mesmo assim?`)) return;
+    c = { cls: nc, lvl: 0, sub: '', subName: '', hp: [] };
     classes.push(c);
   } else c = classes[+r.ci];
   const def = R.classDef(c.cls, ed);
@@ -688,12 +677,8 @@ async function levelUp(a) {
   const notes = [];
   let feats = [...(d.feats || [])], spells = [...(d.spells || [])], abil = { ...d.abil };
   if (c.lvl === def.subLvl || (c.lvl > def.subLvl && !c.sub)) {
-    const subs = subclassesFor(c.cls, ed);
-    const sr = await cask(`<h3>${R.SUBCLASS_PT[c.cls].toUpperCase()} — escolha uma</h3>
-      <div class="bsubpick">${subs.map((s) => `<label class="bsubopt"><input type="radio" name="s" value="${esc(s.id)}" ${c.plannedSub === s.id ? 'checked' : ''}><b>${esc(s.name)}</b> <small>${esc(s.src)}${s.ed !== ed ? ` (${s.ed})` : ''}</small>
-        <details><summary>ver características</summary>${s.desc ? `<p class="hint">${esc(s.desc)}</p>` : ''}${[...s.feats].sort((x, y) => x.lvl - y.lvl).map((f) => `<p><b>Nível ${f.lvl}: ${esc(f.n)}.</b></p>${fmtText(f.t)}`).join('')}</details></label>`).join('')}</div>
-      <div class="row"><button data-v="ok" class="primary">Escolher</button><span class="grow"></span><button data-x="1">Depois</button></div>`, 'wide');
-    if (sr?.s) { const s = subs.find((x) => x.id === sr.s); c.sub = s.id; c.subName = s.name; notes.push(`subclasse ${s.name}`); }
+    const s = await pickSub(c.cls, ed, c.plannedSub);
+    if (s) { c.sub = s.id; c.subName = s.name; notes.push(`subclasse ${s.name}`); }
   }
   if (def.asi.includes(c.lvl) || (ed === '2024' && def.epic === c.lvl)) {
     const ar = await cask(`<h3>AUMENTO DE ATRIBUTO OU TALENTO (nível ${c.lvl})</h3>
@@ -718,13 +703,18 @@ async function levelUp(a) {
       else { abil[ar.a] = Math.min(20, +abil[ar.a] + 2); notes.push(`${R.ABS[ar.a]} +2`); }
     }
   }
-  const nd = { ...d, classes, abil, feats, spells, xp: Math.max(+d.xp || 0, R.XP_LEVELS[total] || 0) };
+  const tools = nc ? multiTools(nc).filter((t) => !(d.profs?.tools || []).includes(t)) : [];
+  const base = { ...d, classes, abil, feats, spells, profs: { ...d.profs, tools: [...(d.profs?.tools || []), ...tools] }, xp: Math.max(+d.xp || 0, R.XP_LEVELS[total] || 0) };
+  // escolhas do nível: magias, invocações, perícia da multiclasse, maestrias… (o que ficar para depois vira aviso na ficha)
+  const ch = await askNeeds(a, base);
+  const nd = ch.d;
+  notes.push(...ch.notes);
   const D2 = derive({ ...a, data: nd });
-  nd.hp = { ...d.hp, cur: (+d.hp?.cur || 0) + (D2.hpMax - D.hpMax), max: D2.hpMax };
+  const hpNow = S.world.actors[a.id]?.data?.hp || d.hp; // as janelas podem ter ficado abertas durante o jogo
+  nd.hp = { ...hpNow, cur: (+hpNow?.cur || 0) + (D2.hpMax - D.hpMax), max: D2.hpMax };
   send('actor.set', { id: a.id, path: 'data', value: nd });
   const newF = (DD.classText[ed]?.[c.cls] || []).filter((f) => f.lvl === c.lvl).map((f) => f.n).filter((n) => !/Subclass|Ability Score/.test(n));
   const subF = c.sub ? (DD.subclasses.find((s) => s.cls === c.cls && s.id === c.sub)?.feats || []).filter((f) => f.lvl === c.lvl).map((f) => f.n) : [];
   const unlocked = spells.filter((s) => s.minLvl === total + 1).map((s) => s.name);
   send('chat', { actor: a.name, img: a.img || '', text: `${a.name} sobe para o nível ${total + 1} (${R.CLASS_PT[c.cls]} ${c.lvl}). PV +${D2.hpMax - D.hpMax}${newF.length || subF.length ? `. Novas características: ${[...newF, ...subF].join(', ')}` : ''}${unlocked.length ? `. Magias liberadas: ${unlocked.join(', ')}` : ''}${notes.length ? `. ${notes.join('; ')}` : ''}.` });
-  if (def.caster) toast('Adicione as magias novas na aba Magias (+ Adicionar magia)');
 }

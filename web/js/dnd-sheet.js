@@ -5,11 +5,12 @@ import { S, on, send, isGM, canControl, viewSceneId } from './net.js';
 import { $, esc, toast, randomId } from './util.js';
 import * as R from './dnd-rules.js';
 import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN } from './dnd-data.js';
-import { derive, dndDefaults, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
+import { derive, dndDefaults, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, meleeWeapon, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
 import { cask } from './cpr-ui.js';
 import * as E from './dnd-effects.js';
-import { efxChips, removeEffects, dropCondEffects, featureToggle } from './dnd-efx.js';
+import { efxChips, removeEffects, dropCondEffects, featureToggle, pickWeapon } from './dnd-efx.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
+import { classProfs, classNeeds, needText, needSig, STYLES } from './dnd-multi.js';
 import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey } from './dnd-sheet-parts.js';
 
 export { fmtText, showSpell };
@@ -61,7 +62,7 @@ export function dndSheetHTML(a, w) {
   const mode = getSheetMode();
   return `<div class="dsx dch ${mode} ${ed ? 'editing' : ''}">${headHTML(a, D, ed, mode)}
     <div class="dsx-body"><aside class="dsx-col">${colHTML(a, D, ed)}</aside>
-      <div class="dsx-right">${statsHTML(a, D, ed)}<section class="dsx-pane">${body}</section></div></div>
+      <div class="dsx-right">${statsHTML(a, D, ed)}${needsHTML(a, D)}<section class="dsx-pane">${body}</section></div></div>
     <nav class="dsx-tabs">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" class="${w.tab === k ? 'on' : ''}" aria-label="${n}">${I[ic]}<em>${n}</em></button>`).join('')}</nav></div>`;
 }
 /** A coluna guarda a rolagem entre redesenhos; trocar de aba volta o conteúdo ao topo (e o redesenho comum o mantém). */
@@ -111,6 +112,14 @@ function idEdit(a) {
     ${rows}<button data-act="clsadd" class="mini">${I.plus} Classe</button></div>`;
 }
 
+/** Aviso do que a classe dá e ainda não foi escolhido (magias, invocações, perícias…). */
+function needsHTML(a, D) {
+  const L = canControl(a) ? classNeeds(a.data, D.m) : [];
+  if (!L.length || a.data.skipNeeds === needSig(L)) return '';
+  const by = new Map();
+  for (const x of L) by.set(x.cls, [...(by.get(x.cls) || []), needText(x)]);
+  return `<button class="dsx-needs" data-act="needs" title="Clique para escolher">${I.star}<span><b>Escolhas pendentes</b> ${esc([...by].map(([c, t]) => `${clsPT(c)}: ${t.join(', ')}`).join(' · '))}</span></button>`;
+}
 function headHTML(a, D, ed, mode) {
   const d = a.data;
   const xp = +d.xp || 0;
@@ -243,8 +252,8 @@ function detailsTab(a, D, w) {
     orig('sword', '#c98a5e', classLine(d.classes, clsPT), `Classe${hdSz ? ` · ${hdSz}` : ''}`),
     orig('scroll', '#9a8fc4', d.background?.name || 'Sem antecedente', 'Antecedente'),
   ].join('');
-  const armorP = [...new Set([...(R.classDef(D.cls[0]?.cls, D.ed)?.armor || []), ...(pr.armor || [])])].map((x) => ARMOR_PT[x] || x);
-  const weapP = [...new Set([...D.cls.flatMap((c) => R.classDef(c.cls, D.ed)?.weapons || []), ...(pr.weapons || [])])].map((x) => WEAP_PT[x] || x);
+  const armorP = [...new Set([...classProfs(D.cls, D.ed).armor, ...(pr.armor || [])])].map((x) => ARMOR_PT[x] || x);
+  const weapP = [...new Set([...classProfs(D.cls, D.ed).weapons, ...(pr.weapons || [])])].map((x) => WEAP_PT[x] || x);
   const senses = ed
     ? `<div class="dsx-grid" style="grid-template-columns:1fr 1fr">${fld('PERCEPÇÃO PASSIVA', ovIn(a, 'pp', D.auto.pp), 'dsx-fld')}${fld('VISÃO NO ESCURO (ft)', `<input type="number" min="0" step="5" data-path="data.senses.dv" value="${+d.senses?.dv || 0}">`, 'dsx-fld')}</div>`
     : tags([`Percepção passiva<b>${D.pp}</b>`, `Intuição passiva<b>${10 + D.skills.insight.b}</b>`, `Investigação passiva<b>${10 + D.skills.investigation.b}</b>`, ...(+d.senses?.dv ? [`Visão no escuro<b>${+d.senses.dv} ft</b>`] : [])]);
@@ -338,7 +347,7 @@ function prepLimit(def, c, D) {
   const m = D.m[def.castAb];
   if (def.prepared === 'level') return { n: Math.max(1, m + c.lvl), label: 'preparadas' };
   if (def.prepared === 'half') return { n: Math.max(1, m + Math.floor(c.lvl / 2)), label: 'preparadas' };
-  if (def.prepared === 'halfUp') return { n: Math.max(1, m + Math.ceil(c.lvl / 2)), label: 'preparadas' };
+  if (def.prepared === 'halfUp') return { n: Math.max(1, m + Math.floor(c.lvl / 2)), label: 'preparadas' };
   if (def.prepTable) return { n: def.prepTable(c.lvl), label: 'preparadas' };
   if (def.known) return { n: def.known(c.lvl), label: 'conhecidas' };
   return null;
@@ -521,7 +530,7 @@ function cfgTab(a, D) {
       ${n('data.speed', 'DESLOCAMENTO BASE', +d.speed || 30)}${n('data.speedBonus', 'BÔNUS DE DESLOC.', +d.speedBonus || 0)}${n('data.hpBonus', 'BÔNUS DE PV MÁX.', +d.hpBonus || 0)}${n('data.senses.dv', 'VISÃO NO ESCURO (ft)', +d.senses?.dv || 0)}
       ${n('data.spellAtkBonus', 'BÔNUS ATAQUE MÁGICO', +d.spellAtkBonus || 0)}${n('data.spellDcBonus', 'BÔNUS NA CD', +d.spellDcBonus || 0)}
       ${F('TAMANHO', `<select data-path="data.size">${['tiny', 'small', 'medium', 'large'].map((k) => `<option value="${k}" ${(d.size || 'medium') === k ? 'selected' : ''}>${R.SIZE_PT[k]}</option>`).join('')}</select>`)}
-      ${F('ESTILO DE LUTA', `<select data-path="data.style"><option value="">—</option>${[['archery', 'Arquearia (+2 à distância)'], ['defense', 'Defesa (+1 CA com armadura)'], ['dueling', 'Duelo (+2 dano, uma mão)'], ['great-weapon', 'Armas Grandes'], ['protection', 'Proteção'], ['two-weapon', 'Duas Armas']].map(([k, nn]) => `<option value="${k}" ${d.style === k ? 'selected' : ''}>${nn}</option>`).join('')}</select>`)}`)
+      ${F('ESTILO DE LUTA', `<select data-path="data.style"><option value="">—</option>${STYLES.map(([k, nn]) => `<option value="${k}" ${d.style === k ? 'selected' : ''}>${nn}</option>`).join('')}</select>`)}`)
       + (D.ed === '2024' ? lst('data.masteries', 'MAESTRIA EM ARMAS (ids das armas)', d.masteries, 'ex.: longsword, shortbow') : ''))}
     ${card(`${I.aura}Defesas <small class="dimt">tipos em inglês, separados por vírgula</small>`, grid(`${lst('data.res', 'RESISTÊNCIAS', d.res, 'ex.: fire, poison')}${lst('data.imm', 'IMUNIDADES', d.imm)}${lst('data.vuln', 'VULNERABILIDADES', d.vuln)}`)
       + `<p class="hint">${Object.entries(R.DMG).filter(([k]) => k !== 'healing').map(([k, v]) => `${k} = ${v}`).join(' · ')}</p>`)}
@@ -699,6 +708,7 @@ export async function dndAct(w, a, b, ev) {
     // magias
     case 'slot': { const lv = +ds.lv, i = +ds.i, used = +d.slotsUsed?.[lv] || 0; return setA(a, `data.slotsUsed.${lv}`, i < used ? i : i + 1); }
     case 'pact': { const i = +ds.i, used = +d.pactUsed || 0; return setA(a, 'data.pactUsed', i < used ? i : i + 1); }
+    case 'needs': return (await import('./dnd-choices.js')).openNeeds(a);
     case 'spadd': return addSpell(a, D);
     case 'spdel': { const s = d.spells[+ds.i]; if (s?.always && !confirm(`${s.name} vem de ${s.src || 'uma característica'}. Remover mesmo assim?`)) return; return setA(a, 'data.spells', (d.spells || []).filter((_, i) => i !== +ds.i)); }
     case 'sprep': return setA(a, `data.spells.${+ds.i}.prep`, !d.spells[+ds.i]?.prep);
@@ -837,6 +847,7 @@ export async function doClassAction(a, id, ev) {
       if (typeof go !== 'function' || !spendRes(a, D, 'rage', 1)) return;
       return go();
     }
+    case 'pactweapon': { const it = await pickWeapon(a, 'Arma do Pacto', meleeWeapon); if (it) { setA(a, 'data.pactWeapon', it.id); say(a, `${a.name} faz de ${it.name} a sua Arma do Pacto.`); } return; }
     case 'reckless': { const go = await featureToggle(a, D, 'reckless'); if (typeof go === 'function') go(); return; }
     case 'innate': { const go = await featureToggle(a, D, 'innate'); if (typeof go === 'function' && spendRes(a, D, 'innate', 1, true)) { fxk('innate'); go(); } return; }
     case 'inspire': { if (!spendRes(a, D, 'inspiration', 1)) return; fxk('inspire'); return say(a, `${a.name} concede Inspiração de Bardo (d${D.inspDie}) ${myTarget() ? 'a ' + myTarget().name : 'a um aliado'}.`); }

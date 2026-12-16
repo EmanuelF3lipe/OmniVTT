@@ -9,6 +9,7 @@ import { DD, ensureData, edition, get, spellByName } from './dnd-data.js';
 import { V } from './iso.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
 import * as E from './dnd-effects.js';
+import { classProfs, hasStyle, hasPick } from './dnd-multi.js';
 import { castEffect, pickTargets, pickWeapon, bindWeapon, pickChoice, efxChips, removeEffects, dropCondEffects, initEfx } from './dnd-efx.js';
 import { subclassRes, hitRiders, riderButtons, runRider, turnKey } from './dnd-riders.js';
 
@@ -103,7 +104,7 @@ export function derive(a) {
       if (d.mageArmor) cands.push(13 + m.dex);
     }
     ac = Math.max(...cands) + (shield ? 2 + (+shield.bonus || 0) : 0);
-    if (d.style === 'defense' && armor) ac += 1;
+    if (hasStyle(d, 'defense') && armor) ac += 1;
     ac += eq.filter((i) => i.acBonus && (!i.attune || i.attuned)).reduce((s, i) => s + (+i.acBonus || 0), 0);
     ac += +d.ac?.bonus || 0;
   }
@@ -194,7 +195,7 @@ export function derive(a) {
     rage: clsLvl(d, 'barbarian') ? R.classDef('barbarian', ed).cols.rageDmg(clsLvl(d, 'barbarian')) : 0,
     martial: clsLvl(d, 'monk') ? R.classDef('monk', ed).cols.martialDie(clsLvl(d, 'monk')) : 0,
     inspDie: clsLvl(d, 'bard') ? R.classDef('bard', ed).cols.inspDie(clsLvl(d, 'bard')) : 0,
-    extraAttacks: Math.max(0, ...cls.map((c) => (R.classDef(c.cls, ed)?.extraAttack || []).filter((l) => +c.lvl >= l).length)),
+    extraAttacks: Math.max(hasPick(d, 'Thirsting Blade') ? 1 : 0, ...cls.map((c) => (R.classDef(c.cls, ed)?.extraAttack || []).filter((l) => +c.lvl >= l).length)),
     smite: ed === '2014' && clsLvl(d, 'paladin') >= 2,
     res2: [...(d.res || [])], imm: [...(d.imm || [])], vuln: [...(d.vuln || [])] };
   if (d.species?.res) D.res2.push(...d.species.res);
@@ -239,12 +240,21 @@ function addFxDmg(parts, mods) {
   }
   return parts;
 }
+/** Arma do Pacto: data.pactWeapon, se ainda estiver equipada; senão a primeira arma corpo a corpo equipada. */
+export const meleeWeapon = (i) => i.type === 'weapon' && i.equipped && !String(R.WEAPONS.find((w) => w.id === i.base)?.cat || i.cat || '').endsWith('ranged');
+function pactWeapon(d, D) {
+  if (!D.pact || !hasPick(d, 'Pact of the Blade')) return null;
+  const L = (d.items || []).filter(meleeWeapon);
+  return (L.find((i) => i.id === d.pactWeapon) || L[0])?.id || null;
+}
 /** Ataques do personagem: armas equipadas, ataque desarmado e ataques personalizados. over.ab força o atributo (True Strike). */
 export function attacksFor(a, D, over = null) {
   const d = a.data, ed = D.ed;
   const out = [];
   const wprof = new Set([...(d.profs?.weapons || []).map((x) => x.toLowerCase())]);
-  for (const c of D.cls) for (const w of R.classDef(c.cls, ed)?.weapons || []) wprof.add(w);
+  for (const w of classProfs(D.cls, ed).weapons) wprof.add(w);
+  // Pacto da Lâmina: a arma escolhida (ou a primeira corpo a corpo equipada) pode usar Carisma
+  const pactW = pactWeapon(d, D);
   const monk = clsLvl(d, 'monk');
   const raging = isRaging(a);
   for (const it of (d.items || []).filter((i) => i.type === 'weapon' && i.equipped)) {
@@ -259,13 +269,15 @@ export function attacksFor(a, D, over = null) {
     if ((finesse || monkW) && D.m.dex > D.m.str) abk = 'dex';
     const wm = E.weaponMods(D.M, { id: it.id, base: base.id, melee: !ranged });
     for (const x of wm) if (x.ab && D.m[x.ab] > D.m[abk]) abk = x.ab;
+    const isPact = pactW === it.id;
+    if (isPact && D.m.cha > D.m[abk]) abk = 'cha';
     if (over?.ab) abk = over.ab;
     const wSum = (k) => wm.reduce((s, x) => s + (+x[k] || 0), 0);
     const cat = base.cat.split('-')[0];
-    const prof = wprof.has(cat) || wprof.has(String(base.name).toLowerCase()) || wprof.has(base.id) || (cat === 'martial' && wprof.has('martial-light') && props.includes('light')) || (cat === 'martial' && wprof.has('martial-finesse-light') && (props.includes('finesse') || props.includes('light')));
+    const prof = isPact || wprof.has(cat) || wprof.has(String(base.name).toLowerCase()) || wprof.has(base.id) || (cat === 'martial' && wprof.has('martial-light') && props.includes('light')) || (cat === 'martial' && wprof.has('martial-finesse-light') && (props.includes('finesse') || props.includes('light')));
     const mb = +it.bonus || 0;
     let bonus = D.m[abk] + (prof ? D.pb : 0) + mb + (+it.atkBonus || 0) + (D.exPen || 0) + wSum('atk');
-    if (d.style === 'archery' && ranged) bonus += 2;
+    if (hasStyle(d, 'archery') && ranged) bonus += 2;
     let dice = it.dmg || o14?.d || base.d;
     if (monkW && D.martial && /^1?d(\d+)$/.test(dice) && +dice.split('d')[1] < D.martial) dice = '1d' + D.martial;
     const die = wm.find((x) => x.die)?.die;
@@ -274,7 +286,7 @@ export function attacksFor(a, D, over = null) {
     if (raging && abk === 'str' && !ranged) flat += D.rage;
     // Duelo: só com a arma numa mão (a empunhadura versátil a duas mãos fica sem o +2)
     const flat2 = flat;
-    if (d.style === 'dueling' && !ranged && !props.includes('two-handed')) flat += 2;
+    if (hasStyle(d, 'dueling') && !ranged && !props.includes('two-handed')) flat += 2;
     const parts = [{ d: dice + (flat ? sg(flat) : ''), t: it.dt || base.t }];
     if (it.extraDmg) parts.push({ d: it.extraDmg, t: it.extraType || 'fire' });
     addFxDmg(parts, wm);
@@ -378,6 +390,7 @@ export function advFlags(a, kind, ev, o = {}) {
     if (o.ab === 'dex' && c.has('dodging')) { adv++; why.push('Esquivando'); }
     if (o.ab === 'str' && isRaging(a)) { adv++; why.push('Fúria'); }
     fxAdv('save', o.ab && `save:${o.ab}`, o.death && 'death');
+    if (o.ab === 'con' && o.conc && hasPick(a.data, 'Eldritch Mind')) { adv++; why.push('Eldritch Mind'); }
     if (o.ab === 'con' && o.conc && a.kind === 'dchar' && hasFeat(a.data, 'war-caster')) { adv++; why.push('Conjurador de Guerra'); }
   }
   if (kind === 'init') {
@@ -728,6 +741,8 @@ export function spellAtk(a, sp, slot = sp.lvl, e = null, o = {}) {
     dmg[k] = { ...dmg[k], d: bump(dmg[k].d, steps * nOf(sp.up)) };
   }
   dmg = dmg.map((p) => ({ d: p.mod ? addFlat(p.d, D.m[c.ab]) : p.d, t: p.t }));
+  // Agonizing Blast: CAR no dano da Rajada Mística
+  if (sp.id === 'eldritch-blast' && dmg.length && hasPick(a.data, 'Agonizing Blast')) dmg[0].d = addFlat(dmg[0].d, D.m.cha);
   let heal = null;
   if (sp.heal) {
     heal = String(sp.heal.d);
@@ -1023,6 +1038,7 @@ export function classActions(a, D) {
   const add = (id, n, ic, act, res, sub = '') => { const x = res ? r(res) : null; if (res && !x) return; out.push({ id, n, ic, act, res: x, sub }); };
   add('rage', `Fúria (+${D.rage} dano)`, 'flame', 'bonus', 'rage');
   if (clsLvl(a.data, 'barbarian') >= 2) add('reckless', 'Ataque Imprudente', 'sword', 'free', null, 'vantagem nos seus ataques com FOR e nos ataques contra você');
+  if (D.pact && hasPick(a.data, 'Pact of the Blade')) add('pactweapon', 'Arma do Pacto', 'sword', 'bonus', null, 'escolhe a arma que usa Carisma');
   add('secondwind', 'Retomar o Fôlego', 'heart', 'bonus', 'secondwind', `1d10+${clsLvl(a.data, 'fighter')}`);
   add('surge', 'Surto de Ação', 'bolt', 'free', 'surge', 'uma ação a mais');
   add('indomitable', 'Indomável', 'shield', 'free', 'indomitable', 'rerrolar salvaguarda');

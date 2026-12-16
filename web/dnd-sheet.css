@@ -137,6 +137,8 @@ body.sys-dnd :is(.win, .dlg) {
 .dsx-hpctl button { width: 26px; height: 22px; display: grid; place-items: center; border: 1px solid #4d4740; border-radius: 3px; background: #2b2825; color: #e9e0cf; }
 .dsx-hpctl .dmg:hover { background: #7b1a20; } .dsx-hpctl .heal:hover { background: #2b7a3f; }
 .dsx-conc { display: flex; align-items: center; gap: 5px; width: 100%; margin-top: 5px; padding: 3px 7px; border: 1px solid #4aa0c9; border-radius: 3px; background: #10273a; color: #9fd8f5; font: 600 11.5px var(--cond); }
+.dsx .dsx-needs { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 12px 0 0; padding: 6px 12px; text-align: left; background: #6b4a10; border: 1px solid var(--gold2); color: #ffe9b0; font-size: 12.5px; }
+.dsx .dsx-needs:hover { background: #85601a; } .dsx-needs b { margin-right: 6px; color: #fff; }
 .dsx-efx { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .dsx-hd { height: 22px; padding-left: 8px; border: 1px solid #5c534a; background: linear-gradient(180deg, #7b1a20, #5a1015); color: #fff; font: 700 13px/22px var(--cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dsx-hd b { font-weight: 700; }

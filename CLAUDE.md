@@ -233,6 +233,17 @@ Dados de Energia Psiônica (Guerreiro Psíquico / Lâmina da Alma): recurso `psi
 descanso curto). Ataque com arma do Guerreiro Psíquico leva `meta.dnd.psi` e o cartão mostra "Golpe Psíquico" (`psiStrike`);
 o dano sai com `psiFor` = id do ataque (uma vez por ataque). No HUD, Psionic Strike usa o último ataque que acertou (`psiStrikeLast`).
 
+### Multiclasse e escolhas de classe (`dnd-multi.js` + `dnd-choices.js`)
+
+- `dnd-multi.js` é puro e testado (`tests/web/dnd-multi.test.mjs`): proficiências (`classProfs`: a primeira classe dá tudo, as outras só a tabela
+  `MULTI`), pré-requisitos (`multiMissing`), truques/magias por classe (`spellNeeds`, com Cavaleiro Arcano e Trapaceiro Arcano) e
+  `classNeeds(data, mods)`: compara o que cada classe dá com o que a ficha tem. **Escolha nova de classe = uma linha ali + um teste.**
+- `dnd-choices.js` tem as janelas (`askNeeds`), chamadas no fim do `levelUp` e pelo aviso "Escolhas pendentes" da ficha (`needsHTML`; só em ficha
+  `built` e para quem a controla). "Ignorar" grava `data.skipNeeds` (assinatura): o aviso volta se as pendências mudarem.
+- Invocações e metamagias ficam em `data.custom` com `k: 'invocation' | 'metamagic'`; perícia da multiclasse em `classes[i].mcSkill`; estilos de
+  luta além do primeiro em `data.styles` (use `hasStyle`). `INVO_SPELL` = magias à vontade das invocações; Pacto da Lâmina usa
+  `data.pactWeapon` (Carisma no ataque). `tools/dnd-import/invocations-fix.js` refaz a lista de invocações do `srd.json`.
+
 ### Efeitos ativos (`dnd-effects.js` + `dnd-efx.js`)
 
 - Desenho: `docs/superpowers/specs/2026-12-15-efeitos-dnd-design.md`. Efeito = `actor.data.efx[<k>] = {k, n, by, conc, cid, rounds, left, last, ent,
