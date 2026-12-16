@@ -146,6 +146,11 @@ O usuário escreve em pt-BR: toda a interface, os textos e as respostas devem se
   cancela. `calibrate()` (`mapcal.js`, testado) converte a caixa sobre UM quadrado da imagem em `{cell, x, y, w, h}` (`px = u·cell + x`).
 - `MAX_MAP = 100` (cena até 100×100).
 
+### Token no mapa (`iso.js` drawTokenBody + `tokfit.js`)
+
+- Visto de cima (`is2d`), a arte do token cabe inteira no quadrado: `fitBox` centra a parte visível (`opaqueBox` ignora a margem transparente) no lado
+  `a * 2`; 2×2, pequeno e mech seguem a mesma regra. Na isométrica ele continua "em pé", mais alto que o quadrado.
+
 ### Cartógrafo (`.omniscene` v1: `src/omniscene.rs`, `web/js/omniscene.js`, `web/js/cartografo.js`)
 
 - Contrato em `docs/contracts/omniscene-v1.md`. Rota `POST /api/import/omniscene` (80 MB): `omniscene::authorize` (conta de

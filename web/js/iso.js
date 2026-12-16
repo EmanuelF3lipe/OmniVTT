@@ -1,5 +1,6 @@
 // Renderização isométrica do mapa, câmera, tokens e ferramentas (mover, régua, ping, editor).
 import { S, on, emit, send, isGM, viewScene, canControl, createActor } from './net.js';
+import { opaqueBox, fitBox } from './tokfit.js';
 import { modOn, fxOn } from './modules.js';
 import { pickLine } from './voice.js';
 import { clamp, CONDS, toast } from './util.js';
@@ -1135,6 +1136,24 @@ function getImg(url) {
   return i.complete && i.naturalWidth ? i : null;
 }
 
+const visBoxes = new WeakMap();
+/** Parte visível da imagem do token (a margem transparente não conta no encaixe). */
+function visBox(img) {
+  let b = visBoxes.get(img);
+  if (!b) {
+    b = [0, 0, 1, 1];
+    try {
+      const k = Math.min(1, 96 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, c.width, c.height);
+      b = opaqueBox(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    } catch { /* imagem de outro site: usa inteira */ }
+    visBoxes.set(img, b);
+  }
+  return b;
+}
+
 function drawMech(X, Y, k, col, npc, plain) {
   const dark = shade(col, 0.42), mid = shade(col, 0.7);
   const lite = plain || npc ? shade(col, 1.45) : '#e8edf2';
@@ -1264,7 +1283,7 @@ function drawTokenBody(p) {
     poly(diamond(X, p.gy, a * 0.5, b * 0.5), 'rgba(0,0,0,.3)');
   }
   poly(base(0), col + '48', col, 1.6 * U);
-  if (V.sel === t.id) poly(base(5), null, '#ffffff', 1.6 * U);
+  if (V.sel === t.id) poly(base(p.flat ? 3 : 5), null, '#ffffff', 1.6 * U);
 
   let top;
   const art = t.img || tokenArt(actor);
@@ -1281,6 +1300,15 @@ function drawTokenBody(p) {
     ctx.strokeStyle = col; ctx.lineWidth = 2.4 * U;
     ctx.beginPath(); ctx.arc(X, p.cy2, r, 0, 7); ctx.stroke();
     top = p.cy2 - r;
+  } else if (img && p.flat) {
+    // Visto de cima: a imagem inteira cabe dentro do quadrado do token
+    const r = fitBox(img.naturalWidth, img.naturalHeight, visBox(img), X, p.cy2, a * 2);
+    if (dead) ctx.filter = 'grayscale(1) brightness(.55)';
+    ctx.imageSmoothingEnabled = !art.startsWith('/tokens/');
+    ctx.drawImage(img, r.x, r.y, r.w, r.h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.filter = 'none';
+    top = p.cy2 - a;
   } else if (img) {
     // Os tokens do Retrograde Minis são pixel art com margem transparente: desenha maior, sem suavizar.
     const retro = art.startsWith('/tokens/');
@@ -1309,6 +1337,9 @@ function drawTokenBody(p) {
     const nm = (actor?.name || t.name || '?').trim();
     ctx.fillText(nm.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase(), X, cy + 1);
     top = cy - r;
+  } else if (p.flat) {
+    drawMech(X, p.cy2 + a * 0.78, a * 2 / 72, col, actor?.kind === 'npc', dead);
+    top = p.cy2 - a;
   } else {
     drawMech(X, Y, k, col, actor?.kind === 'npc', dead);
     top = Y - 64 * k;
@@ -1323,9 +1354,10 @@ function drawTokenBody(p) {
     };
     if (statusFx(ctx, { X, Y, top, a }, fl, frameNow, U, parseInt(t.id.slice(0, 6), 16) || 7)) animated = true;
   }
-  occl.push({ x0: X - Math.max(a, 24 * k), x1: X + Math.max(a, 24 * k), y0: top - 4, y1: Y + b, h: (anim.get(t.id)?.h ?? 0) + (t.elev || 0) });
-  tokPos.set(t.id, { X, Y, top });
-  hits.push({ id: t.id, x0: X - Math.max(a, 18 * k), x1: X + Math.max(a, 18 * k), y0: top - 4, y1: Y + b });
+  const foot = p.flat ? p.cy2 + a : Y + b; // até onde o token vai para baixo
+  occl.push({ x0: X - Math.max(a, 24 * k), x1: X + Math.max(a, 24 * k), y0: top - 4, y1: foot, h: (anim.get(t.id)?.h ?? 0) + (t.elev || 0) });
+  tokPos.set(t.id, { X, Y: p.flat ? foot : Y, top });
+  hits.push({ id: t.id, x0: X - Math.max(a, 18 * k), x1: X + Math.max(a, 18 * k), y0: top - 4, y1: foot });
 
   // nome + barras (camada de alta resolução)
   labels.push(() => {
