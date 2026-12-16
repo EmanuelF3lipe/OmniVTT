@@ -4,7 +4,7 @@ import { send } from './net.js';
 import { $, esc, toast } from './util.js';
 import * as R from './dnd-rules.js';
 import * as X from './dnd-multi.js';
-import { DD, ensureData, spellsFor, subclassesFor, forEd, get } from './dnd-data.js';
+import { DD, ensureData, spellsFor, subclassesFor, forEd, get, subSpellSync } from './dnd-data.js';
 import { derive, fmtText } from './dnd.js';
 import { cask } from './cpr-ui.js';
 import { ptItem } from './dnd-pt.js';
@@ -50,6 +50,7 @@ export async function askNeeds(a, d0) {
   const d = structuredClone(d0), ed = d.ed || '2024', notes = [], asked = new Set();
   d.spells ||= []; d.custom ||= []; d.profs ||= {}; d.profs.skills ||= {}; d.masteries ||= [];
   for (;;) {
+    Object.assign(d, subSpellSync(d)); // magias da subclasse entram antes de escolher as outras
     const x = X.classNeeds(d, derive({ ...a, data: d }).m).find((q) => !asked.has(q.cls + q.k));
     if (!x) return { d, notes };
     asked.add(x.cls + x.k);
@@ -111,7 +112,7 @@ export async function openNeeds(a) {
   const { d, notes } = await askNeeds(a, a.data);
   if (!notes.length) return;
   // grava só o que as escolhas mudam: PV ou recursos alterados enquanto a janela estava aberta ficam como estão
-  for (const k of ['classes', 'spells', 'custom', 'masteries', 'style', 'styles']) if (d[k] !== undefined && JSON.stringify(d[k]) !== JSON.stringify(a.data[k])) send('actor.set', { id: a.id, path: `data.${k}`, value: d[k] });
+  for (const k of ['classes', 'spells', 'subGot', 'custom', 'masteries', 'style', 'styles']) if (d[k] !== undefined && JSON.stringify(d[k]) !== JSON.stringify(a.data[k])) send('actor.set', { id: a.id, path: `data.${k}`, value: d[k] });
   send('actor.set', { id: a.id, path: 'data.profs.skills', value: d.profs.skills });
   send('chat', { actor: a.name, img: a.img || '', text: `${a.name} completou as escolhas da classe. ${notes.join('; ')}.` });
 }

@@ -247,6 +247,15 @@ o dano sai com `psiFor` = id do ataque (uma vez por ataque). No HUD, Psionic Str
   luta além do primeiro em `data.styles` (use `hasStyle`). `INVO_SPELL` = magias à vontade das invocações; Pacto da Lâmina usa
   `data.pactWeapon` (Carisma no ataque). `tools/dnd-import/invocations-fix.js` refaz a lista de invocações do `srd.json`.
 
+### Magias de subclasse (`dnd-subspells.js`)
+
+- Puro e testado (`tests/web/dnd-subspells.test.mjs`). `subSpells` lê a lista do texto da subclasse (SRD ou `books.json`) e deduz o nível de classe pelo
+  círculo; `syncSubSpells` põe na ficha as que faltam (`{always: true, sub: "<classe>:<subclasse>[:<terreno>]"}`, fora do limite de preparadas) e tira as
+  que não valem mais. Roda ao abrir a ficha (`putSubSpells`) e no `askNeeds`. `data.subGot` = o que já foi dado (removida à mão não volta).
+- Círculo da Terra: `classes[i].land`, escolhido no bloco da classe na aba Magias. Bruxo de 2014: a lista do patrono só amplia opções, nada entra sozinho.
+- Subclasse cujo texto se perdeu no OCR usa o campo `spells`/`lands` no `books.json`, gravado por `node data/dnd/subclasses-magias.cjs` (fora do git;
+  rode de novo depois de `rev-apply`/`post-fix`).
+
 ### Efeitos ativos (`dnd-effects.js` + `dnd-efx.js`)
 
 - Desenho: `docs/superpowers/specs/2026-12-15-efeitos-dnd-design.md`. Efeito = `actor.data.efx[<k>] = {k, n, by, conc, cid, rounds, left, last, ent,

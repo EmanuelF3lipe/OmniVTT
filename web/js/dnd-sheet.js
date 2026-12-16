@@ -4,12 +4,13 @@
 import { S, on, send, isGM, canControl, viewSceneId } from './net.js';
 import { $, esc, toast, randomId } from './util.js';
 import * as R from './dnd-rules.js';
-import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN } from './dnd-data.js';
+import { DD, ensureData, edition, get, forEd, featPickCands, featSpellEntries, featAb, pickN, subSpellSync, subSpellsOf } from './dnd-data.js';
 import { derive, dndDefaults, rollCheck, rollSkill, rollSave, rollAttack, rollDamage, rollDeath, useAttack, endConc, applyDamage, applyHeal, tokenOf, myTarget, meleeWeapon, castSpell, spellRows, spellSummary, classActions, fmtText, showSpell, compTxt, spellTags, clsLvl, ptTime, ptRange, ptDur, traitFull, traitName } from './dnd.js';
 import { cask } from './cpr-ui.js';
 import * as E from './dnd-effects.js';
 import { efxChips, removeEffects, dropCondEffects, featureToggle, pickWeapon } from './dnd-efx.js';
 import { I, SCHOOL_ICON } from './dnd-icons.js';
+import { landName } from './dnd-subspells.js';
 import { classProfs, classNeeds, needText, needSig, STYLES } from './dnd-multi.js';
 import { getSheetMode, setSheetMode, xpProgress, classLine, toggleFav, resolveFavs, suggestFavs, itemIconKey, spellBooks } from './dnd-sheet-parts.js';
 
@@ -43,6 +44,7 @@ export function dndSheetHTML(a, w) {
   if (!TABS.some(([k]) => k === w.tab)) w.tab = 'det';
   if (w.edit === undefined) w.edit = !!d.manual && !(d.classes || []).some((c) => c.cls);
   if (+d.hp?.max !== D.hpMax && canControl(a)) setTimeout(() => setA(a, 'data.hp.max', D.hpMax), 0);
+  if (DD.ready && canControl(a) && subSpellSync(d)) setTimeout(() => putSubSpells(a.id), 0);
   keepScroll(w);
   const ed = !!w.edit && canControl(a);
   let body = '';
@@ -112,6 +114,13 @@ function idEdit(a) {
     ${rows}<button data-act="clsadd" class="mini">${I.plus} Classe</button></div>`;
 }
 
+/** Grava as magias de subclasse que faltam (recalcula na hora: a ficha pode ter mudado desde o desenho). */
+function putSubSpells(id) {
+  const a = S.world?.actors[id], r = a && subSpellSync(a.data);
+  if (!r) return;
+  setA(a, 'data.spells', r.spells);
+  setA(a, 'data.subGot', r.subGot);
+}
 /** Aviso do que a classe dá e ainda não foi escolhido (magias, invocações, perícias…). */
 function needsHTML(a, D) {
   const L = canControl(a) ? classNeeds(a.data, D.m) : [];
@@ -387,6 +396,9 @@ function spellsTab(a, D, w) {
       facts = fact('Atributo', R.ABS[c.ab], '', R.ABN[c.ab]) + fact('CD', c.dc) + fact('Ataque', sg(c.atk)) + (nc ? fact('Truques', `${hc}/${nc}`, hc > nc ? 'over' : '') : '')
         + (lim ? fact(lim.label, `${n}/${lim.n}`, n > lim.n ? 'over' : '', lim.label === 'preparadas' ? 'Marque as preparadas na bolinha à esquerda de cada magia' : 'Magias conhecidas') : '');
     }
+    // Círculo da Terra: o terreno define as magias do círculo (2024: dá para trocar a cada descanso longo)
+    const ci = c ? (d.classes || []).findIndex((x) => x.cls === c.cls) : -1, lands = ci >= 0 && subSpellsOf(d.classes[ci], D.ed)?.lands;
+    if (lands) facts = `<label class="fc"><small>Terreno</small><select data-path="data.classes.${ci}.land"><option value="">— escolha —</option>${Object.keys(lands).map((k) => `<option value="${k}" ${d.classes[ci].land === k ? 'selected' : ''}>${landName(k)}</option>`).join('')}</select></label>` + facts;
     const by = {};
     for (const r of b.rows) (by[r.lvl] ||= []).push(r);
     const body = Object.keys(by).sort((x, y) => x - y).map((lv) => `<div class="splv"><div class="dsx-lv">${+lv ? `${lv}º círculo` : 'Truques'}</div>${by[lv].sort((x, y) => x.sp.name.localeCompare(y.sp.name)).map((r) => spRow(a, D, r, open)).join('')}</div>`).join('');

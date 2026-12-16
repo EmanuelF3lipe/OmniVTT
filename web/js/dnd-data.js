@@ -2,6 +2,7 @@
 // do anfitrião (data/dnd/books.json, servido por /api/dnd). Junta tudo em índices por edição e completa
 // a mecânica que o texto dá (ataque, salvaguarda, dano, cura, escalonamento por círculo e por nível).
 import { S } from './net.js';
+import { nameIndex, subSpells, syncSubSpells } from './dnd-subspells.js';
 import { SPELL_FIX, FEAT_SPELLS, FEAT_CHOICES, STRIX, speciesSpells, actKind } from './dnd-rules.js';
 
 export const DD = { ready: false, spells: [], monsters: [], items: [], feats: [], species: [], backgrounds: [], subclasses: [], classText: {}, glossary: [], invocations: [], metamagic: [], sources: [], byId: {} };
@@ -90,6 +91,20 @@ export const subclassesFor = (cls, ed = edition()) => {
   const legacy = DD.subclasses.filter((s) => s.cls === cls && s.ed !== ed && !own.some((o) => o.id === s.id));
   return [...own, ...legacy];
 };
+let subIx = null;
+const subCache = new Map();
+/** Magias sempre preparadas da subclasse de uma entrada de data.classes (ver dnd-subspells.js). */
+export function subSpellsOf(c, ed = edition()) {
+  const k = `${c.cls}|${c.sub}|${ed}`;
+  if (!DD.ready || !c.sub) return null;
+  if (!subCache.has(k)) {
+    const s = subclassesFor(c.cls, ed).find((x) => x.id === c.sub);
+    subCache.set(k, s ? subSpells(s, subIx ||= nameIndex(DD.spells)) : null);
+  }
+  return subCache.get(k);
+}
+/** { spells, subGot } com as magias de subclasse em dia, ou null. */
+export const subSpellSync = (d, ed = d.ed || '2024') => (DD.ready ? syncSubSpells(d, (c) => subSpellsOf(c, ed), (id) => get('spells', id, ed)) : null);
 /** Magia pelo nome (como aparece nos textos: "the Misty Step spell", "detect magic"). */
 export function spellByName(name, ed = edition()) {
   const k = letters(name);
